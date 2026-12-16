@@ -3,16 +3,24 @@
 import contextlib
 import ctypes
 import logging
+import os
 import subprocess
 import sys
 import threading
 from collections.abc import Callable
 from pathlib import Path
 
+from .config import DATA_DIR
+
 log = logging.getLogger(__name__)
 
 APP_TITLE = "Kurakani"
-_MUTEX_NAME = "Local\\KurakaniDictation"  # Local: one copy for each signed-in user
+# Local: one copy for each signed-in user. Tests of the built app set the variable,
+# so that they do not get in the way of a copy that is in use. installer/kurakani.iss
+# uses the same names.
+_COPY = os.environ.get("KURAKANI_TEST_COPY", "")
+_MUTEX_NAME = f"Local\\KurakaniDictation{_COPY}"
+_QUIT_EVENT_NAME = f"Local\\KurakaniQuit{_COPY}"
 
 PROJECT = Path(__file__).resolve().parent.parent
 LAUNCHER = PROJECT / "start_kurakani.pyw"
@@ -88,6 +96,29 @@ def claim_single_copy(lock_file: Path) -> bool:
     return True
 
 
+def on_quit_request(action: Callable[[], None]) -> None:
+    """Run the action when the installer asks for it. On a thread of its own."""
+    if sys.platform != "win32":
+        return
+    kernel32 = ctypes.WinDLL("kernel32", use_last_error=True)
+    kernel32.CreateEventW.restype = ctypes.c_void_p
+    kernel32.CreateEventW.argtypes = [
+        ctypes.c_void_p, ctypes.c_int, ctypes.c_int, ctypes.c_wchar_p
+    ]
+    kernel32.WaitForSingleObject.argtypes = [ctypes.c_void_p, ctypes.c_uint32]
+    event = kernel32.CreateEventW(None, False, False, _QUIT_EVENT_NAME)
+    if not event:
+        log.warning("The installer will not be able to close this copy")
+        return
+
+    def wait() -> None:
+        forever = 0xFFFFFFFF
+        if kernel32.WaitForSingleObject(event, forever) == 0:
+            action()
+
+    threading.Thread(target=wait, name="quit request", daemon=True).start()
+
+
 def show_message(text: str) -> None:
     """A message window. Blocks until it is closed."""
     if sys.platform == "win32":
@@ -113,6 +144,8 @@ def open_in_editor(path: Path) -> None:
 
 
 def _login_command() -> list[str]:
+    if getattr(sys, "frozen", False):  # Kurakani.exe
+        return [sys.executable]
     if sys.platform == "win32":
         python = PROJECT / ".venv" / "Scripts" / "pythonw.exe"
     else:
@@ -120,26 +153,31 @@ def _login_command() -> list[str]:
     return [str(python), str(LAUNCHER)]
 
 
-def starts_on_login() -> bool:
-    if sys.platform != "win32":
-        return _MAC_AGENT.exists()
+def _read_login_value(key_name: str):
     import winreg
 
-    def read(key_name: str):
-        with contextlib.suppress(OSError):
-            with winreg.OpenKey(winreg.HKEY_CURRENT_USER, key_name) as key:
-                return winreg.QueryValueEx(key, APP_TITLE)[0]
-        return None
+    with contextlib.suppress(OSError):
+        with winreg.OpenKey(winreg.HKEY_CURRENT_USER, key_name) as key:
+            return winreg.QueryValueEx(key, APP_TITLE)[0]
+    return None
 
-    if read(_RUN_KEY) != subprocess.list2cmdline(_login_command()):
+
+def starts_on_login() -> bool:
+    if DATA_DIR is not None:
         return False
-    approved = read(_APPROVED_KEY)
+    if sys.platform != "win32":
+        return _MAC_AGENT.exists()
+    if _read_login_value(_RUN_KEY) != subprocess.list2cmdline(_login_command()):
+        return False
+    approved = _read_login_value(_APPROVED_KEY)
     switched_off = isinstance(approved, bytes) and approved and approved[0] % 2 == 1
     return not switched_off
 
 
 def set_start_on_login(on: bool) -> None:
     """Raises OSError if it fails."""
+    if DATA_DIR is not None:
+        raise OSError("It is not available with --data-dir.")
     if sys.platform != "win32":
         _set_mac_agent(on)
         return
@@ -156,6 +194,34 @@ def set_start_on_login(on: bool) -> None:
     with contextlib.suppress(FileNotFoundError):
         with winreg.OpenKey(user, _APPROVED_KEY, access=access) as key:
             winreg.DeleteValue(key, APP_TITLE)
+
+
+def update_login_start() -> None:
+    """If login starts Kurakani from source, start the installed app instead."""
+    if not _is_installed() or DATA_DIR is not None:
+        return
+    command = _read_login_value(_RUN_KEY)
+    if not isinstance(command, str) or LAUNCHER.name not in command:
+        return
+    import winreg
+
+    try:
+        # Only this value, so it stays off if it was switched off in Task Manager.
+        with winreg.OpenKey(
+            winreg.HKEY_CURRENT_USER, _RUN_KEY, access=winreg.KEY_SET_VALUE
+        ) as key:
+            command = subprocess.list2cmdline(_login_command())
+            winreg.SetValueEx(key, APP_TITLE, 0, winreg.REG_SZ, command)
+        log.info("Start on login now uses the installed app")
+    except OSError as exc:
+        log.warning("Could not update start on login: %s", exc)
+
+
+def _is_installed() -> bool:
+    """Whether this is the app that the Windows installer has put in place."""
+    return getattr(sys, "frozen", False) and any(
+        Path(sys.executable).parent.glob("unins*.exe")
+    )
 
 
 def _set_mac_agent(on: bool) -> None:

@@ -16,18 +16,25 @@ from collections import deque
 from collections.abc import Callable
 from typing import Any, NamedTuple
 
-from . import transcribe
+from . import __version__, transcribe
 from .audio import AudioError, Recorder, init_thread, microphone_names
 from .cleanup import Cleaner, remove_groq_key, set_groq_key
 from .config import (
     CONFIG_PATH,
+    DATA_DIR,
     LOG_PATH,
     Config,
     ConfigError,
     load_config,
     update_config,
 )
-from .desktop import Notifier, claim_single_copy, show_message
+from .desktop import (
+    Notifier,
+    claim_single_copy,
+    on_quit_request,
+    show_message,
+    update_login_start,
+)
 from .dictionary import Dictionary, add_word, list_words, remove_word
 from .hotkey import HotkeyListener, missing_mac_permissions
 from .hud import HudLink, HudState, create_hud
@@ -57,6 +64,14 @@ def _ms(seconds: float) -> str:
 class Loading(NamedTuple):
     text: str
     share: float | None  # 0 to 1 while downloading
+
+
+class Startup(NamedTuple):
+    """What the app is doing until it is ready."""
+
+    text: str
+    share: float | None = None  # 0 to 1 while downloading
+    failed: bool = False
 
 
 class Notice(NamedTuple):
@@ -126,7 +141,8 @@ class App:
         self._when_idle: deque[Callable[[], None]] = deque()
         self._changing = False  # it is being done, so the hotkey has to wait
 
-        self._startup: str | None = "Starting"  # what it is doing, until ready
+        self._startup: Startup | None = Startup("Starting")  # None once it is ready
+        self._retry_now = threading.Event()  # the user does not want to wait
         self._model: str | None = None  # the one in use
         self._loading: dict[str, Loading] = {}  # in the background
         self._latest: dict[str, object] = {}  # marks the newest load of each kind
@@ -232,6 +248,7 @@ class App:
                 return self._config.model != name
 
             self._set_startup(f"Loading the {name} model")
+            self._retry_now.clear()
             hopeless = False
             try:
                 loaded = self._in_background(
@@ -244,7 +261,7 @@ class App:
                 self._notifier.report(
                     "model", f"The {name} model could not be loaded: {exc}"
                 )
-                self._set_startup(f"The {name} model could not be loaded")
+                self._set_startup(f"The {name} model could not be loaded", failed=True)
                 # A wrong model name does not get better by trying again.
                 hopeless = isinstance(exc, ValueError)
             else:
@@ -258,7 +275,8 @@ class App:
                 return True
             retry.postpone()
             self._work_until(
-                lambda: other_chosen() or (not hopeless and retry.due())
+                lambda: other_chosen() or self._retry_now.is_set()
+                or (not hopeless and retry.due())
             )
         return False
 
@@ -267,7 +285,7 @@ class App:
 
         def progress(share: float) -> None:
             if self._startup is not None and self._config.model == name:
-                self._set_startup(f"Downloading the {name} model: {share:.0%}")
+                self._set_startup(f"Downloading the {name} model: {share:.0%}", share)
 
         return transcribe.load(name, config.language, config.compute_type, progress)
 
@@ -348,6 +366,25 @@ class App:
             self._connect_microphone(self._recorder.reopen)
             self._microphone_off = False
             log.info("No longer muted")
+
+    # For the welcome window. Any thread.
+
+    @property
+    def startup(self) -> Startup | None:
+        return self._startup
+
+    @property
+    def model(self) -> str:
+        return self._config.model
+
+    @property
+    def hotkey(self) -> str:
+        return self._config.hotkey
+
+    def retry_model(self) -> None:
+        """Try again to load the model, if that has failed."""
+        self._retry_now.set()
+        self._jobs.put(lambda: None)  # wakes up _work_until()
 
     # For the settings window. Any thread.
 
@@ -572,8 +609,9 @@ class App:
             return Status(Look.MUTED, "Muted, the microphone is off", muted)
         if not self._microphone_ok:
             return Status(Look.MUTED, "No microphone", muted)
-        if self._startup is not None:
-            return Status(Look.PROCESSING, self._startup, muted)
+        startup = self._startup
+        if startup is not None:
+            return Status(Look.PROCESSING, startup.text, muted)
         text = f"Ready. Hold {describe_key(self._config.hotkey)} and speak"
         loading = self.loading
         if loading is not None:
@@ -581,8 +619,10 @@ class App:
             text += f" ({loading.text.lower()}{share})"
         return Status(Look.IDLE, text, muted)
 
-    def _set_startup(self, step: str | None) -> None:
-        self._startup = step
+    def _set_startup(
+        self, step: str | None, share: float | None = None, failed: bool = False
+    ) -> None:
+        self._startup = Startup(step, share, failed) if step is not None else None
         self.on_status()
 
     def stop(self) -> None:
@@ -768,6 +808,7 @@ def _run_with_ui(config: Config, with_tray: bool, has_console: bool) -> None:
     link = HudLink()
     notifier = Notifier()
     app = App(config, link, notifier, keep_running=with_tray)
+    on_quit_request(app.stop)
     hud = tray = None
     try:
         # With a tray this is also the event loop, even if the HUD is never shown.
@@ -778,6 +819,10 @@ def _run_with_ui(config: Config, with_tray: bool, has_console: bool) -> None:
     if with_tray:
         settings = _create_settings(app, link, hud)
         tray = _start_tray(app, link, notifier, settings, has_console)
+        if sys.platform == "win32" and hud is not None:
+            from .welcome_window import show_if_new
+
+            show_if_new(app, hud.root, settings.open)
 
     errors: list[BaseException] = []
 
@@ -899,6 +944,19 @@ def _parse_arguments() -> argparse.Namespace:
     group.add_argument(
         "--list-words", action="store_true", help="show all corrections"
     )
+    group.add_argument("--version", action="version", version=__version__)
+    group.add_argument(
+        "--self-test", metavar="FILE",
+        help="check that all parts are there, and write the result to a file",
+    )
+    group.add_argument(
+        "--delete-user-data", action="store_true",
+        help="delete the settings, the saved key, the logs and the models",
+    )
+    parser.add_argument(
+        "--data-dir", metavar="FOLDER",
+        help="keep settings, models and logs in this folder, to try the app as a new user",
+    )
     parser.add_argument(
         "--no-tray", action="store_true", help="run without the tray icon"
     )
@@ -909,6 +967,8 @@ def _parse_arguments() -> argparse.Namespace:
             "unknown extra arguments. Put quotes around words that belong together. "
             "--set-groq-key asks for the key"
         )
+    if arguments.data_dir is not None and DATA_DIR is None:
+        parser.error("--data-dir needs a folder")  # and not the normal setup instead
     return arguments
 
 
@@ -921,6 +981,17 @@ def _end_soon() -> None:
 def main() -> int:
     has_console = ensure_streams()
     arguments = _parse_arguments()
+    if arguments.self_test:
+        from . import selftest
+
+        return selftest.run(arguments.self_test)
+    if arguments.delete_user_data:
+        from .user_data import delete_user_data
+
+        return delete_user_data()
+    if not has_console and (arguments.set_groq_key or arguments.list_words):
+        show_message("This needs a console. You can do it in the settings instead.")
+        return 1
     try:
         if arguments.set_groq_key:
             return set_groq_key()
@@ -936,6 +1007,8 @@ def main() -> int:
         print("\nCancelled")
         return 1
 
+    if not arguments.no_tray:
+        update_login_start()
     if not claim_single_copy(LOG_PATH.with_name("running.lock")):
         message = "Kurakani is already running. Look for its icon in the system tray."
         print(message) if has_console else show_message(message)

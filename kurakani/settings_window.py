@@ -8,25 +8,19 @@ import logging
 import sys
 import threading
 import tkinter as tk
-import tkinter.font
 from collections.abc import Callable
 from tkinter import ttk
 
-from PIL import ImageTk
-
-from . import cleanup, settings, transcribe
+from . import __version__, cleanup, settings, transcribe, ui
 from .config import CLEANUP_TIERS, CONFIG_PATH, ConfigError
 from .desktop import open_in_editor, show_message
 from .settings import Form, describe_key, hotkey_problem, row_problem
 from .settings_process import state_of
-from .tray import Look, draw_icon
+from .ui import BACKGROUND, DIM, LINE, SIDEBAR, TEXT, WARNING
 
 log = logging.getLogger(__name__)
 
 WIDTH, HEIGHT = 720, 560
-FONT = "Segoe UI" if sys.platform == "win32" else "Helvetica Neue"
-BACKGROUND, SIDEBAR, LINE = "#ffffff", "#f3f3f5", "#e2e2e6"
-TEXT, DIM, WARNING = "#1b1b1f", "#6b6b73", "#b3261e"
 CHOSEN = "#dfe5f3"
 
 SAVED_MS = 2000
@@ -132,6 +126,8 @@ class WindowOpener:
 
 
 class SettingsWindow:
+    version_text = f"Version {__version__}"
+
     def __init__(
         self, root: tk.Tk, app, form: Form, on_close: Callable[[], None]
     ):
@@ -148,8 +144,10 @@ class SettingsWindow:
         self.window = tk.Toplevel(root, bg=BACKGROUND)
         try:
             self.window.withdraw()
-            self._scale = self._place()
-            self._set_up_styles()
+            self._scale = ui.place(self.window, "Kurakani settings", WIDTH, HEIGHT)
+            self.body, self.small, self.bold, self.title = ui.set_up_styles(
+                self.window, self._scale
+            )
             self._build()
             self._refresh()
             self._poll()
@@ -170,16 +168,7 @@ class SettingsWindow:
     def bring_to_front(self) -> None:
         if not self._open:
             return
-        if self.window.state() == "iconic":
-            self.window.deiconify()
-        self.window.lift()
-        # Windows may refuse to raise it otherwise.
-        self.window.attributes("-topmost", True)
-        self.window.after(
-            50, lambda: self._open and self.window.attributes("-topmost", False)
-        )
-        target = self.window.grab_current()
-        (target or self.window).focus_force()
+        ui.bring_to_front(self.window)
 
     def destroy(self) -> None:
         if not self._open:
@@ -211,60 +200,6 @@ class SettingsWindow:
 
     def px(self, length: float) -> int:
         return round(length * self._scale)
-
-    def _place(self) -> float:
-        """Centre it on the screen with the mouse. Returns the scale of that screen."""
-        x, y = self.window.winfo_pointerxy()
-        if sys.platform == "win32":
-            from ctypes import wintypes
-
-            from . import hud_windows as win
-
-            monitor = win.user32.MonitorFromPoint(
-                wintypes.POINT(x, y), win.MONITOR_DEFAULTTOPRIMARY
-            )
-            area, scale = win.work_area(monitor), win.monitor_scale(monitor)
-            left, top, right, bottom = area.left, area.top, area.right, area.bottom
-        else:
-            scale, left, top = 1.0, 0, 0
-            right, bottom = self.window.winfo_screenwidth(), self.window.winfo_screenheight()
-        width = min(round(WIDTH * scale), right - left)
-        height = min(round(HEIGHT * scale), bottom - top - round(40 * scale))
-        x, y = (left + right - width) // 2, max(top, (top + bottom - height) // 2)
-        self.window.geometry(f"{width}x{height}+{x}+{y}")
-        self.window.minsize(width, height)
-        self.window.title("Kurakani settings")
-        # Keep this reference: Tk does not, and the icon would vanish.
-        self._icon = ImageTk.PhotoImage(
-            draw_icon(Look.IDLE, round(32 * scale)), master=self.window
-        )
-        self.window.iconphoto(False, self._icon)
-        return scale
-
-    def _set_up_styles(self) -> None:
-        def font(size: float, weight: str = "normal") -> tkinter.font.Font:
-            # A negative size means pixels.
-            return tkinter.font.Font(
-                self.window, family=FONT, size=-self.px(size), weight=weight
-            )
-
-        self.body, self.small = font(13), font(12)
-        self.bold, self.title = font(13, "bold"), font(21, "bold")
-        self.window.option_add("*TCombobox*Listbox.font", self.body)
-
-        style = ttk.Style(self.window)
-        style.configure(".", font=self.body, background=BACKGROUND, foreground=TEXT)
-        style.configure("Dim.TLabel", font=self.small, foreground=DIM)
-        style.configure("Warning.TLabel", font=self.small, foreground=WARNING)
-        style.configure("Title.TLabel", font=self.title)
-        style.configure("Bold.TLabel", font=self.bold)
-        style.configure("TButton", padding=(self.px(10), self.px(4)))
-        style.configure("TCombobox", padding=self.px(3))
-        style.configure("TEntry", padding=self.px(3))
-        style.configure(
-            "Treeview", font=self.body, rowheight=self.px(28), fieldbackground=BACKGROUND
-        )
-        style.configure("Treeview.Heading", font=self.bold, padding=self.px(5))
 
     # --- Layout
 
@@ -734,7 +669,10 @@ class SettingsWindow:
             return
         state = self._app.state()
         today, total = state["words"]
-        self._words.configure(text=f"Words dictated: {today:,} today, {total:,} in total")
+        self._words.configure(
+            text=f"Words dictated: {today:,} today, {total:,} in total"
+            f"  \u00b7  {self.version_text}"
+        )
         device = {"cpu": "CPU", "cuda": "CUDA (NVIDIA graphics card)"}
         self._device.configure(text=device.get(state["device"], "No model is loaded yet"))
         for name, note in self._model_notes.items():
@@ -841,7 +779,7 @@ class _Dialog:
         self.window = tk.Toplevel(parent.window, bg=BACKGROUND)
         self.window.withdraw()
         self.window.title(title)
-        self.window.iconphoto(False, parent._icon)
+        self.window.iconphoto(False, parent.window.icon)
         self.window.transient(parent.window)
         self.window.resizable(False, False)
         self.window.bind("<Escape>", lambda _: self.window.destroy())

@@ -1,5 +1,6 @@
 # Python
 .venv/
+.venv-build/
 venv/
 __pycache__/
 *.py[cod]
@@ -16,7 +17,7 @@ htmlcov/
 build/
 dist/
 *.egg-info/
-*.spec
+/*.spec
 
 # Secrets and personal settings
 .env

@@ -17,6 +17,7 @@ from collections.abc import Callable
 
 import requests
 
+from .config import DATA_DIR
 from .desktop import Notifier
 from .logs import CONSOLE_ONLY
 
@@ -34,7 +35,8 @@ OLLAMA_KEEP_ALIVE = "30m"
 OLLAMA_CONTEXT = 8192  # tokens, for the prompt, the transcript and the answer
 OLLAMA_MAX_CHARACTERS = 10_000  # more would not fit, and be cut off silently
 
-KEYRING_SERVICE = "kurakani"
+# With --data-dir, the normal key is neither used nor changed.
+KEYRING_SERVICE = "kurakani" if DATA_DIR is None else f"kurakani {DATA_DIR}"
 KEYRING_USER = "groq-api-key"
 _KEY = re.compile(r"[!-~]{8,}")  # visible ASCII characters only
 

@@ -14,9 +14,34 @@ from platformdirs import user_cache_dir, user_config_dir, user_log_dir
 log = logging.getLogger(__name__)
 
 APP_NAME = "kurakani"
-CONFIG_PATH = Path(user_config_dir(APP_NAME, appauthor=False)) / "config.json"
-MODEL_DIR = Path(user_cache_dir(APP_NAME, appauthor=False)) / "models"
-LOG_PATH = Path(user_log_dir(APP_NAME, appauthor=False)) / "kurakani.log"
+
+
+def _data_dir() -> Path | None:
+    """The folder given with --data-dir.
+
+    Looked up here, because the paths below are needed before main() reads the
+    other arguments.
+    """
+    for argument, value in zip(sys.argv[1:], [*sys.argv[2:], ""]):
+        if argument.startswith("--data-dir="):
+            value = argument.partition("=")[2]
+        elif argument != "--data-dir":
+            continue
+        return Path(value).resolve() if value else None
+    return None
+
+
+# Set to try Kurakani as a new user. Nothing of the normal setup is used then.
+DATA_DIR = _data_dir()
+
+if DATA_DIR is not None:
+    CONFIG_PATH = DATA_DIR / "config.json"
+    MODEL_DIR = DATA_DIR / "Cache" / "models"
+    LOG_PATH = DATA_DIR / "Logs" / "kurakani.log"
+else:
+    CONFIG_PATH = Path(user_config_dir(APP_NAME, appauthor=False)) / "config.json"
+    MODEL_DIR = Path(user_cache_dir(APP_NAME, appauthor=False)) / "models"
+    LOG_PATH = Path(user_log_dir(APP_NAME, appauthor=False)) / "kurakani.log"
 
 
 _file_lock = threading.Lock()

@@ -12,6 +12,7 @@ import sys
 import threading
 from collections.abc import Callable
 
+from .config import DATA_DIR
 from .desktop import PROJECT
 
 log = logging.getLogger(__name__)
@@ -31,8 +32,9 @@ class ProcessOpener:
         if self._process is not None and self._process.poll() is None:
             self._send({"raise": True})
             return
+        data_dir = [] if DATA_DIR is None else ["--data-dir", str(DATA_DIR)]
         self._process = subprocess.Popen(
-            [sys.executable, "-m", "kurakani.settings_process"], cwd=PROJECT,
+            [sys.executable, "-m", "kurakani.settings_process", *data_dir], cwd=PROJECT,
             stdin=subprocess.PIPE, stdout=subprocess.PIPE, text=True, encoding="utf-8",
         )
         for work in (self._receive, self._send_state):

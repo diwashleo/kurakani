@@ -5,6 +5,43 @@ Hold a key, speak, release, and clean text appears at your cursor.
 Kurakani works in any app where you can paste text. The speech recognition runs on your
 own computer.
 
+## Download and install
+
+For Windows 11 on a 64-bit Intel or AMD PC. Windows 10 has not been tested. You need a
+microphone, but not Python.
+
+1. Open the [latest release](https://github.com/diwashleo/kurakani/releases/latest) and
+   download `KurakaniSetup-<version>.exe`.
+2. Run it. It installs for your user only and does not need administrator rights.
+3. Keep **Launch Kurakani** ticked and click **Finish**.
+
+The first start downloads the speech model (about 140 MB). A small window shows the progress
+and tells you when Kurakani is ready.
+
+### "Windows protected your PC"
+
+Windows SmartScreen will probably show this warning. Kurakani is not code-signed yet, so
+Windows does not know who made it and cannot vouch for it.
+
+If you downloaded the file from the link above and trust this project, click **More info**,
+then **Run anyway**. If you are not sure, do not run it.
+
+To check that your download is complete and unchanged, compare its SHA-256 with the one in
+the release notes:
+
+```powershell
+Get-FileHash .\KurakaniSetup-*.exe
+```
+
+Keep your antivirus on. If it blocks the file, please
+[report it](https://github.com/diwashleo/kurakani/issues) instead of turning it off.
+
+### Update or uninstall
+
+- **Update:** run the installer of the new version. Your settings are kept.
+- **Uninstall:** in Windows Settings > Apps > Installed apps. It asks whether to delete your
+  settings, saved Groq key, logs and speech models too. They are kept if you choose **No**.
+
 ## Status
 
 - **Windows:** tested on Windows 11.
@@ -22,62 +59,6 @@ own computer.
 - **Personal dictionary** for names and terms that come out wrong.
 - **Tray icon** that shows what Kurakani is doing, with a mute button.
 - **Settings window:** changes work without a restart.
-
-## Requirements
-
-- Windows 11. Windows 10 has not been tested.
-- Python 3.11. The steps below install it for you.
-- [Git](https://git-scm.com/downloads) and [uv](https://docs.astral.sh/uv/), a tool that
-  installs Python and packages.
-- A microphone.
-- Internet for the installation and the first start.
-
-A graphics card is not needed. An NVIDIA card is used if its CUDA 12 libraries are
-installed.
-
-## Install on Windows
-
-Open PowerShell and run these commands one at a time.
-
-1. Install uv, then close PowerShell and open it again:
-
-   ```powershell
-   winget install --id astral-sh.uv -e
-   ```
-
-2. Download Kurakani:
-
-   ```powershell
-   git clone https://github.com/diwashleo/kurakani.git
-   ```
-
-   ```powershell
-   cd kurakani
-   ```
-
-3. Create the Python environment. This downloads Python 3.11 if you do not have it:
-
-   ```powershell
-   uv venv --python 3.11 .venv
-   ```
-
-4. Install the packages:
-
-   ```powershell
-   uv pip install -r requirements.txt
-   ```
-
-5. Start Kurakani:
-
-   ```powershell
-   .\.venv\Scripts\python.exe -m kurakani.main
-   ```
-
-The first start downloads the speech model (about 140 MB). When the tray icon shows white
-bars, Kurakani is ready.
-
-From then on, you can double-click `start_kurakani.pyw` to start it without a console
-window.
 
 ## Use
 
@@ -149,7 +130,7 @@ ollama pull llama3.2:3b
 
 ## Personal dictionary
 
-Add words in the settings, or with these commands:
+Add words in the settings. If you run Kurakani from source, these commands work too:
 
 ```powershell
 .\.venv\Scripts\python.exe -m kurakani.main --add-word "cube control" "kubectl"
@@ -218,7 +199,75 @@ you edit that file.
 
 **Anything else**
 
-- Look in the log file. Starting Kurakani in a console shows the same messages.
+- Look in the log file. If you run Kurakani from source in a console, the same messages are
+  shown there.
+
+## Run from source
+
+You need [Git](https://git-scm.com/downloads), and [uv](https://docs.astral.sh/uv/), a tool
+that installs Python and packages. An NVIDIA graphics card is used if its CUDA 12 libraries
+are installed, but you do not need one.
+
+Open PowerShell and run these commands one at a time.
+
+1. Install uv, then close PowerShell and open it again:
+
+   ```powershell
+   winget install --id astral-sh.uv -e
+   ```
+
+2. Download Kurakani:
+
+   ```powershell
+   git clone https://github.com/diwashleo/kurakani.git
+   ```
+
+   ```powershell
+   cd kurakani
+   ```
+
+3. Create the Python environment. This downloads Python 3.11 if you do not have it:
+
+   ```powershell
+   uv venv --python 3.11 .venv
+   ```
+
+4. Install the packages:
+
+   ```powershell
+   uv pip install -r requirements.txt
+   ```
+
+5. Start Kurakani:
+
+   ```powershell
+   .\.venv\Scripts\python.exe -m kurakani.main
+   ```
+
+From then on, you can double-click `start_kurakani.pyw` to start it without a console
+window.
+
+Quit the installed Kurakani first: only one copy can run at a time.
+
+To try it as a new user, without touching your own settings, models and key, add a folder:
+
+```powershell
+.\.venv\Scripts\python.exe -m kurakani.main --data-dir C:\kurakani-test
+```
+
+### Build the installer
+
+This needs uv and Inno Setup 6:
+
+```powershell
+winget install --id JRSoftware.InnoSetup -e --scope user
+```
+
+```powershell
+powershell -ExecutionPolicy Bypass -File .\build.ps1
+```
+
+It runs the tests, builds and checks the app, and writes the installer to `dist`.
 
 ## macOS (untested)
 
@@ -239,8 +288,11 @@ Terminal. A Groq key is stored in the macOS Keychain.
 ```text
 start_kurakani.pyw       Starts Kurakani without a console window
 requirements.txt         The Python packages it needs
+requirements-build.txt   Exact versions of everything in the Windows app
+build.ps1                Builds the Windows installer
+installer/               What build.ps1 uses: PyInstaller and Inno Setup files, licences
 kurakani/
-  __init__.py            Marks the folder as a Python package
+  __init__.py            The version number
   main.py                Starts the app and controls each dictation
   audio.py               Records the microphone, including the pre-roll
   transcribe.py          Downloads and runs the Whisper model
@@ -256,15 +308,20 @@ kurakani/
   tray.py                Tray icon and its menu
   settings.py            Checks and saves settings
   settings_window.py     The settings window
+  welcome_window.py      The window for new users, with the download progress
+  ui.py                  Looks shared by these windows
   settings_process.py    Runs the settings window separately on macOS (untested)
   config.py              Reads and writes config.json
   stats.py               Counts pasted words
   desktop.py             Notifications, start on login, single copy
   logs.py                Log file, without dictated text
+  selftest.py            Checks that the built app is complete
+  user_data.py           Deletes all settings and models, for the uninstaller
 tests/
   test_app.py            The app, log, tray and launcher
   test_cleanup.py        Text cleanup and config file
   test_dictionary.py     Personal dictionary
+  test_installed.py      First run, test folder and start on login of the installed app
   test_settings.py       Settings and live changes
 ```
 
@@ -277,7 +334,6 @@ To run the tests, which need no microphone, internet or API key:
 ## Roadmap
 
 - Nepali
-- Windows installer
 - Mobile app
 
 ## Built with
@@ -297,3 +353,5 @@ To run the tests, which need no microphone, internet or API key:
   [pystray](https://github.com/moses-palmer/pystray) for keys, clipboard and tray icon
 - Tkinter and [Pillow](https://python-pillow.org) for the windows and drawings
 - [keyring](https://github.com/jaraco/keyring) for storing the API key
+- [PyInstaller](https://pyinstaller.org) and [Inno Setup](https://jrsoftware.org) for the
+  Windows installer, which also installs the licences of all these projects
