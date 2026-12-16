@@ -45,8 +45,7 @@ Open PowerShell and run these commands one at a time.
    winget install --id astral-sh.uv -e
    ```
 
-2. Download Kurakani. Replace `diwashleo` with the GitHub account that hosts this
-   project:
+2. Download Kurakani:
 
    ```powershell
    git clone https://github.com/diwashleo/kurakani.git
