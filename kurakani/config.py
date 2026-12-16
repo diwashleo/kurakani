@@ -1,0 +1,145 @@
+"""User configuration, stored as JSON in the OS config directory."""
+
+import json
+import logging
+import os
+import sys
+import threading
+from collections.abc import Callable
+from dataclasses import asdict, dataclass, field, fields
+from pathlib import Path
+
+from platformdirs import user_cache_dir, user_config_dir, user_log_dir
+
+log = logging.getLogger(__name__)
+
+APP_NAME = "kurakani"
+CONFIG_PATH = Path(user_config_dir(APP_NAME, appauthor=False)) / "config.json"
+MODEL_DIR = Path(user_cache_dir(APP_NAME, appauthor=False)) / "models"
+LOG_PATH = Path(user_log_dir(APP_NAME, appauthor=False)) / "kurakani.log"
+
+
+_file_lock = threading.Lock()
+
+CLEANUP_TIERS = ("auto", "groq", "ollama", "rules", "off")
+
+
+class ConfigError(Exception):
+    """The config file is unreadable or holds an invalid value."""
+
+
+@dataclass
+class Config:
+    # A pynput key name ("ctrl_r", "alt_r", "f9", ...) or a single character.
+    hotkey: str = "alt_r" if sys.platform == "darwin" else "ctrl_r"
+    preroll_ms: int = 500
+    min_hold_ms: int = 300
+    # The name of the microphone. Empty means the system default.
+    microphone: str = ""
+    model: str = "base"
+    language: str = "en"
+    compute_type: str = "int8"
+    # Wait before pasting, so the target app has settled focus.
+    paste_delay_ms: int = 50
+    # Wait after pasting, before the old clipboard is put back.
+    restore_delay_ms: int = 500
+    # The small overlay shown while dictating.
+    hud_enabled: bool = True
+    # Show provisional English text in the overlay while speaking.
+    live_preview: bool = False
+    # How to clean up the text before pasting: one of CLEANUP_TIERS.
+    cleanup_tier: str = "auto"
+    groq_model: str = "openai/gpt-oss-20b"
+    ollama_model: str = "llama3.2:3b"
+    # Corrections made just before pasting. The examples show the format.
+    dictionary: list[dict[str, str]] = field(
+        default_factory=lambda: [
+            {"wrong": "pie torch", "right": "PyTorch"},
+            {"wrong": "cloud code", "right": "Claude Code"},
+        ]
+    )
+
+
+def load_config(path: Path = CONFIG_PATH) -> Config:
+    """Read the config. Settings missing from the file are added to it."""
+    if not path.exists():
+        config = Config()
+        path.parent.mkdir(parents=True, exist_ok=True)
+        write_data(path, asdict(config))
+        return config
+
+    data = read_data(path)
+    known = {f.name: f.type for f in fields(Config)}
+    for name in data.keys() - known.keys():
+        log.warning("Ignoring unknown config setting %r in %s", name, path)
+    values = {name: value for name, value in data.items() if name in known}
+
+    for name, value in values.items():
+        if name == "dictionary":
+            continue  # a mistake in it must not stop the app: see dictionary.py
+        if known[name] is int:
+            # bool is a subclass of int, so compare the exact type.
+            if type(value) is not int or not 0 <= value <= 10_000:
+                raise ConfigError(
+                    f"{name} in {path} must be a whole number from 0 to 10000"
+                )
+        elif known[name] is bool:
+            if type(value) is not bool:
+                raise ConfigError(f"{name} in {path} must be true or false")
+        elif name == "microphone" and value == "":
+            continue
+        elif not isinstance(value, str) or not value.strip():
+            raise ConfigError(f"{name} in {path} must be a non-empty string")
+    config = Config(**values)
+    if config.cleanup_tier not in CLEANUP_TIERS:
+        raise ConfigError(
+            f"cleanup_tier in {path} must be one of: {', '.join(CLEANUP_TIERS)}"
+        )
+
+    missing = {k: v for k, v in asdict(config).items() if k not in data}
+    if missing:
+        try:
+            write_data(path, data | missing)
+            log.info("Added new settings to the config: %s", ", ".join(missing))
+        except OSError as exc:
+            log.warning("Could not add new settings to %s: %s", path, exc)
+    return config
+
+
+def read_data(path: Path) -> dict:
+    """The settings as they are in the file, not checked."""
+    try:
+        content = path.read_bytes()
+    except OSError as exc:
+        raise ConfigError(f"Cannot read {path}: {exc}") from exc
+    try:
+        # utf-8-sig also accepts the BOM that some Windows editors add.
+        data = json.loads(content.decode("utf-8-sig"))
+    except UnicodeDecodeError as exc:
+        line = exc.object.count(b"\n", 0, exc.start) + 1
+        raise ConfigError(
+            f"Mistake in {path}, line {line}: the file is not saved as UTF-8"
+        ) from exc
+    except json.JSONDecodeError as exc:
+        raise ConfigError(
+            f"Mistake in {path}, line {exc.lineno} or just before it: {exc.msg}"
+        ) from exc
+    if not isinstance(data, dict):
+        raise ConfigError(f"{path} must contain a JSON object: {{ ... }}")
+    return data
+
+
+def update_config(edit: Callable[[dict], None], path: Path = CONFIG_PATH) -> None:
+    """Change some settings in the file, keeping whatever else is in it."""
+    with _file_lock:
+        data = read_data(path)
+        edit(data)
+        write_data(path, data)
+
+
+def write_data(path: Path, data: dict) -> None:
+    # Through a temporary file, so a crash cannot leave half a config behind.
+    temporary = path.with_suffix(".tmp")
+    text = json.dumps(data, indent=2, ensure_ascii=False) + "\n"
+    temporary.write_text(text, encoding="utf-8")
+    os.replace(temporary, path)

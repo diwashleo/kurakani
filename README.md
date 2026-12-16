@@ -1,0 +1,300 @@
+# Kurakani
+
+Hold a key, speak, release, and clean text appears at your cursor.
+
+Kurakani works in any app where you can paste text. The speech recognition runs on your
+own computer.
+
+## Status
+
+- **Windows:** tested on Windows 11.
+- **macOS:** the code is there, but nobody has run it on a Mac yet.
+- **Language:** English only. Nepali is planned.
+
+## Features
+
+- **Local transcription** with Whisper. After the model is downloaded, it works offline.
+- **Sound-wave HUD:** a small overlay whose bars move with your voice. It never takes focus.
+- **Live preview** (optional): shows words while you speak.
+- **AI cleanup with fallback:** removes "um" and repeated words, and fixes punctuation. It
+  uses Groq (online) or Ollama (on your computer) if you set one up, and simple built-in
+  rules if not.
+- **Personal dictionary** for names and terms that come out wrong.
+- **Tray icon** that shows what Kurakani is doing, with a mute button.
+- **Settings window:** changes work without a restart.
+
+## Requirements
+
+- Windows 11. Windows 10 has not been tested.
+- Python 3.11. The steps below install it for you.
+- [Git](https://git-scm.com/downloads) and [uv](https://docs.astral.sh/uv/), a tool that
+  installs Python and packages.
+- A microphone.
+- Internet for the installation and the first start.
+
+A graphics card is not needed. An NVIDIA card is used if its CUDA 12 libraries are
+installed.
+
+## Install on Windows
+
+Open PowerShell and run these commands one at a time.
+
+1. Install uv, then close PowerShell and open it again:
+
+   ```powershell
+   winget install --id astral-sh.uv -e
+   ```
+
+2. Download Kurakani. Replace `diwashleo` with the GitHub account that hosts this
+   project:
+
+   ```powershell
+   git clone https://github.com/diwashleo/kurakani.git
+   ```
+
+   ```powershell
+   cd kurakani
+   ```
+
+3. Create the Python environment. This downloads Python 3.11 if you do not have it:
+
+   ```powershell
+   uv venv --python 3.11 .venv
+   ```
+
+4. Install the packages:
+
+   ```powershell
+   uv pip install -r requirements.txt
+   ```
+
+5. Start Kurakani:
+
+   ```powershell
+   .\.venv\Scripts\python.exe -m kurakani.main
+   ```
+
+The first start downloads the speech model (about 140 MB). When the tray icon shows white
+bars, Kurakani is ready.
+
+From then on, you can double-click `start_kurakani.pyw` to start it without a console
+window.
+
+## Use
+
+1. Click where you want the text.
+2. Hold **Right Ctrl** and speak.
+3. Release the key. The text is pasted a moment later.
+
+- A tap shorter than 0.3 seconds is ignored.
+- Pressing another key while you hold the hotkey cancels the recording. Shortcuts such as
+  Right Ctrl+C still work.
+- To quit, right-click the tray icon and choose **Quit**.
+
+### Tray icon
+
+Windows may hide the icon behind the **^** arrow. Drag it to the taskbar to keep it visible.
+
+| Icon | Meaning |
+| --- | --- |
+| White bars | Ready |
+| Red bars | Recording |
+| Four dots | Working, or still starting |
+| Grey bars, crossed out | Muted, or no microphone |
+
+**Mute** in its menu turns the microphone off until you turn it on again.
+
+### Settings
+
+Double-click the tray icon. Click **Save** or press Ctrl+S to apply your changes.
+
+- **General:** hotkey, pre-roll (sound from just before you press the key), HUD, live
+  preview and start on login.
+- **Transcription:** microphone and Whisper model. Larger models make fewer mistakes but are
+  slower. A new model is downloaded while the old one keeps working.
+- **Cleanup:** how the text is cleaned up, and the Groq key.
+- **Dictionary:** what Kurakani writes, and what it should be.
+
+The live preview needs one more download of about 40 MB. It is only a preview: the pasted
+text always comes from Whisper.
+
+## Text cleanup
+
+With the tier set to `auto`, which is the default, Kurakani uses the first one that works:
+
+1. **Groq**, if you saved a key.
+2. **Ollama**, if it is running and has the model.
+3. **Rules**, which always work. They remove um, uh, er, erm and hmm, and fix repeats,
+   spacing and capitals.
+
+Results from Groq and Ollama are checked. If one has too many words that you did not say,
+the rules are used instead. The check cannot catch every mistake.
+
+### Set up Groq (optional)
+
+1. Create an API key at [console.groq.com/keys](https://console.groq.com/keys).
+2. Open the settings, go to **Cleanup** and paste it into **Groq API key**.
+3. Click **Test connection**, then **Save**.
+
+The key is stored in Windows Credential Manager, never in a file. **Remove key** deletes it.
+Groq limits how much you can use it for free. When you reach the limit, Kurakani uses the
+next tier for a while.
+
+### Set up Ollama (optional)
+
+Install [Ollama](https://ollama.com), then download the model:
+
+```powershell
+ollama pull llama3.2:3b
+```
+
+## Personal dictionary
+
+Add words in the settings, or with these commands:
+
+```powershell
+.\.venv\Scripts\python.exe -m kurakani.main --add-word "cube control" "kubectl"
+```
+
+```powershell
+.\.venv\Scripts\python.exe -m kurakani.main --list-words
+```
+
+```powershell
+.\.venv\Scripts\python.exe -m kurakani.main --remove-word "cube control"
+```
+
+Only whole words are replaced, and capital letters do not matter: "flow" does not change
+"workflow".
+
+## Privacy
+
+- **Audio stays on your PC.** It is kept in memory only and never written to disk.
+- **The transcript goes to Groq only if** you saved a key and the tier is `auto` or `groq`.
+  If not, the text stays on your computer.
+- **Dictated text is not written to the log file.** If you start Kurakani in a console, the
+  text is shown there.
+- The word count in the settings window stores only numbers.
+- The text passes through the clipboard, so clipboard history and clipboard managers may
+  keep it. Copied text is put back afterwards. A copied image or file is lost.
+- Kurakani goes online to download models, and to use Groq if you set it up.
+
+## Files
+
+| What | Where |
+| --- | --- |
+| Settings | `%LOCALAPPDATA%\kurakani\config.json` |
+| Word count | `%LOCALAPPDATA%\kurakani\stats.json` |
+| Log | `%LOCALAPPDATA%\kurakani\Logs\kurakani.log` |
+| Downloaded models | `%LOCALAPPDATA%\kurakani\Cache\models` |
+
+On macOS, the settings and word count are in `~/Library/Application Support/kurakani`, the
+log is in `~/Library/Logs/kurakani`, and the models are in `~/Library/Caches/kurakani`.
+
+A few settings are only in `config.json`, such as the delays below. Restart Kurakani after
+you edit that file.
+
+## Troubleshooting
+
+**No microphone, or only silence**
+
+- In Windows Settings > Privacy & security > Microphone, turn on **Microphone access** and
+  **Let desktop apps access your microphone**.
+- Choose another microphone in Kurakani's settings, under **Transcription**.
+
+**The text is not pasted**
+
+- Stay in the same text field until the text appears.
+- If your old clipboard is pasted instead, set `restore_delay_ms` in `config.json` to `1000`.
+- If nothing appears, set `paste_delay_ms` to `150`.
+
+**It does not work in one app**
+
+- The app may be running as administrator. Windows then blocks Kurakani. Run that app
+  normally, or start Kurakani as administrator too.
+
+**"Kurakani is already running"**
+
+- Look for its icon in the system tray, also behind the **^** arrow.
+
+**Anything else**
+
+- Look in the log file. Starting Kurakani in a console shows the same messages.
+
+## macOS (untested)
+
+You need Python 3.11 with Tk. In Terminal, in the project folder:
+
+```sh
+python3.11 -m venv .venv
+.venv/bin/python -m pip install -r requirements.txt
+.venv/bin/python -m kurakani.main
+```
+
+The default hotkey is **Right Option**. In System Settings > Privacy & Security, allow
+Terminal under **Accessibility**, **Input Monitoring** and **Microphone**, then restart
+Terminal. A Groq key is stored in the macOS Keychain.
+
+## Project structure
+
+```text
+start_kurakani.pyw       Starts Kurakani without a console window
+requirements.txt         The Python packages it needs
+kurakani/
+  __init__.py            Marks the folder as a Python package
+  main.py                Starts the app and controls each dictation
+  audio.py               Records the microphone, including the pre-roll
+  transcribe.py          Downloads and runs the Whisper model
+  preview.py             Live preview with Vosk
+  cleanup.py             Text cleanup with Groq, Ollama or rules
+  dictionary.py          Personal dictionary
+  inject.py              Pastes the text and restores the clipboard
+  hotkey.py              Watches the hotkey
+  hud.py                 HUD animation, shared by both systems
+  hud_geometry.py        HUD sizes, colours and bar heights
+  hud_windows.py         HUD window on Windows
+  hud_macos.py           HUD window on macOS (untested)
+  tray.py                Tray icon and its menu
+  settings.py            Checks and saves settings
+  settings_window.py     The settings window
+  settings_process.py    Runs the settings window separately on macOS (untested)
+  config.py              Reads and writes config.json
+  stats.py               Counts pasted words
+  desktop.py             Notifications, start on login, single copy
+  logs.py                Log file, without dictated text
+tests/
+  test_app.py            The app, log, tray and launcher
+  test_cleanup.py        Text cleanup and config file
+  test_dictionary.py     Personal dictionary
+  test_settings.py       Settings and live changes
+```
+
+To run the tests, which need no microphone, internet or API key:
+
+```powershell
+.\.venv\Scripts\python.exe -m unittest discover tests
+```
+
+## Roadmap
+
+- Nepali
+- Windows installer
+- Mobile app
+
+## Built with
+
+- [faster-whisper](https://github.com/SYSTRAN/faster-whisper) and
+  [CTranslate2](https://github.com/OpenNMT/CTranslate2), running OpenAI's
+  [Whisper](https://github.com/openai/whisper) models
+- [Vosk](https://alphacephei.com/vosk/) with `vosk-model-small-en-us-0.15` for the live
+  preview
+- `openai/gpt-oss-20b` on [Groq](https://groq.com), or `llama3.2:3b` in
+  [Ollama](https://ollama.com), for the optional AI cleanup
+- [sounddevice](https://github.com/spatialaudio/python-sounddevice),
+  [python-soxr](https://github.com/dofuuz/python-soxr) and [NumPy](https://numpy.org) for
+  audio
+- [pynput](https://github.com/moses-palmer/pynput),
+  [pyperclip](https://github.com/asweigart/pyperclip) and
+  [pystray](https://github.com/moses-palmer/pystray) for keys, clipboard and tray icon
+- Tkinter and [Pillow](https://python-pillow.org) for the windows and drawings
+- [keyring](https://github.com/jaraco/keyring) for storing the API key

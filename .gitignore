@@ -1,0 +1,48 @@
+# Python
+.venv/
+venv/
+__pycache__/
+*.py[cod]
+
+# Test and tool caches
+.pytest_cache/
+.mypy_cache/
+.ruff_cache/
+.coverage
+.coverage.*
+htmlcov/
+
+# Build output
+build/
+dist/
+*.egg-info/
+*.spec
+
+# Secrets and personal settings
+.env
+.env.*
+/config.json
+/stats.json
+/running.lock
+
+# Logs
+*.log
+*.log.*
+Logs/
+
+# Downloaded models
+models/
+vosk-model*/
+*.gguf
+*.safetensors
+*.onnx
+model.bin
+
+# Audio recordings
+*.wav
+*.mp3
+*.m4a
+*.flac
+*.ogg
+*.opus
+*.webm

@@ -1,0 +1,210 @@
+"""What the settings window knows and does, without any of its looks."""
+
+import re
+import sys
+from collections.abc import Iterable
+from pathlib import Path
+
+from . import cleanup, desktop
+from .config import CONFIG_PATH, ConfigError, load_config, update_config
+from .dictionary import key_of, problem_with
+
+# Name, approximate download size.
+MODELS = {"tiny": "75 MB", "base": "140 MB", "small": "480 MB", "medium": "1.5 GB"}
+
+# Settings that live in the config file.
+IN_CONFIG = (
+    "hotkey", "preroll_ms", "hud_enabled", "live_preview", "microphone", "model",
+    "cleanup_tier", "groq_model", "ollama_model", "dictionary",
+)
+
+
+# --- The hotkey -----------------------------------------------------------------
+
+_KEY_NAMES = {"ctrl": "Ctrl", "alt": "Alt", "shift": "Shift"}
+if sys.platform == "darwin":
+    _KEY_NAMES |= {"alt": "Option", "cmd": "Command"}
+else:
+    _KEY_NAMES |= {"cmd": "Windows"}
+
+
+def describe_key(name: str) -> str:
+    """ "ctrl_r" becomes "Right Ctrl". """
+    name = name.lower().replace("alt_gr", "alt_r")
+    base, _, side = name.partition("_")
+    if base in _KEY_NAMES:
+        if not side and base in ("shift", "cmd"):
+            side = "l"  # pynput has no other name for the left ones
+        prefix = {"l": "Left ", "r": "Right "}.get(side, "")
+        return prefix + _KEY_NAMES[base]
+    return name.replace("_", " ").title()
+
+
+def hotkey_problem(name: str | None) -> str | None:
+    """Why a key cannot be the hotkey. The name is None for letters and the like."""
+    if name is not None:
+        if name.partition("_")[0] in _KEY_NAMES or re.fullmatch(r"f\d+", name):
+            return None
+        if name in ("space", "enter", "esc"):
+            shown = {"esc": "Escape"}.get(name, name.title())
+            return f"{shown} is needed for other things. Press Ctrl, Alt, Shift or F1-F24."
+        return "That key is not supported. Press Ctrl, Alt, Shift or F1-F24."
+    return "You need letters, numbers and symbols for typing. Press Ctrl, Alt, Shift or F1-F24."
+
+
+# --- The dictionary -------------------------------------------------------------
+
+Row = tuple[str, str]  # wrong, right
+
+
+def row_problem(row: Row, others: Iterable[Row]) -> str | None:
+    """Why a row cannot be added to the others."""
+    wrong, right = row
+    if not wrong.strip() or not right.strip():
+        return "Please fill in both fields."
+    if problem_with({"wrong": wrong, "right": right}) is not None:
+        return "The first field needs at least one letter or number."
+    for other, _ in others:
+        if key_of(other) == key_of(wrong):
+            return f'"{other}" is already in the dictionary.'
+    return None
+
+
+def merge_rows(entries: list, before: Iterable[Row], after: Iterable[Row]) -> list:
+    """Make the edits that lead from one table to the other in the entries.
+
+    Entries that were added elsewhere in the meantime stay, and so does anything
+    in them that the table does not show.
+    """
+    old = {key_of(row[0]): row for row in before}
+    new = {key_of(row[0]): row for row in after}
+    edited = {key: row for key, row in new.items() if old.get(key) != row}
+
+    result, seen = [], set()
+    for entry in entries:
+        key = key_of(entry["wrong"]) if problem_with(entry) is None else None
+        seen.add(key)
+        if key in edited:
+            result.append(entry | dict(zip(("wrong", "right"), edited[key])))
+        elif key in new or key not in old:
+            result.append(entry)
+    result += [
+        {"wrong": wrong, "right": right}
+        for key, (wrong, right) in edited.items() if key not in seen
+    ]
+    return result
+
+
+# --- The form -------------------------------------------------------------------
+
+
+class Form:
+    """The values in the window, next to the ones that are saved."""
+
+    def __init__(self, saved: dict, has_key: bool):
+        self._saved = dict(saved)
+        self._values = dict(saved)
+        self.has_key = has_key  # whether a Groq key is in the keychain
+
+    def __getitem__(self, name: str):
+        return self._values[name]
+
+    def __setitem__(self, name: str, value) -> None:
+        self._values[name] = value
+
+    def changes(self) -> dict:
+        return {k: v for k, v in self._values.items() if v != self._saved[k]}
+
+    def saved_value(self, name: str):
+        return self._saved[name]
+
+    def was_saved(self, name: str) -> None:
+        self._saved[name] = self._values[name]
+
+    def changed_elsewhere(self, name: str, value) -> bool:
+        """Take over a new saved value. Returns whether the shown value changed."""
+        untouched = self._values[name] == self._saved[name]
+        self._saved[name] = value
+        if untouched:
+            self._values[name] = value
+        return untouched
+
+
+def read_form(path: Path = CONFIG_PATH) -> Form:
+    """Raises ConfigError if the config file has a mistake."""
+    config = load_config(path)
+    values = {name: getattr(config, name) for name in IN_CONFIG}
+    values["dictionary"] = [
+        (entry["wrong"], entry["right"])
+        for entry in (config.dictionary if isinstance(config.dictionary, list) else [])
+        if problem_with(entry) is None
+    ]
+    values |= {
+        "login_start": desktop.starts_on_login(),
+        "groq_key": "",  # a new key. The saved one never gets in here
+        "remove_key": False,
+    }
+    return Form(values, cleanup.has_groq_key())
+
+
+def problem_in(form: Form) -> str | None:
+    """Why the form cannot be saved."""
+    changes = form.changes()
+    for name, label in (("groq_model", "Groq"), ("ollama_model", "Ollama")):
+        if name in changes and not changes[name].strip():
+            return f"Please enter a model name for {label}."
+    if changes.get("groq_key") and not cleanup.looks_like_key(changes["groq_key"]):
+        return "That does not look like an API key."
+    return None
+
+
+def save(form: Form, path: Path = CONFIG_PATH) -> tuple[dict, list[str]]:
+    """Save what was changed, and only that.
+
+    Returns the changes that the app has to apply, and what went wrong. The app
+    is told that the API key changed, not what it is.
+    """
+    changes = form.changes()
+    done, errors = {}, []
+
+    in_config = {k: v for k, v in changes.items() if k in IN_CONFIG}
+    if in_config:
+        def edit(data: dict) -> None:
+            for name, value in in_config.items():
+                if name != "dictionary":
+                    data[name] = value
+                    continue
+                entries = data.get("dictionary", [])
+                if not isinstance(entries, list):
+                    raise ConfigError('"dictionary" in the config file must be a list')
+                data[name] = merge_rows(entries, form.saved_value(name), value)
+
+        try:
+            update_config(edit, path)
+        except (ConfigError, OSError, ValueError) as exc:
+            errors.append(f"The settings were not saved. {exc}")
+        else:
+            for name in in_config:
+                form.was_saved(name)
+            done |= in_config
+
+    key, remove = changes.get("groq_key"), changes.get("remove_key")
+    if key or remove:
+        try:
+            cleanup.save_groq_key(key) if key else cleanup.delete_groq_key()
+        except Exception as exc:
+            detail = str(exc).replace(key, "[API key]") if key else str(exc)
+            errors.append(f"The API key was not changed. {detail}")
+        else:
+            form.has_key = bool(key)
+            form["groq_key"], form["remove_key"] = "", False
+            done["groq_key"] = True
+
+    if "login_start" in changes:
+        try:
+            desktop.set_start_on_login(changes["login_start"])
+        except OSError as exc:
+            errors.append(f"Start on login was not changed. {exc}")
+        else:
+            form.was_saved("login_start")
+    return done, errors
