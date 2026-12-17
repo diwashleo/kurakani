@@ -4,6 +4,7 @@ They need no permission, do not touch the real clipboard or login start, and sho
 Run from the project folder: python -m unittest discover tests
 """
 
+import queue
 import sys
 import tempfile
 import unittest
@@ -94,6 +95,17 @@ class Permissions(unittest.TestCase):
         status = app.status()
         self.assertEqual(status.look, Look.MUTED)
         self.assertEqual(status.text, "Needs permission: Accessibility")
+
+
+@unittest.skipUnless(
+    IS_MAC and permissions.allowed("microphone"), "needs the microphone permission"
+)
+class MicrophoneQuestion(unittest.TestCase):
+    def test_answer(self):
+        """macOS does not ask again, so nothing is shown."""
+        answers = queue.SimpleQueue()
+        permissions.request_microphone(answers.put)
+        self.assertTrue(answers.get(timeout=10))
 
 
 @unittest.skipUnless(IS_MAC, "macOS only")

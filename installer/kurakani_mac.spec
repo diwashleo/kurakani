@@ -36,13 +36,14 @@ analysis = Analysis(
         + [(str(ROOT / "build/THIRD_PARTY_LICENSES.txt"), ".")]
     ),
     hiddenimports=[
-        "keyring.backends.macOS", "AppKit", "ApplicationServices", "AVFoundation",
-        "Foundation", "PyObjCTools.AppHelper", "Quartz",
+        "keyring.backends.macOS", "AppKit", "ApplicationServices", "Foundation",
+        "PyObjCTools.AppHelper", "Quartz",
     ],
     excludes=[
         "PyInstaller", "pytest", "unittest", "pydoc", "setuptools", "IPython", "torch",
         "tensorflow", "pandas", "onnxruntime.transformers", "onnxruntime.quantization",
         "onnxruntime.tools", "tkinter.test",
+        "kurakani.hotkey_windows", "kurakani.hud_windows", "kurakani.paste_windows",
     ],
 )
 exe = EXE(

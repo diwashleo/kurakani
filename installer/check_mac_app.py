@@ -22,7 +22,7 @@ def version_of(number) -> tuple[int, int]:
     return number >> 16, number >> 8 & 0xFF
 
 
-def problems_of(file: Path) -> list[str]:
+def problems_of(file: Path, bundled: set[str]) -> list[str]:
     problems = []
     headers = {CPU_TYPE_NAMES.get(h.header.cputype): h for h in MachO(str(file)).headers}
     if "ARM64" not in headers:
@@ -39,6 +39,9 @@ def problems_of(file: Path) -> list[str]:
             if path.startswith("/") and not path.startswith(("/usr/lib/", "/System/")):
                 if load.cmd == LC_LOAD_DYLIB:  # an unused search path does no harm
                     problems.append(f"uses {path}")
+            elif load.cmd == LC_LOAD_DYLIB and path.startswith("@"):
+                if path.rpartition("/")[2] not in bundled:
+                    problems.append(f"{path} is missing")
     signed = subprocess.run(
         ["codesign", "--verify", "--strict", str(file)], capture_output=True, text=True
     )
@@ -55,9 +58,10 @@ def main() -> int:
             with open(file, "rb") as opened:
                 if opened.read(4) in MAGIC:
                     files.append(file)
+    bundled = {file.name for file in app.rglob("*")}
     failed = False
     for file in files:
-        for problem in problems_of(file):
+        for problem in problems_of(file, bundled):
             failed = True
             print(f"{file.relative_to(app)}: {problem}")
     print(f"Checked {len(files)} programs and libraries")

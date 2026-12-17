@@ -4,6 +4,7 @@ macOS tells a running app about some changes only after a restart. A new process
 of the same app sees them at once, so that is how such a change is noticed.
 """
 
+import functools
 import logging
 import subprocess
 import sys
@@ -78,12 +79,8 @@ def problem(name: str) -> str | None:
 def ask(name: str) -> None:
     """Have macOS list the app on the right page, and open that page."""
     if name == "microphone" and _microphone_status() == 0:  # not decided yet
-        from AVFoundation import AVCaptureDevice, AVMediaTypeAudio
-
         # macOS asks the user itself. Before that, the page does not list the app.
-        AVCaptureDevice.requestAccessForMediaType_completionHandler_(
-            AVMediaTypeAudio, lambda granted: None if granted else _open_page(name)
-        )
+        request_microphone(lambda granted: None if granted else _open_page(name))
         return
     import Quartz
 
@@ -105,10 +102,34 @@ def _open_page(name: str) -> None:
     ])
 
 
-def _microphone_status() -> int:
-    from AVFoundation import AVCaptureDevice, AVMediaTypeAudio
+_AUDIO = "soun"  # AVMediaTypeAudio
 
-    return AVCaptureDevice.authorizationStatusForMediaType_(AVMediaTypeAudio)
+
+@functools.cache
+def _capture_device():
+    """AVCaptureDevice. Just for this, the AVFoundation package would be too much."""
+    import objc
+
+    objc.loadBundle(
+        "AVFoundation", {}, "/System/Library/Frameworks/AVFoundation.framework"
+    )
+    objc.registerMetaDataForSelector(
+        b"AVCaptureDevice", b"requestAccessForMediaType:completionHandler:",
+        {"arguments": {3: {"callable": {
+            "retval": {"type": b"v"},
+            "arguments": {0: {"type": b"^v"}, 1: {"type": b"Z"}},
+        }}}},
+    )
+    return objc.lookUpClass("AVCaptureDevice")
+
+
+def _microphone_status() -> int:
+    return _capture_device().authorizationStatusForMediaType_(_AUDIO)
+
+
+def request_microphone(callback: Callable[[bool], None]) -> None:
+    """Calls back on another thread, at once if the user has decided before."""
+    _capture_device().requestAccessForMediaType_completionHandler_(_AUDIO, callback)
 
 
 def _ask_new_process() -> dict[str, bool]:

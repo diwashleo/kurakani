@@ -8,7 +8,6 @@ import json
 import logging
 import os
 import queue
-import signal
 import subprocess
 import sys
 import threading
@@ -33,6 +32,7 @@ class ProcessOpener:
         self._link = link
         self._process: subprocess.Popen | None = None
         self._writing = threading.Lock()
+        self._closing = False
         self._quit_app: Callable[[], None] | None = None  # once the windows are closed
         self.shown: list[str] = []  # windows that have reported to be on the screen
         self._watcher = permissions.Watcher(
@@ -62,6 +62,7 @@ class ProcessOpener:
 
     def _show(self, window: str) -> None:
         if not self._is_open():
+            self._closing = False
             data_dir = [] if DATA_DIR is None else ["--data-dir", str(DATA_DIR)]
             self._process = subprocess.Popen(
                 [*desktop.helper_command("settings_process"), *data_dir],
@@ -85,6 +86,7 @@ class ProcessOpener:
     def close(self) -> None:
         """Close at once, without asking."""
         if self._is_open():
+            self._closing = True
             self._process.terminate()
 
     lost_ui = close
@@ -115,7 +117,7 @@ class ProcessOpener:
                 log.exception("A message from the settings could not be handled")
         self._app.capture_key(None)
         code = process.wait()
-        if code not in (0, -signal.SIGTERM):  # the signal comes from close()
+        if code != 0 and not self._closing:
             log.error("The settings window ended with error code %d", code)
         quit_app, self._quit_app = self._quit_app, None
         if quit_app is not None:

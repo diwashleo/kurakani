@@ -1,6 +1,6 @@
 # Everything that goes into the Mac app, in exact versions. Used by build_mac.sh.
 # Installed with --no-deps. PyAV is left out on purpose: see installer/stubs/av.py.
-# onnxruntime 1.23.2 is the last version that runs on macOS 13.
+# onnxruntime 1.19.2 is the last version that runs on every macOS 13. Later ones need 13.3.
 altgraph==0.17.5
 anyio==4.16.0
 backports-tarfile==1.2.0
@@ -28,7 +28,7 @@ lazy-importer==0.1.0
 macholib==1.16.4
 more-itertools==11.2.1
 numpy==2.4.6
-onnxruntime==1.23.2
+onnxruntime==1.19.2
 packaging==26.4
 pillow==13.0.0
 platformdirs==4.15.1
@@ -38,10 +38,7 @@ pyinstaller-hooks-contrib==2026.11
 pyinstaller==6.22.3
 pyobjc-core==13.1
 pyobjc-framework-ApplicationServices==13.1
-pyobjc-framework-AVFoundation==13.1
 pyobjc-framework-Cocoa==13.1
-pyobjc-framework-CoreAudio==13.1
-pyobjc-framework-CoreMedia==13.1
 pyobjc-framework-CoreText==13.1
 pyobjc-framework-Quartz==13.1
 pyyaml==6.0.5

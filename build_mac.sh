@@ -40,7 +40,7 @@ step "Build the app"
 step "Sign the app"
 # Ad hoc, because there is no Apple Developer account. First what is inside, then the app.
 find "$app/Contents" -type f \( -name "*.so" -o -name "*.dylib" -o -name "*.dyld" \) \
-    -print0 | xargs -0 codesign --force --sign -
+    -print0 | xargs -0 codesign --force --sign - 2>/dev/null
 codesign --force --deep --sign - "$app"
 
 step "Run the self-test in the built app"
@@ -51,7 +51,7 @@ cat build/self-test.txt
 [ "$status" -eq 0 ]
 
 step "Verify the signature and the libraries"
-codesign --verify --deep --strict --verbose=2 "$app"
+codesign --verify --deep --strict --verbose=1 "$app"
 codesign --display --verbose=2 "$app"
 "$python" installer/check_mac_app.py "$app"
 
