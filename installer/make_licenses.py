@@ -93,6 +93,8 @@ def main() -> int:
         if name.lower() in BUILD_ONLY:
             continue
         texts = [read(file) for file in licence_files(dist)]
+        if not texts and name.lower().startswith("pyobjc-"):
+            texts.append(read(TEXTS / "PyObjC.txt"))
         if name.lower() in MISSING_TEXT:
             texts.append(read(TEXTS / f"{MISSING_TEXT[name.lower()]}.txt"))
         if not any(texts):
