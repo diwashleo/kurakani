@@ -12,8 +12,21 @@ data="$out/data"
 log="$data/Logs/kurakani.log"
 mkdir -p "$out"
 
+# A question to "Python", from the tests, would cover the pictures.
+pkill UserNotificationCenter || true
+
 picture() { screencapture -x "$out/$1.png" || echo "No picture: $1"; }
 running() { pgrep -f "/Applications/Kurakani.app/Contents/MacOS/Kurakani --data-dir" >/dev/null; }
+quit_app() {
+    pkill -INT -f "/Applications/Kurakani.app/Contents/MacOS/Kurakani --data-dir" || true
+    for _ in $(seq 15); do running || return 0; sleep 1; done
+    echo "It did not quit"
+    exit 1
+}
+check_log() {
+    tail -2 "$log"
+    if grep -E "ERROR|CRITICAL|Traceback" "$log"; then cat "$log"; exit 1; fi
+}
 
 volume=$(hdiutil attach -nobrowse -readonly dist/*.dmg | sed -n 's|.*\(/Volumes/.*\)|\1|p')
 ls -l "$volume"
@@ -54,15 +67,26 @@ if lsappinfo list | grep -A12 '"Kurakani"' | grep -q 'type="Foreground"'; then
     echo "It has a Dock icon"
     exit 1
 fi
+if defaults read com.apple.dock recent-apps | grep -i kurakani; then
+    echo "It was shown in the Dock"
+    exit 1
+fi
+quit_app
+check_log
 
 echo "--- The self-test again, now with the speech model"
 /Applications/Kurakani.app/Contents/MacOS/Kurakani --self-test "$out/self-test.txt" \
     --data-dir "$data" || { cat "$out/self-test.txt"; exit 1; }
 cat "$out/self-test.txt"
 
-pkill -INT -f "/Applications/Kurakani.app/Contents/MacOS/Kurakani --data-dir" || true
-for _ in $(seq 15); do running || break; sleep 1; done
-if running; then echo "It did not quit"; exit 1; fi
-tail -3 "$log"
-if grep -E "ERROR|CRITICAL|Traceback" "$log"; then echo "There are errors in the log"; exit 1; fi
-rm -rf "$data/Cache" "$data/models"
+echo "--- Use it. Started from here it has all permissions, unlike above"
+system_profiler SPAudioDataType || true
+rm "$log"
+/Applications/Kurakani.app/Contents/MacOS/Kurakani --data-dir "$data" &
+result=0
+.venv-build/bin/python installer/try_dictation.py "$out" || result=$?
+quit_app
+cat "$log"
+rm -rf "$data/Cache"
+[ "$result" -eq 0 ]
+check_log

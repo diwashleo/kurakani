@@ -300,8 +300,10 @@ class App:
     def _connect_microphone(self, connect: Callable[[], None]) -> bool:
         try:
             connect()
-        except Exception:
-            if self._microphone_ok:
+        except Exception as exc:
+            if self._microphone_ok and permissions.problem("microphone"):
+                log.warning("%s", exc)
+            elif self._microphone_ok:
                 log.exception("No microphone")
             self._microphone_ok = False
             self._microphone_retry.postpone()

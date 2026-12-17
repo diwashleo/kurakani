@@ -19,7 +19,7 @@ from .tray import Look
 log = logging.getLogger(__name__)
 
 IS_MAC = sys.platform == "darwin"
-WIDTH, HEIGHT = 520, 630 if IS_MAC else 400
+WIDTH, HEIGHT = 520, 590 if IS_MAC else 400
 POLL_MS = 200
 
 ABOUT = "Hold a key, speak, and what you said is typed where your cursor is."

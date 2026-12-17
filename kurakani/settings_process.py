@@ -350,6 +350,8 @@ def main() -> None:
     app = _RemoteApp(output)
     logging.getLogger().addHandler(_LogSender(app))
 
+    if sys.platform == "darwin":
+        _stay_out_of_the_dock()
     root = tk.Tk()
     root.withdraw()
     root.report_callback_exception = lambda *error: log.error(
@@ -360,7 +362,7 @@ def main() -> None:
     app.on_close = windows.ask_to_close
     app.on_app_gone = windows.close
     if sys.platform == "darwin":
-        _set_up_mac_app()
+        _use_light_look()
         root.createcommand("::tk::mac::Quit", windows.ask_to_close)  # Command+Q
     threading.Thread(target=app.receive, daemon=True).start()
 
@@ -373,18 +375,26 @@ def main() -> None:
     root.mainloop()
 
 
-def _set_up_mac_app() -> None:
-    """No Dock icon, and the light look that the colours of the windows are made for."""
-    from AppKit import (
-        NSAppearance,
-        NSAppearanceNameAqua,
-        NSApplication,
-        NSApplicationActivationPolicyAccessory,
-    )
+def _stay_out_of_the_dock() -> None:
+    """Tk always turns its process into a normal app with a Dock icon. Prevent that."""
+    import objc
+    from AppKit import NSApplication, NSApplicationActivationPolicyAccessory
 
-    app = NSApplication.sharedApplication()
-    app.setActivationPolicy_(NSApplicationActivationPolicyAccessory)
-    app.setAppearance_(NSAppearance.appearanceNamed_(NSAppearanceNameAqua))
+    original = NSApplication.instanceMethodForSelector_(b"setActivationPolicy:")
+
+    def setActivationPolicy_(self, _policy):
+        return original(self, NSApplicationActivationPolicyAccessory)
+
+    objc.classAddMethods(NSApplication, [setActivationPolicy_])
+
+
+def _use_light_look() -> None:
+    """The colours of the windows are made for it."""
+    from AppKit import NSAppearance, NSAppearanceNameAqua, NSApplication
+
+    NSApplication.sharedApplication().setAppearance_(
+        NSAppearance.appearanceNamed_(NSAppearanceNameAqua)
+    )
 
 
 if __name__ == "__main__":

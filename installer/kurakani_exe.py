@@ -26,6 +26,12 @@ def run_helper() -> int | None:
 
 
 if __name__ == "__main__":
+    if sys.platform == "darwin":
+        # A library starts a helper of multiprocessing there. Without this, that would
+        # be a second Kurakani.
+        import multiprocessing
+
+        multiprocessing.freeze_support()
     helper_result = run_helper()
     if helper_result is not None:
         sys.exit(helper_result)

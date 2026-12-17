@@ -10,7 +10,7 @@ from PIL import ImageTk
 
 from .tray import Look, draw_icon
 
-FONT = "Segoe UI" if sys.platform == "win32" else "Helvetica Neue"
+FONT = "Segoe UI" if sys.platform == "win32" else ".AppleSystemUIFont"
 BACKGROUND, SIDEBAR, LINE = "#ffffff", "#f3f3f5", "#e2e2e6"
 TEXT, DIM, WARNING = "#1b1b1f", "#6b6b73", "#b3261e"
 
