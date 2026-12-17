@@ -104,7 +104,7 @@ class MicrophoneQuestion(unittest.TestCase):
     def test_answer(self):
         """macOS does not ask again, so nothing is shown."""
         answers = queue.SimpleQueue()
-        permissions.request_microphone(answers.put)
+        permissions.request_microphone(lambda granted: answers.put(granted))
         self.assertTrue(answers.get(timeout=10))
 
 
