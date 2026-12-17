@@ -16,7 +16,8 @@ OUT = Path(sys.argv[1])
 LOG = OUT / "data/Logs/kurakani.log"
 TYPED = OUT / "typed.txt"
 SENTENCE = "The quick brown fox jumps over the lazy dog."
-RIGHT_OPTION, A, DOWN, RETURN = 61, 0, 125, 36
+RIGHT_OPTION, A, S, W, DOWN, RETURN = 61, 0, 1, 13, 125, 36
+CABLE = "BlackHole 2ch"  # what is played there can be recorded from it
 
 
 def receiver() -> None:
@@ -28,10 +29,12 @@ def receiver() -> None:
     root.geometry("500x200+30+60")
     text = tk.Text(root)
     text.pack(fill="both", expand=True)
+    keys = []
+    root.bind_all("<KeyPress>", lambda event: keys.append(event.keysym), add=True)
 
     def save() -> None:
         TYPED.write_text(
-            f"{text.get('1.0', 'end').strip()}\nfocus={root.focus_displayof()}", "utf-8"
+            f"{text.get('1.0', 'end').strip()}\n{keys}", "utf-8"
         )
         root.after(200, save)
 
@@ -41,15 +44,17 @@ def receiver() -> None:
     root.mainloop()
 
 
-def key(code: int, down: bool) -> None:
+def key(code: int, down: bool, command: bool = False) -> None:
     event = Quartz.CGEventCreateKeyboardEvent(None, code, down)
+    if command:
+        Quartz.CGEventSetFlags(event, Quartz.kCGEventFlagMaskCommand)
     Quartz.CGEventPost(Quartz.kCGHIDEventTap, event)
 
 
-def press(code: int) -> None:
-    key(code, True)
+def press(code: int, command: bool = False) -> None:
+    key(code, True, command)
     time.sleep(0.05)
-    key(code, False)
+    key(code, False, command)
     time.sleep(0.2)
 
 
@@ -101,8 +106,9 @@ def log_text() -> str:
     return LOG.read_text("utf-8") if LOG.exists() else ""
 
 
-def typed() -> str:
-    return TYPED.read_text("utf-8").splitlines()[0] if TYPED.exists() else ""
+def received() -> list[str]:
+    """The text in the other app, and the keys that it has noticed."""
+    return TYPED.read_text("utf-8").split("\n") if TYPED.exists() else ["", ""]
 
 
 def wait_for(what: str, condition, seconds: float = 20) -> bool:
@@ -141,46 +147,65 @@ def try_settings() -> bool:
         # Below the title bar and the name of the app, in the list on the left.
         click(box["X"] + 60, box["Y"] + 28 + 80 + 33 * number)
         picture(f"5-settings-{name}")
-    # Make a change, and save it with the keyboard: turn the HUD off and on again.
-    subprocess.run(["pkill", "-f", "--", "--run settings_process"], check=False)
-    return True
+    # Turn the HUD off and on again, saving it with Command+S each time.
+    good = True
+    click(box["X"] + 60, box["Y"] + 28 + 80)
+    for times in (1, 2):
+        click(box["X"] + 316, box["Y"] + 251)
+        press(S, command=True)
+        good &= wait_for(
+            "a setting was changed without a restart",
+            lambda: log_text().count("Changed settings: hud_enabled") == times,
+        )
+    press(W, command=True)
+    good &= wait_for("the settings close", lambda: settings_window() is None)
+    return good
 
 
 def try_dictation() -> bool:
+    subprocess.run(["pbcopy"], input="before", text=True, check=True)
     command = [sys.executable, __file__, str(OUT), "--receiver"]
     other_app = subprocess.Popen(command)
-    speech = OUT / "speech.aiff"
-    subprocess.run(["say", "-o", str(speech), SENTENCE], check=True)
+    has_cable = CABLE in subprocess.check_output(["say", "-a", "?"], text=True)
     good = wait_for("the other app is there", TYPED.exists)
     time.sleep(3)
     try:
         key(RIGHT_OPTION, True)
         time.sleep(0.4)
-        sound = subprocess.Popen(["afplay", str(speech)])
-        time.sleep(1.5)
+        sound = subprocess.Popen(
+            ["say", *(["-a", CABLE] if has_cable else []), SENTENCE]
+        )
+        time.sleep(2)
         picture("6-recording")
         sound.wait()
         time.sleep(0.4)
         key(RIGHT_OPTION, False)
         time.sleep(0.3)
         picture("7-processing")
-        time.sleep(6)
+        if has_cable:
+            good &= wait_for("the text was pasted", lambda: received()[0] != "")
+            good &= wait_for(
+                "the words are right", lambda: "brown fox jumps" in received()[0], 3
+            )
+            time.sleep(1)
+            restored = subprocess.check_output(["pbpaste"], text=True)
+            good &= wait_for("the clipboard is back", lambda: restored == "before", 1)
+        else:
+            print("SKIPPED: no virtual audio cable, so nothing could be heard")
+            time.sleep(5)
         picture("8-pasted")
-        print("Typed:", typed())
-        print("Focus:", TYPED.read_text("utf-8").splitlines()[-1])
-
-        before = typed()
+        print("Received:", received())
         key(RIGHT_OPTION, True)
         time.sleep(0.4)
         press(A)
         key(RIGHT_OPTION, False)
         good &= wait_for("another key cancels", lambda: "ancel" in log_text(), 5)
         good &= wait_for(
-            "the other key was not swallowed", lambda: len(typed()) > len(before), 5
+            "the other key was not swallowed", lambda: "'a'" in received()[-1].lower()
+            or "'aring'" in received()[-1], 5,
         )
     finally:
         other_app.terminate()
-        speech.unlink()
     return good
 
 

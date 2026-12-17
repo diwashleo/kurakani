@@ -219,6 +219,7 @@ class SettingsWindow:
 
         self._section = tk.StringVar(self.window, "General")
         self._sections: dict[str, ttk.Frame] = {}
+        self._section_buttons: dict[str, tk.Radiobutton] = {}
         area = ttk.Frame(self.window)
         area.pack(side="left", fill="both", expand=True)
         for name, build in (
@@ -227,14 +228,15 @@ class SettingsWindow:
             ("Cleanup", self._build_cleanup),
             ("Dictionary", self._build_dictionary),
         ):
-            tk.Radiobutton(
+            button = self._section_buttons[name] = tk.Radiobutton(
                 sidebar, text=name, value=name, variable=self._section,
                 command=self._show_section, indicatoron=False, anchor="w", relief="flat",
                 offrelief="flat", overrelief="flat", borderwidth=0, font=self.body,
                 bg=SIDEBAR, fg=TEXT, selectcolor=CHOSEN, activebackground=LINE,
                 padx=px(12), pady=px(7), cursor="hand2", takefocus=True,
                 highlightthickness=1, highlightbackground=SIDEBAR, highlightcolor=DIM,
-            ).pack(fill="x", padx=px(10), pady=px(1))
+            )
+            button.pack(fill="x", padx=px(10), pady=px(1))
             frame = ttk.Frame(area, padding=(px(28), px(20), px(28), px(10)))
             frame.columnconfigure(1, weight=1)
             ttk.Label(frame, text=name, style="Title.TLabel").grid(
@@ -246,6 +248,10 @@ class SettingsWindow:
 
     def _show_section(self) -> None:
         self._stop_capture()
+        if sys.platform == "darwin":  # Tk ignores selectcolor there
+            for name, button in self._section_buttons.items():
+                chosen = name == self._section.get()
+                button.configure(bg=CHOSEN if chosen else SIDEBAR)
         for name, frame in self._sections.items():
             if name == self._section.get():
                 frame.pack(fill="both", expand=True)

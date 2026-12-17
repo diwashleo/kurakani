@@ -80,7 +80,13 @@ echo "--- The self-test again, now with the speech model"
 cat "$out/self-test.txt"
 
 echo "--- Use it. Started from here it has all permissions, unlike above"
-system_profiler SPAudioDataType || true
+# The microphone of this computer is always silent. This driver plays back what it gets.
+if brew install --quiet --cask blackhole-2ch >/dev/null 2>&1; then
+    sudo killall coreaudiod || true
+    sleep 5
+    sed -i '' 's/"microphone": ""/"microphone": "BlackHole 2ch"/' "$data/config.json"
+fi
+say -a '?'
 rm "$log"
 /Applications/Kurakani.app/Contents/MacOS/Kurakani --data-dir "$data" &
 result=0
