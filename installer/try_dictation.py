@@ -165,24 +165,15 @@ def try_permissions() -> bool:
         time.sleep(6)
         picture(f"3-{name}")
         # What macOS has noted: 0 is off, 2 is on.
-        subprocess.run([
+        known = subprocess.check_output([
             "sudo", "sqlite3", "-readonly",
             "/Library/Application Support/com.apple.TCC/TCC.db",
             "select service, client, auth_value from access where client like '%kurakani%'",
-        ], check=False)
-        if name == "input-monitoring":  # TEMPORARY
-            print([line for line in log_text().splitlines() if "Asked" in line])
-            shown = subprocess.run([
-                "sudo", "log", "show", "--last", "20s", "--info", "--debug", "--style",
-                "compact", "--predicate", 'subsystem == "com.apple.TCC"',
-            ], capture_output=True, text=True).stdout.splitlines()
-            lines = [
-                l[:80] + " ... " + l[-420:] for l in shown
-                if ("ListenEvent" in l and "preflight=yes" not in l and "SEND" not in l)
-                or ("Handling access" in l and "diwashleo" in l) or "rompt" in l
-            ]
-            print("TCCLOG", len(shown), len(lines))
-            print("\n".join("TCCLOG " + l for l in lines[-70:]), flush=True)
+        ], text=True)
+        print(f"After {name}: {known.split()}", flush=True)
+        if name == "input-monitoring" and "ListenEvent" not in known:
+            print("FAILED: Kurakani is not in the list for Input Monitoring")
+            good = False
         if name == "microphone":
             on_macos_15 = platform.mac_ver()[0].startswith("15.")
             click(571, 335 if on_macos_15 else 354)  # Allow
