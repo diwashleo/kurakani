@@ -1,8 +1,8 @@
-"""The icon in the system tray (Windows) or menu bar (macOS, untested).
+"""The icon in the system tray of Windows, and the pictures for macOS too.
 
-On Windows the icon runs on its own threads. On macOS it lives on the main
-thread, inside the event loop of the HUD. Menu actions are never carried out
-here: they are handed to a function that passes them to the UI thread.
+The icon runs on its own threads. Menu actions are never carried out here: they
+are handed to a function that passes them to the UI thread. See tray_macos.py for
+the menu bar of macOS.
 """
 
 import ctypes
@@ -11,7 +11,6 @@ import io
 import itertools
 import logging
 import queue
-import sys
 import threading
 import time
 from collections.abc import Callable
@@ -128,28 +127,15 @@ class Tray:
             ),
             pystray.MenuItem("Quit", lambda: post(quit_app)),
         )
-        if sys.platform == "win32":
-            make_icon = _windows_icon_class(lambda: post(open_settings))
-            options = {}
-        else:
-            from AppKit import NSApplication
-
-            make_icon = pystray.Icon
-            options = {"darwin_nsapplication": NSApplication.sharedApplication()}
+        make_icon = _windows_icon_class(lambda: post(open_settings))
         status = get_status()
         self._icon = make_icon(
-            "kurakani", self._picture(status), self._title(status), self._menu, **options
+            "kurakani", self._picture(status), self._title(status), self._menu
         )
 
     def start(self) -> None:
-        """On macOS, call this on the main thread, before its event loop runs."""
-        if sys.platform == "win32":
-            self._thread = threading.Thread(
-                target=self._run_on_windows, name="tray", daemon=True
-            )
-            self._thread.start()
-        else:
-            self._icon.run_detached(setup=lambda _: self._work())
+        self._thread = threading.Thread(target=self._run, name="tray", daemon=True)
+        self._thread.start()
 
     def stop(self) -> None:
         self._stopping = True
@@ -169,7 +155,7 @@ class Tray:
 
     # The threads of the icon.
 
-    def _run_on_windows(self) -> None:
+    def _run(self) -> None:
         try:
             self._icon.run(setup=lambda _: self._work())
         except Exception:
@@ -192,12 +178,7 @@ class Tray:
             if self._stopping:
                 return
         while (update := self._updates.get()) is not _STOP:
-            if sys.platform == "win32":
-                self._apply(update)
-            else:
-                from PyObjCTools import AppHelper
-
-                AppHelper.callAfter(self._apply, update)
+            self._apply(update)
 
     def _apply(self, update: str | None) -> None:
         try:
@@ -210,8 +191,6 @@ class Tray:
                 self._icon.icon = self._picture(status)
             if before is None or before.text != status.text:
                 self._icon.title = self._title(status)
-            if sys.platform != "win32" and before != status:
-                self._icon.update_menu()  # Windows does this when it opens
         except Exception:
             log.exception("The tray icon could not be updated")
 
@@ -225,10 +204,8 @@ class Tray:
 
 
 def _icon_size() -> int:
-    if sys.platform == "win32":
-        small_icon_width = 49
-        return ctypes.WinDLL("user32").GetSystemMetrics(small_icon_width) or 16
-    return 44  # for a menu bar of 22 points on a Retina screen
+    small_icon_width = 49
+    return ctypes.WinDLL("user32").GetSystemMetrics(small_icon_width) or 16
 
 
 def _windows_icon_class(on_double_click: Action) -> type:

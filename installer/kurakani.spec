@@ -13,7 +13,7 @@ from PyInstaller.utils.win32.versioninfo import (
 
 ROOT = Path(SPECPATH).parent
 VERSION = re.search(
-    r'^__version__ = "(\d+\.\d+\.\d+)"', (ROOT / "kurakani/__init__.py").read_text("utf-8"), re.M
+    r'^__version__ = "(\d+\.\d+\.\d+)(-beta\.\d+)?"', (ROOT / "kurakani/__init__.py").read_text("utf-8"), re.M
 ).group(1)
 NUMBERS = (*map(int, VERSION.split(".")), 0)
 

@@ -15,6 +15,7 @@ from .config import DATA_DIR
 log = logging.getLogger(__name__)
 
 APP_TITLE = "Kurakani"
+COMPUTER = "Mac" if sys.platform == "darwin" else "PC"  # in texts for the user
 # Local: one copy for each signed-in user. Tests of the built app set the variable,
 # so that they do not get in the way of a copy that is in use. installer/kurakani.iss
 # uses the same names.
@@ -30,7 +31,8 @@ _RUN_KEY = r"Software\Microsoft\Windows\CurrentVersion\Run"
 _APPROVED_KEY = (
     r"Software\Microsoft\Windows\CurrentVersion\Explorer\StartupApproved\Run"
 )
-_MAC_AGENT = Path.home() / "Library/LaunchAgents/kurakani.plist"
+BUNDLE_ID = "io.github.diwashleo.kurakani"  # installer/kurakani_mac.spec uses it too
+_MAC_AGENT = Path.home() / f"Library/LaunchAgents/{BUNDLE_ID}.plist"
 
 _held = None  # keeps the claim for as long as the process lives
 
@@ -140,11 +142,62 @@ def open_in_editor(path: Path) -> None:
         subprocess.Popen(["open", "-t", str(path)])
 
 
+# --- The Mac app --------------------------------------------------------------------
+
+
+def helper_command(module: str) -> list[str]:
+    """Runs main() of one of our modules in a process of its own. macOS only."""
+    if getattr(sys, "frozen", False):
+        return [sys.executable, "--run", module]  # see installer/kurakani_exe.py
+    project = str(Path(__file__).resolve().parent.parent)
+    code = (
+        f"import sys; sys.path.insert(0, {project!r}); "
+        f"from {__package__} import {module}; sys.exit({module}.main())"
+    )
+    return [sys.executable, "-c", code]
+
+
+def mac_bundle() -> Path | None:
+    """Kurakani.app, if that is what is running."""
+    if sys.platform != "darwin" or not getattr(sys, "frozen", False):
+        return None
+    return Path(sys.executable).resolve().parents[2]
+
+
+def is_misplaced() -> bool:
+    """Whether the Mac app was opened from the disk image or the downloads.
+
+    macOS then runs a hidden copy at a changing place, so that permissions and
+    start on login would be lost again.
+    """
+    bundle = mac_bundle()
+    if bundle is None or _COPY:
+        return False
+    places = (Path("/Applications"), Path.home() / "Applications")
+    return not any(place in bundle.parents for place in places)
+
+
+def start_again_after_exit() -> None:
+    bundle = mac_bundle()
+    if bundle is not None:
+        command = ["/usr/bin/open", "-n", str(bundle), "--args", *sys.argv[1:]]
+    else:
+        command = [*helper_command("main"), *sys.argv[1:]]
+    wait = 'while kill -0 "$0" 2>/dev/null; do sleep 0.2; done; exec "$@"'
+    subprocess.Popen(
+        ["/bin/sh", "-c", wait, str(os.getpid()), *command], start_new_session=True
+    )
+
+
+def show_in_finder(path: Path) -> None:
+    subprocess.Popen(["open", "-R", str(path)])
+
+
 # --- Start on login, for the current user only ------------------------------------
 
 
 def _login_command() -> list[str]:
-    if getattr(sys, "frozen", False):  # Kurakani.exe
+    if getattr(sys, "frozen", False):  # Kurakani.exe or Kurakani.app
         return [sys.executable]
     if sys.platform == "win32":
         python = PROJECT / ".venv" / "Scripts" / "pythonw.exe"
@@ -166,7 +219,7 @@ def starts_on_login() -> bool:
     if DATA_DIR is not None:
         return False
     if sys.platform != "win32":
-        return _MAC_AGENT.exists()
+        return _read_mac_agent() == _login_command()
     if _read_login_value(_RUN_KEY) != subprocess.list2cmdline(_login_command()):
         return False
     approved = _read_login_value(_APPROVED_KEY)
@@ -198,7 +251,12 @@ def set_start_on_login(on: bool) -> None:
 
 def update_login_start() -> None:
     """If login starts Kurakani from source, start the installed app instead."""
-    if not _is_installed() or DATA_DIR is not None:
+    if DATA_DIR is not None:
+        return
+    if sys.platform == "darwin":
+        _update_mac_agent()
+        return
+    if not _is_installed():
         return
     command = _read_login_value(_RUN_KEY)
     if not isinstance(command, str) or LAUNCHER.name not in command:
@@ -232,6 +290,33 @@ def _set_mac_agent(on: bool) -> None:
 
     _MAC_AGENT.parent.mkdir(parents=True, exist_ok=True)
     agent = {
-        "Label": "kurakani", "ProgramArguments": _login_command(), "RunAtLoad": True
+        "Label": BUNDLE_ID,
+        "AssociatedBundleIdentifiers": BUNDLE_ID,
+        "ProgramArguments": _login_command(),
+        "ProcessType": "Interactive",  # or macOS would slow it down
+        "LimitLoadToSessionType": "Aqua",
+        "RunAtLoad": True,
     }
     _MAC_AGENT.write_bytes(plistlib.dumps(agent))
+
+
+def _read_mac_agent() -> list[str] | None:
+    import plistlib
+
+    try:
+        return plistlib.loads(_MAC_AGENT.read_bytes()).get("ProgramArguments")
+    except (OSError, ValueError, plistlib.InvalidFileException):
+        return None
+
+
+def _update_mac_agent() -> None:
+    """If login starts an app that was moved, or the source, start this app."""
+    if mac_bundle() is None or is_misplaced():
+        return
+    if _read_mac_agent() in (None, _login_command()):
+        return
+    try:
+        _set_mac_agent(True)
+        log.info("Start on login now uses this app")
+    except OSError as exc:
+        log.warning("Could not update start on login: %s", exc)

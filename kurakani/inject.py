@@ -6,8 +6,12 @@ import sys
 import time
 from collections.abc import Callable
 
-import pyperclip
-from pynput.keyboard import Controller, Key, KeyCode
+from . import permissions
+
+if sys.platform == "darwin":
+    from .paste_macos import ClipboardError, copy, paste, press_paste
+else:
+    from .paste_windows import ClipboardError, copy, paste, press_paste
 
 log = logging.getLogger(__name__)
 
@@ -29,15 +33,12 @@ class Injector:
         self._paste_delay = paste_delay_ms / 1000
         self._restore_delay = restore_delay_ms / 1000
         self._ignoring_own_keys = ignoring_own_keys
-        self._keyboard = Controller()
-        if sys.platform == "darwin":
-            self._modifier, self._v = Key.cmd, KeyCode.from_char("v")
-        else:
-            # The virtual key code for V also works on non-Latin layouts.
-            self._modifier, self._v = Key.ctrl, KeyCode.from_vk(0x56)
 
     def paste(self, text: str) -> float:
         """Paste text. Returns the time.perf_counter() when it was sent."""
+        problem = permissions.problem("accessibility")
+        if problem is not None:
+            raise PasteError(problem)
         original = self._read_clipboard()
         try:
             self._write_clipboard(text)
@@ -45,8 +46,7 @@ class Injector:
             # The synthetic keys reach the listener a little later, so keep
             # ignoring them during the restore delay too.
             with self._ignoring_own_keys():
-                with self._keyboard.pressed(self._modifier):
-                    self._keyboard.tap(self._v)
+                press_paste()
                 sent_at = time.perf_counter()
                 # The target app reads the clipboard when it handles the
                 # shortcut. No OS reports when that is done, so wait.
@@ -58,8 +58,8 @@ class Injector:
     def _read_clipboard(self) -> str:
         for attempt in range(_ATTEMPTS):
             try:
-                return pyperclip.paste()
-            except pyperclip.PyperclipException as exc:
+                return paste()
+            except ClipboardError as exc:
                 error = exc
                 time.sleep(_RETRY_SECONDS)
         raise PasteError(f"Cannot read the clipboard: {error}")
@@ -69,10 +69,10 @@ class Injector:
         error = "another app keeps changing it"
         for attempt in range(_ATTEMPTS):
             try:
-                pyperclip.copy(text)
-                if pyperclip.paste() == text:
+                copy(text)
+                if paste() == text:
                     return
-            except pyperclip.PyperclipException as exc:
+            except ClipboardError as exc:
                 error = exc
             time.sleep(_RETRY_SECONDS)
         raise PasteError(f"Cannot write to the clipboard: {error}")
@@ -85,6 +85,6 @@ class Injector:
                 if original:
                     self._write_clipboard(original)
                 else:
-                    pyperclip.copy("")
-        except (PasteError, pyperclip.PyperclipException) as exc:
+                    copy("")
+        except (PasteError, ClipboardError) as exc:
             log.warning("Could not restore the previous clipboard: %s", exc)

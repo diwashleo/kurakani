@@ -13,7 +13,7 @@ from tkinter import ttk
 
 from . import __version__, cleanup, settings, transcribe, ui
 from .config import CLEANUP_TIERS, CONFIG_PATH, ConfigError
-from .desktop import open_in_editor, show_message
+from .desktop import COMPUTER, open_in_editor, show_message
 from .settings import Form, describe_key, hotkey_problem, row_problem
 from .settings_process import state_of
 from .ui import BACKGROUND, DIM, LINE, SIDEBAR, TEXT, WARNING
@@ -32,7 +32,7 @@ TIER_NOTES = {
     "auto": "Tries Groq, then Ollama, then the built-in rules.",
     "groq": "Uses Groq. Falls back to the rules if it fails.",
     "ollama": "Uses Ollama. Falls back to the rules if it fails.",
-    "rules": "Uses the built-in rules only. Nothing leaves this PC.",
+    "rules": f"Uses the built-in rules only. Nothing leaves this {COMPUTER}.",
     "off": "Pastes exactly what Whisper wrote.",
 }
 
@@ -153,7 +153,11 @@ class SettingsWindow:
             self._poll()
             self.window.protocol("WM_DELETE_WINDOW", self.request_close)
             self.window.bind("<Escape>", lambda _: self.request_close())
-            self.window.bind("<Control-KeyPress>", self._on_control_key)
+            if sys.platform == "darwin":
+                self.window.bind("<Command-s>", lambda _: self._save())
+                self.window.bind("<Command-w>", lambda _: self.request_close())
+            else:
+                self.window.bind("<Control-KeyPress>", self._on_control_key)
             app.list_microphones(
                 lambda names: app.post(lambda: self._show_microphones(names))
             )
@@ -346,7 +350,7 @@ class SettingsWindow:
         button.focus_set()
         button.configure(text="Press a key...")
         self._key_note.configure(
-            text="Ctrl, Alt, Shift or F1-F24. Click again to keep the current key.",
+            text=f"{settings.HOTKEYS}. Click again to keep the current key.",
             style="Dim.TLabel",
         )
         # The keys must not press this button, close the window or open a menu.
@@ -562,6 +566,8 @@ class SettingsWindow:
         self._table.bind("<Double-1>", self._on_row_double_click)
         self._table.bind("<Return>", lambda _: self._edit_row())
         self._table.bind("<Delete>", lambda _: self._delete_rows())
+        if sys.platform == "darwin":  # the key that Macs call Delete
+            self._table.bind("<BackSpace>", lambda _: self._delete_rows())
 
         buttons = ttk.Frame(parent)
         buttons.grid(row=3, column=0, sticky="w", pady=(px(10), 0))
@@ -779,7 +785,8 @@ class _Dialog:
         self.window = tk.Toplevel(parent.window, bg=BACKGROUND)
         self.window.withdraw()
         self.window.title(title)
-        self.window.iconphoto(False, parent.window.icon)
+        if parent.window.icon is not None:
+            self.window.iconphoto(False, parent.window.icon)
         self.window.transient(parent.window)
         self.window.resizable(False, False)
         self.window.bind("<Escape>", lambda _: self.window.destroy())

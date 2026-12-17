@@ -18,13 +18,16 @@ from pathlib import Path
 from unittest import mock
 
 import keyring
-from pynput.keyboard import Key, KeyCode
 
 from kurakani import audio, cleanup, desktop, main, settings, stats, transcribe
 from kurakani.config import Config, ConfigError, load_config
-from kurakani.hotkey import HotkeyListener
 from kurakani.hud import HudLink
 from kurakani.tray import Look
+
+if sys.platform == "win32":
+    from pynput.keyboard import Key, KeyCode
+
+    from kurakani.hotkey import HotkeyListener
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 import test_app  # noqa: E402
@@ -57,7 +60,7 @@ class Hotkeys(unittest.TestCase):
 
     def test_other_keys_are_refused_with_a_reason(self):
         for name in (None, "space", "enter", "esc", "tab", "caps_lock", "page_up"):
-            self.assertIn("Press Ctrl", settings.hotkey_problem(name))
+            self.assertIn(f"Press {settings.HOTKEYS}", settings.hotkey_problem(name))
         self.assertIn("Escape", settings.hotkey_problem("esc"))
 
     def test_names(self):
@@ -65,10 +68,11 @@ class Hotkeys(unittest.TestCase):
             "ctrl_r": "Right Ctrl", "ctrl": "Ctrl", "Alt_Gr": "Right Alt",
             "shift": "Left Shift", "f9": "F9", "a": "A", "caps_lock": "Caps Lock",
         }.items():
-            with mock.patch.dict(settings._KEY_NAMES, {"alt": "Alt"}):
+            with mock.patch.dict(settings._KEY_NAMES, {"ctrl": "Ctrl", "alt": "Alt"}):
                 self.assertEqual(settings.describe_key(name), shown)
 
 
+@unittest.skipUnless(sys.platform == "win32", "see test_macos.py for the Mac")
 class Listener(unittest.TestCase):
     """Feeds keys to the listener without starting it."""
 

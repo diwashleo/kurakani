@@ -23,9 +23,11 @@ IN_CONFIG = (
 
 _KEY_NAMES = {"ctrl": "Ctrl", "alt": "Alt", "shift": "Shift"}
 if sys.platform == "darwin":
-    _KEY_NAMES |= {"alt": "Option", "cmd": "Command"}
+    _KEY_NAMES |= {"ctrl": "Control", "alt": "Option", "cmd": "Command"}
+    HOTKEYS = "Control, Option, Command, Shift or F1-F20"
 else:
     _KEY_NAMES |= {"cmd": "Windows"}
+    HOTKEYS = "Ctrl, Alt, Shift or F1-F24"
 
 
 def describe_key(name: str) -> str:
@@ -47,9 +49,9 @@ def hotkey_problem(name: str | None) -> str | None:
             return None
         if name in ("space", "enter", "esc"):
             shown = {"esc": "Escape"}.get(name, name.title())
-            return f"{shown} is needed for other things. Press Ctrl, Alt, Shift or F1-F24."
-        return "That key is not supported. Press Ctrl, Alt, Shift or F1-F24."
-    return "You need letters, numbers and symbols for typing. Press Ctrl, Alt, Shift or F1-F24."
+            return f"{shown} is needed for other things. Press {HOTKEYS}."
+        return f"That key is not supported. Press {HOTKEYS}."
+    return f"You need letters, numbers and symbols for typing. Press {HOTKEYS}."
 
 
 # --- The dictionary -------------------------------------------------------------

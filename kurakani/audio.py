@@ -13,6 +13,8 @@ import numpy as np
 import sounddevice as sd
 import soxr
 
+from . import permissions
+
 log = logging.getLogger(__name__)
 
 TARGET_RATE = 16_000  # what Whisper expects
@@ -109,6 +111,10 @@ class Recorder:
         self._stream: sd.InputStream | None = None
 
     def open(self) -> None:
+        # Without it, macOS would deliver nothing but silence.
+        problem = permissions.problem("microphone")
+        if problem is not None:
+            raise AudioError(problem)
         try:
             device = None
             if self.microphone:

@@ -225,8 +225,9 @@ class Version(unittest.TestCase):
     def test_is_only_in_one_place(self):
         from kurakani import __version__
 
-        self.assertRegex(__version__, r"^\d+\.\d+\.\d+$")
-        for name in ("build.ps1", "installer/kurakani.iss", "installer/kurakani.spec"):
+        self.assertRegex(__version__, r"^\d+\.\d+\.\d+(-beta\.\d+)?$")
+        for name in ("build.ps1", "build_mac.sh", "installer/kurakani.iss",
+                     "installer/kurakani.spec", "installer/kurakani_mac.spec"):
             text = (PROJECT / name).read_text("utf-8")
             self.assertIsNone(re.search(rf"(?<![\d.]){re.escape(__version__)}", text), name)
 

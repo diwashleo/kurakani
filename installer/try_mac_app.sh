@@ -1,0 +1,68 @@
+#!/bin/bash
+# Starts the app from the disk image like a user would, on the build computer of GitHub.
+# Do not run it on your own Mac: it puts the app into the Applications folder.
+# The log and pictures of the screen end up in build/try.
+
+set -euo pipefail
+cd "$(dirname "$0")/.."
+[ -n "${GITHUB_ACTIONS:-}" ] || { echo "Only for GitHub Actions"; exit 1; }
+
+out="$PWD/build/try"
+data="$out/data"
+log="$data/Logs/kurakani.log"
+mkdir -p "$out"
+
+picture() { screencapture -x "$out/$1.png" || echo "No picture: $1"; }
+running() { pgrep -f "/Applications/Kurakani.app/Contents/MacOS/Kurakani --data-dir" >/dev/null; }
+
+volume=$(hdiutil attach -nobrowse -readonly dist/*.dmg | sed -n 's|.*\(/Volumes/.*\)|\1|p')
+ls -l "$volume"
+[ "$(readlink "$volume/Applications")" = /Applications ]
+
+echo "--- From the disk image it must ask to be moved"
+open "$volume/Kurakani.app"
+sleep 12
+picture 1-disk-image
+pgrep -fl "display alert" | grep -q "Applications folder"
+pkill -f "display alert" || true
+sleep 3
+if pgrep -f "$volume/Kurakani.app" >/dev/null; then echo "It is still running"; exit 1; fi
+
+echo "--- From Applications it must start"
+ditto "$volume/Kurakani.app" /Applications/Kurakani.app
+hdiutil detach "$volume" -quiet || true
+codesign --verify --deep --strict /Applications/Kurakani.app
+open /Applications/Kurakani.app --args --data-dir "$data"
+sleep 20
+picture 2-started
+running
+
+echo "--- Wait for the speech model"
+for _ in $(seq 60); do
+    grep -q "Ready. Hold" "$log" && break
+    sleep 3
+done
+sleep 3
+picture 3-model-ready
+cat "$log"
+grep -q "Ready. Hold" "$log"
+running
+
+echo "--- It must have no Dock icon, and end without an error"
+lsappinfo list | grep -A12 '"Kurakani"' | grep -E '"Kurakani"|type=' || true
+if lsappinfo list | grep -A12 '"Kurakani"' | grep -q 'type="Foreground"'; then
+    echo "It has a Dock icon"
+    exit 1
+fi
+
+echo "--- The self-test again, now with the speech model"
+/Applications/Kurakani.app/Contents/MacOS/Kurakani --self-test "$out/self-test.txt" \
+    --data-dir "$data" || { cat "$out/self-test.txt"; exit 1; }
+cat "$out/self-test.txt"
+
+pkill -INT -f "/Applications/Kurakani.app/Contents/MacOS/Kurakani --data-dir" || true
+for _ in $(seq 15); do running || break; sleep 1; done
+if running; then echo "It did not quit"; exit 1; fi
+tail -3 "$log"
+if grep -E "ERROR|CRITICAL|Traceback" "$log"; then echo "There are errors in the log"; exit 1; fi
+rm -rf "$data/Cache" "$data/models"

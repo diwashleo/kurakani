@@ -18,7 +18,7 @@ from collections.abc import Callable
 import requests
 
 from .config import DATA_DIR
-from .desktop import Notifier
+from .desktop import COMPUTER, Notifier
 from .logs import CONSOLE_ONLY
 
 log = logging.getLogger(__name__)
@@ -41,7 +41,7 @@ KEYRING_USER = "groq-api-key"
 _KEY = re.compile(r"[!-~]{8,}")  # visible ASCII characters only
 
 MODEL_NOT_FOUND = "model not found: check the model name in config"
-PRIVACY_NOTE = "Transcript text will be sent to Groq. Audio stays on this PC."
+PRIVACY_NOTE = f"Transcript text will be sent to Groq. Audio stays on this {COMPUTER}."
 
 SYSTEM_PROMPT = """\
 You are a dictation cleanup tool. You receive a raw speech-to-text transcript and return only the cleaned version of it.

@@ -1,10 +1,15 @@
-"""macOS HUD: a non-activating NSPanel. Untested on real hardware so far."""
+"""macOS HUD: a non-activating NSPanel.
+
+Its run() is the only event loop of the app. The hotkey and the menu bar icon need it
+too, so it keeps running even if the HUD itself cannot be drawn.
+"""
 
 import logging
 import time
 from collections.abc import Callable
 
 import objc
+import Quartz
 from AppKit import (
     NSApplication,
     NSApplicationActivationPolicyAccessory,
@@ -25,11 +30,13 @@ from AppKit import (
     NSWindowCollectionBehaviorFullScreenAuxiliary,
     NSWindowStyleMaskBorderless,
     NSWindowStyleMaskNonactivatingPanel,
+    NSWorkspace,
 )
 from Foundation import (
     NSMakePoint,
     NSMakeRect,
     NSObject,
+    NSPointInRect,
     NSRunLoop,
     NSRunLoopCommonModes,
     NSString,
@@ -45,6 +52,34 @@ log = logging.getLogger(__name__)
 def _colour(rgb: tuple[int, int, int]):
     red, green, blue = (c / 255 for c in rgb)
     return NSColor.colorWithSRGBRed_green_blue_alpha_(red, green, blue, 1.0)
+
+
+def _active_screen():
+    """The screen with the front window of the app that is in use."""
+    screens = NSScreen.screens()
+    app = NSWorkspace.sharedWorkspace().frontmostApplication()
+    if len(screens) > 1 and app is not None:
+        windows = Quartz.CGWindowListCopyWindowInfo(
+            Quartz.kCGWindowListOptionOnScreenOnly
+            | Quartz.kCGWindowListExcludeDesktopElements,
+            Quartz.kCGNullWindowID,
+        )
+        for window in windows or ():  # from front to back
+            if (
+                window[Quartz.kCGWindowOwnerPID] == app.processIdentifier()
+                and window[Quartz.kCGWindowLayer] == 0
+            ):
+                box = window[Quartz.kCGWindowBounds]
+                # Windows count from the top of the first screen, screens from its bottom.
+                middle = NSMakePoint(
+                    box["X"] + box["Width"] / 2,
+                    screens[0].frame().size.height - box["Y"] - box["Height"] / 2,
+                )
+                for screen in screens:
+                    if NSPointInRect(middle, screen.frame()):
+                        return screen
+                break
+    return NSScreen.mainScreen() or screens[0]
 
 
 class KurakaniPanel(NSPanel):
@@ -128,7 +163,8 @@ class MacHud:
         self._animation = Animation(link)
         self._visible = False
         self._session = 0
-        self._error: Exception | None = None
+        self._link = link
+        self._broken = False
         self._should_stop: Callable[[], bool] = lambda: False
         self._timer = None
 
@@ -173,8 +209,6 @@ class MacHud:
         )
         NSRunLoop.mainRunLoop().addTimer_forMode_(self._timer, NSRunLoopCommonModes)
         self._app.run()
-        if self._error is not None:
-            raise self._error
 
     def close(self) -> None:
         if self._timer is not None:
@@ -183,8 +217,10 @@ class MacHud:
         self._panel.orderOut_(None)
 
     def _fail(self, error: Exception) -> None:
-        self._error = error
-        self._quit()
+        if not self._broken:
+            log.error("The HUD failed. Dictation works without it", exc_info=error)
+        self._broken = True
+        self._panel.orderOut_(None)
 
     def _quit(self) -> None:
         self._app.stop_(None)
@@ -198,6 +234,8 @@ class MacHud:
         try:
             if self._should_stop():
                 self._quit()
+            elif self._broken:
+                self._link.run_actions()
             else:
                 self._update()
         except Exception as exc:
@@ -223,8 +261,7 @@ class MacHud:
 
     def _place(self, layout: geo.Layout) -> None:
         """Bottom centre of the screen that holds the active window."""
-        # mainScreen() is the screen with keyboard focus, not the primary one.
-        area = NSScreen.mainScreen().visibleFrame()  # excludes the Dock
+        area = _active_screen().visibleFrame()  # excludes the Dock
         # Resizes the content view too. Does not activate anything.
         self._panel.setFrame_display_(
             NSMakeRect(

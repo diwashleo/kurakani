@@ -48,6 +48,9 @@ def place(window: tk.Toplevel, title: str, width: int, height: int) -> float:
     window.geometry(f"{width}x{height}+{x}+{y}")
     window.minsize(width, height)
     window.title(title)
+    if sys.platform == "darwin":
+        window.icon = None  # windows have none there
+        return scale
     # Keep this reference: Tk does not, and the icon would vanish.
     window.icon = ImageTk.PhotoImage(
         draw_icon(Look.IDLE, round(32 * scale)), master=window
@@ -92,6 +95,10 @@ def bring_to_front(window: tk.Toplevel) -> None:
     if window.state() == "iconic":
         window.deiconify()
     window.lift()
+    if sys.platform == "darwin":
+        from AppKit import NSApplication
+
+        NSApplication.sharedApplication().activateIgnoringOtherApps_(True)
     # Windows may refuse to raise it otherwise.
     window.attributes("-topmost", True)
     window.after(

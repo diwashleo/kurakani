@@ -16,7 +16,7 @@ from collections import deque
 from collections.abc import Callable
 from typing import Any, NamedTuple
 
-from . import __version__, transcribe
+from . import __version__, permissions, transcribe
 from .audio import AudioError, Recorder, init_thread, microphone_names
 from .cleanup import Cleaner, remove_groq_key, set_groq_key
 from .config import (
@@ -31,23 +31,29 @@ from .config import (
 from .desktop import (
     Notifier,
     claim_single_copy,
+    is_misplaced,
     on_quit_request,
+    show_in_finder,
     show_message,
     update_login_start,
 )
 from .dictionary import Dictionary, add_word, list_words, remove_word
-from .hotkey import HotkeyListener, missing_mac_permissions
+from .hotkey import HotkeyListener
 from .hud import HudLink, HudState, create_hud
 from .inject import Injector, PasteError
 from .logs import CONSOLE_ONLY, ensure_streams, hide_in_file, start_logging
 from .settings import describe_key
 from .stats import WordCount
-from .tray import Look, Status, Tray
+from .tray import Look, Status
 
 log = logging.getLogger("kurakani")
 
 # Seconds between attempts to bring something back.
 RETRY_FIRST, RETRY_LONGEST = 5, 60
+MICROPHONE_PAGE = (
+    "System Settings > Privacy & Security > Microphone" if sys.platform == "darwin"
+    else "Settings > Privacy & security > Microphone"
+)
 EXIT_SECONDS = 10  # after Quit, how long the process may take to end
 
 
@@ -289,7 +295,7 @@ class App:
 
         return transcribe.load(name, config.language, config.compute_type, progress)
 
-    # Keeping things alive.    # Keeping things alive. The thread that called run().
+    # Keeping things alive. The thread that called run().
 
     def _connect_microphone(self, connect: Callable[[], None]) -> bool:
         try:
@@ -301,8 +307,8 @@ class App:
             self._microphone_retry.postpone()
             self._notifier.report(
                 "microphone",
-                "No microphone found. Connect one, or check Settings > Privacy & "
-                "security > Microphone.",
+                permissions.problem("microphone")
+                or f"No microphone found. Connect one, or check {MICROPHONE_PAGE}.",
             )
         else:
             self._microphone_ok = True
@@ -338,8 +344,12 @@ class App:
             self._connect_microphone(self._recorder.reopen)
 
     def _restart_hotkey(self) -> None:
-        log.error("The keyboard listener stopped. Starting it again")
-        self._notifier.report("hotkey", "The hotkey stopped working. Restarting it.")
+        problem = permissions.problem("input_monitoring")
+        if problem is not None:
+            self._notifier.report("hotkey", problem)
+        else:
+            log.error("The keyboard listener stopped. Starting it again")
+            self._notifier.report("hotkey", "The hotkey stopped working. Restarting it.")
         with self._lock:
             if self._state is State.RECORDING:
                 self._cancel_recording("the keyboard listener stopped")
@@ -384,6 +394,25 @@ class App:
     def retry_model(self) -> None:
         """Try again to load the model, if that has failed."""
         self._retry_now.set()
+        self._jobs.put(lambda: None)  # wakes up _work_until()
+
+    # For the permissions of macOS. Any thread.
+
+    def hotkey_works(self) -> bool:
+        return self._hotkey.is_alive()
+
+    def _missing_permissions(self) -> list[str]:
+        return [
+            permissions.TITLES[name] for name in permissions.NAMES
+            if not permissions.allowed(name)
+            and not (name == "input_monitoring" and self.hotkey_works())
+        ]
+
+    def permissions_changed(self) -> None:
+        """Try again at once what did not work without them."""
+        self.on_status()
+        self._hotkey_retry.reset()
+        self._microphone_retry.reset()
         self._jobs.put(lambda: None)  # wakes up _work_until()
 
     # For the settings window. Any thread.
@@ -607,6 +636,9 @@ class App:
             return Status(Look.PROCESSING, "Processing", muted)
         if muted:
             return Status(Look.MUTED, "Muted, the microphone is off", muted)
+        missing = self._missing_permissions()
+        if missing:
+            return Status(Look.MUTED, f"Needs permission: {', '.join(missing)}", muted)
         if not self._microphone_ok:
             return Status(Look.MUTED, "No microphone", muted)
         startup = self._startup
@@ -756,7 +788,7 @@ class App:
             self._notifier.report(
                 "silence",
                 "The microphone only delivers silence. Is it muted, or blocked in "
-                "Settings > Privacy & security > Microphone?",
+                f"{MICROPHONE_PAGE}?",
             )
         captured = time.perf_counter()
         text = transcribe.transcribe(audio)
@@ -823,6 +855,8 @@ def _run_with_ui(config: Config, with_tray: bool, has_console: bool) -> None:
             from .welcome_window import show_if_new
 
             show_if_new(app, hud.root, settings.open)
+        elif sys.platform == "darwin":
+            settings.start()
 
     errors: list[BaseException] = []
 
@@ -888,17 +922,30 @@ def _create_settings(app: App, link: HudLink, hud):
 
 def _start_tray(
     app: App, link: HudLink, notifier: Notifier, settings, has_console: bool
-) -> Tray | None:
+) -> Any:
     def crashed() -> None:
         if not has_console:
             # There would be no way left to see or quit the app.
             link.post_action(app.stop)
 
+    def quit_app() -> None:
+        settings.before_quit(app.stop)
+
     try:
-        tray = Tray(
-            app.status, link.post_action, app.toggle_mute, settings.open,
-            lambda: settings.before_quit(app.stop), on_crash=crashed,
-        )
+        if sys.platform == "darwin":
+            from .tray_macos import MacTray
+
+            tray = MacTray(
+                app.status, link.post_action, app.toggle_mute, settings.open,
+                settings.open_welcome, lambda: show_in_finder(LOG_PATH), quit_app,
+            )
+        else:
+            from .tray import Tray
+
+            tray = Tray(
+                app.status, link.post_action, app.toggle_mute, settings.open,
+                quit_app, on_crash=crashed,
+            )
         tray.start()
     except Exception:
         if not has_console:
@@ -906,22 +953,17 @@ def _start_tray(
         log.exception("The tray icon could not start. Ctrl+C quits")
         return None
     app.on_status = tray.refresh
-    notifier.show_with(tray.notify)
+    if sys.platform == "darwin":
+        # macOS may hide notifications, so a missing permission also gets a window.
+        def show(message: str) -> None:
+            tray.notify(message)
+            link.post_action(settings.open_if_not_allowed)
+
+        notifier.show_with(show)
+    else:
+        notifier.show_with(tray.notify)
     tray.refresh()
     return tray
-
-
-def _check_mac_permissions() -> bool:
-    """Explain missing permissions. Returns False if the app cannot work."""
-    missing = missing_mac_permissions()
-    for pane in missing:
-        log.error(
-            "macOS permission missing. Open System Settings > Privacy & Security > "
-            "%s and enable the app you started Kurakani from (Terminal, iTerm, ...). "
-            "Then quit that app fully and try again",
-            pane,
-        )
-    return "Accessibility" not in missing
 
 
 def _parse_arguments() -> argparse.Namespace:
@@ -1007,10 +1049,18 @@ def main() -> int:
         print("\nCancelled")
         return 1
 
+    if is_misplaced():
+        show_message(
+            "Please move Kurakani to your Applications folder first, then open it "
+            "from there.\n\nIn the window of the disk image, drag the Kurakani icon "
+            "onto the Applications folder."
+        )
+        return 1
     if not arguments.no_tray:
         update_login_start()
     if not claim_single_copy(LOG_PATH.with_name("running.lock")):
-        message = "Kurakani is already running. Look for its icon in the system tray."
+        place = "menu bar" if sys.platform == "darwin" else "system tray"
+        message = f"Kurakani is already running. Look for its icon in the {place}."
         print(message) if has_console else show_message(message)
         return 1
 
@@ -1020,9 +1070,8 @@ def main() -> int:
         log.info("Log: %s", LOG_PATH)
         config = load_config()
         log.info("Config: %s", CONFIG_PATH)
-        if not _check_mac_permissions():
-            return 1
-        if config.hud_enabled or not arguments.no_tray:
+        # On macOS the hotkey needs the event loop of the UI in any case.
+        if config.hud_enabled or not arguments.no_tray or sys.platform == "darwin":
             _run_with_ui(config, not arguments.no_tray, has_console)
         else:
             App(config).run()

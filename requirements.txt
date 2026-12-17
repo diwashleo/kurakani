@@ -3,11 +3,14 @@ keyring==25.7.0
 numpy==2.4.6
 pillow==13.0.0
 platformdirs==4.15.1
-pynput==1.8.2
+pynput==1.8.2; sys_platform == "win32"
+pyobjc-framework-ApplicationServices==13.1; sys_platform == "darwin"
+pyobjc-framework-AVFoundation==13.1; sys_platform == "darwin"
 pyobjc-framework-Cocoa==13.1; sys_platform == "darwin"
-pyperclip==1.11.0
+pyobjc-framework-Quartz==13.1; sys_platform == "darwin"
+pyperclip==1.11.0; sys_platform == "win32"
 requests==2.34.2
-pystray==0.19.5
+pystray==0.19.5; sys_platform == "win32"
 sounddevice==0.5.6
 soxr==1.2.0
 vosk==0.3.45; sys_platform == "win32"

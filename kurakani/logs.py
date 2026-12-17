@@ -58,6 +58,9 @@ def ensure_streams() -> bool:
     library that prints or draws a progress bar.
     """
     has_console = sys.stdout is not None
+    if sys.platform == "darwin" and getattr(sys, "frozen", False):
+        # There it is never None. Dictated text must not end up in a system log.
+        has_console = has_console and sys.stdout.isatty()
     for name in ("stdout", "stderr"):
         stream = getattr(sys, name)
         if stream is None:

@@ -28,6 +28,12 @@ PARTS = {
     "OpenSSL": ("in Python", ["OpenSSL"]),
     "Tcl and Tk": ("in Python", ["Tcl and Tk"]),
 }
+MAC = sys.platform == "darwin"
+if MAC:
+    BUILD_ONLY |= {"macholib"}
+    for part in ("GCC runtime libraries", "oneDNN", "LLVM / Intel OpenMP runtime"):
+        del PARTS[part]
+    PARTS["Ruy and cpu_features"] = ("in CTranslate2", ["Vosk"])  # the same licence text
 NOTES = """\
 Kurakani for Windows contains the software listed below. Its authors do not endorse
 Kurakani.
@@ -43,6 +49,17 @@ Software License: https://www.intel.com/content/www/us/en/developer/articles/lic
 
 The Microsoft Visual C++ runtime files are distributed under the terms of Microsoft
 Visual Studio.
+
+Speech models are not included. Kurakani downloads them from Hugging Face
+(Whisper, MIT) and alphacephei.com (Vosk, Apache 2.0).
+"""
+MAC_NOTES = """\
+Kurakani for Mac contains the software listed below. Its authors do not endorse Kurakani.
+
+soxr is licensed under the GNU Lesser General Public License. It is used unchanged. Its
+source code is at https://pypi.org/project/soxr, in the version below. You may replace it:
+build Kurakani yourself from its source code at https://github.com/diwashleo/kurakani with
+your own version.
 
 Speech models are not included. Kurakani downloads them from Hugging Face
 (Whisper, MIT) and alphacephei.com (Vosk, Apache 2.0).
@@ -65,6 +82,8 @@ def licence_files(dist: importlib.metadata.Distribution) -> list[Path]:
 def main() -> int:
     sections, problems = [], []
     python = Path(sys.base_prefix) / "LICENSE.txt"
+    if MAC:
+        python = Path(sys.base_prefix) / "lib/python{}.{}/LICENSE.txt".format(*sys.version_info)
     sections.append((f"Python {sys.version.split()[0]}", "", [read(python)]))
 
     for dist in sorted(
@@ -91,10 +110,11 @@ def main() -> int:
     if problems:
         print("No licence text for:", ", ".join(problems))
         return 1
-    out = [NOTES, "CONTENTS", "", *(title for title, _, _ in sections)]
+    out = [MAC_NOTES if MAC else NOTES, "CONTENTS", "", *(title for title, _, _ in sections)]
     for title, about, texts in sections:
         out += ["", LINE, f"{title}" + (f"  ({about})" if about else ""), LINE, ""]
         out.append(f"\n\n{'-' * 40}\n\n".join(texts))
+    Path(sys.argv[1]).parent.mkdir(parents=True, exist_ok=True)
     Path(sys.argv[1]).write_text("\n".join(out) + "\n", encoding="utf-8")
     print(f"Wrote the licences of {len(sections)} components")
     return 0

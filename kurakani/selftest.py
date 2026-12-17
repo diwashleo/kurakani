@@ -1,8 +1,8 @@
-"""Checks that everything Kurakani needs is there. Made for the built Kurakani.exe.
+"""Checks that everything Kurakani needs is there. Made for the built app.
 
     Kurakani.exe --self-test result.txt
 
-The result goes to that file, because the exe has no console. Nothing is recorded,
+The result goes to that file, because the app has no console. Nothing is recorded,
 pasted or downloaded. If a speech model is already there, it is tried as well.
 
 The imports are inside the checks, so that a missing library is reported instead of
@@ -20,13 +20,16 @@ from pathlib import Path
 from types import SimpleNamespace
 
 TIME_LIMIT = 180  # seconds
+IS_MAC = sys.platform == "darwin"
 
 
 def check_version():
     from . import __version__
 
-    frozen = "Kurakani.exe" if getattr(sys, "frozen", False) else "source"
-    return f"{__version__}, {frozen}, Python {platform.python_version()}"
+    app = "Kurakani.app" if IS_MAC else "Kurakani.exe"
+    frozen = app if getattr(sys, "frozen", False) else "source"
+    system = f", macOS {platform.mac_ver()[0]} {platform.machine()}" if IS_MAC else ""
+    return f"{__version__}, {frozen}, Python {platform.python_version()}{system}"
 
 
 def check_numbers():
@@ -87,9 +90,13 @@ def check_live_preview_library():
 
 
 def check_hotkey():
+    from . import permissions
     from .hotkey import HotkeyListener
 
-    listener = HotkeyListener("f24", lambda: None, lambda held: None, lambda: None)
+    if IS_MAC and not permissions.allowed("input_monitoring"):
+        HotkeyListener("alt_r", lambda: None, lambda held: None, lambda: None)
+        return "code loaded, but not started: there is no Input Monitoring permission"
+    listener = HotkeyListener("f20" if IS_MAC else "f24", lambda: None, lambda held: None, lambda: None)
     listener.start()
     alive = listener.is_alive()
     listener.stop()
@@ -97,7 +104,29 @@ def check_hotkey():
     return "listener started and stopped"
 
 
+def check_permissions():
+    if not IS_MAC:
+        return "none needed"
+    from . import permissions
+
+    here = {name: permissions.allowed(name) for name in permissions.NAMES}
+    assert permissions._ask_new_process() == here, here
+    return ", ".join(f"{name} {'on' if on else 'off'}" for name, on in here.items())
+
+
 def check_clipboard():
+    if IS_MAC:
+        from AppKit import NSPasteboard
+
+        from . import paste_macos
+
+        # A clipboard of its own, so that the real one is left alone.
+        board = NSPasteboard.pasteboardWithUniqueName()
+        for text in ("Hello", "\u0928\u092e\u0938\u094d\u0924\u0947", ""):
+            paste_macos.copy(text, board)
+            assert paste_macos.paste(board) == text
+        board.releaseGlobally()
+        return "English and Nepali text copied"
     import pyperclip
 
     from .inject import Injector
@@ -108,6 +137,8 @@ def check_clipboard():
 
 
 def check_tray():
+    if IS_MAC:
+        return "tested together with the windows"
     from .tray import Look, Status, Tray
 
     def nothing():
@@ -124,6 +155,8 @@ def check_key_storage():
     backend = keyring.get_keyring()
     if sys.platform == "win32":
         assert type(backend).__name__ == "WinVaultKeyring", backend
+    elif IS_MAC:
+        assert type(backend).__module__ == "keyring.backends.macOS", backend
     service = f"kurakani-self-test-{uuid.uuid4()}"
     keyring.set_password(service, "test", "value")
     try:
@@ -134,6 +167,8 @@ def check_key_storage():
 
 
 def check_windows():
+    if IS_MAC:
+        return _check_mac_windows()
     from . import __version__, settings, ui
     from .hud import HudLink, create_hud
     from .settings_window import SettingsWindow
@@ -167,12 +202,55 @@ def check_windows():
     return "HUD, settings and welcome window created"
 
 
+def _check_mac_windows():
+    """Runs the real event loop for a moment, with everything that is on the screen."""
+    from .hud import HudLink, HudState, create_hud
+    from .settings_process import SETTINGS, WELCOME, ProcessOpener
+    from .tray import Look, Status
+    from .tray_macos import MacTray
+
+    link = HudLink()
+    hud = create_hud(link)
+    app = SimpleNamespace(
+        startup=SimpleNamespace(text="Loading", share=0.5, failed=False), model="base",
+        hotkey="alt_r", status=lambda: Status(Look.PROCESSING, "Loading", False),
+        words=lambda: (0, 0), loading=None, notice=None, hotkey_works=lambda: False,
+        permissions_changed=lambda: None, capture_key=lambda callback: None,
+    )
+    opener = ProcessOpener(app, link)
+
+    def nothing():
+        pass
+
+    tray = MacTray(app.status, link.post_action, nothing, opener.open,
+                   opener.open_welcome, nothing, nothing)
+    tray.start()
+    link.post(HudState.LISTENING)
+    opener.open_welcome()
+    opener.open()
+    end = time.monotonic() + 60
+    try:
+        hud.run(lambda: len(opener.shown) == 2 or time.monotonic() > end)
+        drawn = not hud._broken and hud._visible
+    finally:
+        opener.close()
+        tray.stop()
+        hud.close()
+    assert sorted(opener.shown) == [SETTINGS, WELCOME], opener.shown
+    assert drawn, "the HUD was not drawn"
+    return "HUD, menu bar icon, settings and welcome window shown"
+
+
 def check_data_files():
     """What only the built app has to bring along."""
     if not getattr(sys, "frozen", False):
         return "skipped, only for the built app"
     folder = Path(sys.executable).parent
-    assert (folder / "THIRD_PARTY_LICENSES.txt").is_file(), "no licence file"
+    licences = folder / "THIRD_PARTY_LICENSES.txt"
+    if IS_MAC:
+        folder = folder.parent  # Kurakani.app/Contents
+        licences = folder / "Resources/THIRD_PARTY_LICENSES.txt"
+    assert licences.is_file(), "no licence file"
     unwanted = [
         file.name for pattern in (
             "config.json", "stats.json", "*.log", "model.bin", "cudnn*", "cublas*",
@@ -208,8 +286,8 @@ def check_vosk_model():
 
 CHECKS = (
     check_version, check_numbers, check_audio, check_speech_library,
-    check_voice_detection, check_downloads, check_live_preview_library, check_hotkey,
-    check_clipboard, check_tray, check_key_storage, check_windows, check_data_files,
+    check_voice_detection, check_downloads, check_live_preview_library, check_permissions,
+    check_hotkey, check_clipboard, check_tray, check_key_storage, check_windows, check_data_files,
     check_whisper_model, check_vosk_model,
 )
 

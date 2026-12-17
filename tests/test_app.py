@@ -476,6 +476,7 @@ class FakeIcon:
         self.notify = lambda message, title: self.messages.append(message)
 
 
+@unittest.skipUnless(sys.platform == "win32", "see test_macos.py for the Mac")
 class TrayIcon(unittest.TestCase):
     def setUp(self):
         self.status = Status(Look.IDLE, "Ready", False)
