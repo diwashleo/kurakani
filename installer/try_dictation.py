@@ -132,9 +132,41 @@ def open_menu_item(number: int) -> None:
     press(RETURN)
 
 
-def settings_window() -> dict | None:
+def window_with_width(width: int) -> dict | None:
     return next((box for layer, box in windows()
-                 if layer == 0 and box["Width"] == 720), None)
+                 if layer == 0 and box["Width"] == width), None)
+
+
+def settings_window() -> dict | None:
+    return window_with_width(720)
+
+
+def welcome_window() -> dict | None:
+    return window_with_width(520)
+
+
+def try_permissions() -> bool:
+    """Click what a new user clicks. Started from the Finder, it has no permission yet."""
+    good = wait_for("the welcome window is there", welcome_window)
+    box = welcome_window()
+    # The last one, because the question of macOS would cover the others.
+    for name, y in (("accessibility", 268), ("input-monitoring", 223), ("restart", 318)):
+        click(box["X"] + 411, box["Y"] + y)
+        if name == "restart":
+            good &= wait_for(
+                "it has restarted", lambda: log_text().count("[MainThread] Log: ") == 2
+            )
+            good &= wait_for("the welcome window is back", welcome_window)
+            time.sleep(2)
+            box = welcome_window()
+            click(box["X"] + 411, box["Y"] + 178)
+            name = "microphone"
+        time.sleep(6)
+        picture(f"3-{name}")
+        subprocess.run(["pkill", "-x", "System Settings"], check=False)
+        subprocess.run(["pkill", "universalAccessAuthWarn"], check=False)
+        time.sleep(2)
+    return good
 
 
 def try_settings() -> bool:
@@ -175,9 +207,11 @@ def try_dictation() -> bool:
         sound = subprocess.Popen(
             ["say", *(["-a", CABLE] if has_cable else []), SENTENCE]
         )
-        time.sleep(2)
-        picture("6-recording")
-        sound.wait()
+        number = 0
+        while sound.poll() is None:
+            time.sleep(1)
+            number += 1
+            picture(f"6-recording-{number}")
         time.sleep(0.4)
         key(RIGHT_OPTION, False)
         time.sleep(0.3)
@@ -217,7 +251,10 @@ def main() -> int:
         receiver()
         return 0
     good = wait_for("the app is ready", lambda: "Ready. Hold" in log_text(), 60)
-    for part in (try_settings, try_dictation):
+    parts = (
+        (try_permissions,) if "--permissions" in sys.argv else (try_settings, try_dictation)
+    )
+    for part in parts:
         try:
             good &= part()
         except Exception:

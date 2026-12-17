@@ -67,6 +67,7 @@ if lsappinfo list | grep -A12 '"Kurakani"' | grep -q 'type="Foreground"'; then
     echo "It has a Dock icon"
     exit 1
 fi
+.venv-build/bin/python installer/try_dictation.py "$out" --permissions
 if defaults read com.apple.dock recent-apps | grep -i kurakani; then
     echo "It was shown in the Dock"
     exit 1
@@ -86,6 +87,7 @@ if brew install --quiet --cask blackhole-2ch >/dev/null 2>&1; then
     sleep 5
     sed -i '' 's/"microphone": ""/"microphone": "BlackHole 2ch"/' "$data/config.json"
 fi
+sed -i '' 's/"live_preview": false/"live_preview": true/' "$data/config.json"
 say -a '?'
 rm "$log"
 /Applications/Kurakani.app/Contents/MacOS/Kurakani --data-dir "$data" &
