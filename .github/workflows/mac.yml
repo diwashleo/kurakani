@@ -29,6 +29,7 @@ jobs:
         run: bash build_mac.sh
 
       - name: Try the app from the disk image
+        timeout-minutes: 10
         run: bash installer/try_mac_app.sh
 
       - name: Upload the disk image

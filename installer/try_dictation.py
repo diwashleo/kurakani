@@ -98,7 +98,7 @@ def picture(name: str) -> None:
 
 
 def log_text() -> str:
-    return LOG.read_text("utf-8")
+    return LOG.read_text("utf-8") if LOG.exists() else ""
 
 
 def typed() -> str:

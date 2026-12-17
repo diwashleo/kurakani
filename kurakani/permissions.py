@@ -23,7 +23,7 @@ TITLES = {
 }
 REASONS = {
     "microphone": "To hear you while you hold the hotkey.",
-    "input_monitoring": "To notice the hotkey while you work in other apps.",
+    "input_monitoring": "To notice the hotkey in every app.",
     "accessibility": "To paste the text where your cursor is.",
 }
 _ANCHORS = {
