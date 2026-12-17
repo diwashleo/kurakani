@@ -151,8 +151,9 @@ class Welcome(unittest.TestCase):
 
     def test_ready_shows_the_real_hotkey(self):
         text, share, failed = self.describe(None, downloaded=True)
+        key = "Right Control" if sys.platform == "darwin" else "Right Ctrl"
         self.assertEqual(
-            text, "Click in any text box, hold Right Ctrl, speak, then release."
+            text, f"Click in any text box, hold {key}, speak, then release."
         )
         self.assertEqual((share, failed), (None, False))
 
