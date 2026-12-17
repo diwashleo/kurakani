@@ -7,6 +7,7 @@ import os
 import subprocess
 import sys
 import time
+import traceback
 from pathlib import Path
 
 import Quartz
@@ -73,6 +74,25 @@ def windows() -> list[tuple[int, dict]]:
     ]
 
 
+def menu_bar_icon() -> tuple[float, float]:
+    """Its middle. Found like a screen reader does it."""
+    import ApplicationServices as ax
+
+    pid = int(subprocess.check_output(
+        ["pgrep", "-f", "MacOS/Kurakani --data-dir"], text=True
+    ).split()[0])
+
+    def read(element, name: str):
+        return ax.AXUIElementCopyAttributeValue(element, name, None)[1]
+
+    bar = read(ax.AXUIElementCreateApplication(pid), "AXExtrasMenuBar")
+    icon = read(bar, "AXChildren")[0]
+    print("Menu bar icon:", read(icon, "AXDescription") or read(icon, "AXTitle"))
+    corner = ax.AXValueGetValue(read(icon, "AXPosition"), ax.kAXValueCGPointType, None)[1]
+    size = ax.AXValueGetValue(read(icon, "AXSize"), ax.kAXValueCGSizeType, None)[1]
+    return corner.x + size.width / 2, corner.y + size.height / 2
+
+
 def picture(name: str) -> None:
     subprocess.run(["screencapture", "-x", str(OUT / f"{name}.png")], check=False)
 
@@ -99,9 +119,7 @@ def wait_for(what: str, condition, seconds: float = 20) -> bool:
 
 def open_menu_item(number: int) -> None:
     """Count only the items that can be chosen."""
-    print("Windows:", windows())
-    icon = next(box for layer, box in windows() if layer == 25 and box["Y"] < 5)
-    click(icon["X"] + icon["Width"] / 2, icon["Y"] + icon["Height"] / 2)
+    click(*menu_bar_icon())
     picture("4-menu")
     for _ in range(number):
         press(DOWN)
@@ -174,8 +192,12 @@ def main() -> int:
         receiver()
         return 0
     good = wait_for("the app is ready", lambda: "Ready. Hold" in log_text(), 60)
-    good &= try_settings()
-    good &= try_dictation()
+    for part in (try_settings, try_dictation):
+        try:
+            good &= part()
+        except Exception:
+            traceback.print_exc()
+            good = False
     return 0 if good else 1
 
 
