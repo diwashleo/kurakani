@@ -4,6 +4,7 @@ macOS tells a running app about some changes only after a restart. A new process
 of the same app sees them at once, so that is how such a change is noticed.
 """
 
+import ctypes
 import functools
 import logging
 import subprocess
@@ -85,7 +86,7 @@ def ask(name: str) -> None:
     import Quartz
 
     if name == "input_monitoring" and not allowed(name):
-        Quartz.CGRequestListenEventAccess()
+        _request_input_monitoring()
     elif name == "accessibility" and not allowed(name):
         from ApplicationServices import (
             AXIsProcessTrustedWithOptions,
@@ -94,6 +95,27 @@ def ask(name: str) -> None:
 
         AXIsProcessTrustedWithOptions({kAXTrustedCheckOptionPrompt: True})
     _open_page(name)
+
+
+def _request_input_monitoring() -> None:
+    """There are several ways to ask. Not every one adds the app to the list."""
+    import Quartz
+
+    iokit = ctypes.CDLL("/System/Library/Frameworks/IOKit.framework/IOKit")
+    iokit.IOHIDRequestAccess.argtypes = [ctypes.c_uint32]
+    iokit.IOHIDRequestAccess.restype = ctypes.c_bool
+    listen_to_events = 1
+    results = [iokit.IOHIDRequestAccess(listen_to_events)]
+    results.append(bool(Quartz.CGRequestListenEventAccess()))
+    tap = Quartz.CGEventTapCreate(
+        Quartz.kCGSessionEventTap, Quartz.kCGTailAppendEventTap,
+        Quartz.kCGEventTapOptionListenOnly, Quartz.CGEventMaskBit(Quartz.kCGEventKeyDown),
+        lambda proxy, kind, event, info: event, None,
+    )
+    results.append(tap is not None)
+    if tap is not None:
+        Quartz.CFMachPortInvalidate(tap)
+    log.info("Asked for Input Monitoring: %s", results)
 
 
 def _open_page(name: str) -> None:

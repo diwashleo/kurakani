@@ -4,6 +4,7 @@ Only for GitHub Actions, see try_mac_app.sh. Takes over the mouse, keyboard and 
 """
 
 import os
+import platform
 import subprocess
 import sys
 import time
@@ -150,7 +151,7 @@ def try_permissions() -> bool:
     good = wait_for("the welcome window is there", welcome_window)
     box = welcome_window()
     # The last one, because the question of macOS would cover the others.
-    for name, y in (("accessibility", 268), ("input-monitoring", 223), ("restart", 318)):
+    for name, y in (("input-monitoring", 223), ("accessibility", 268), ("restart", 318)):
         click(box["X"] + 411, box["Y"] + y)
         if name == "restart":
             good &= wait_for(
@@ -163,6 +164,21 @@ def try_permissions() -> bool:
             name = "microphone"
         time.sleep(6)
         picture(f"3-{name}")
+        # What macOS has noted: 0 is off, 2 is on.
+        subprocess.run([
+            "sudo", "sqlite3", "-readonly",
+            "/Library/Application Support/com.apple.TCC/TCC.db",
+            "select service, client, auth_value from access where client like '%kurakani%'",
+        ], check=False)
+        if name == "microphone":
+            on_macos_15 = platform.mac_ver()[0].startswith("15.")
+            click(571, 335 if on_macos_15 else 354)  # Allow
+            good &= wait_for(
+                "the app notices the permission at once",
+                lambda: "Permissions: Microphone on" in log_text(),
+            )
+            good &= wait_for("the microphone works", lambda: "Microphone: " in log_text())
+            picture("3-microphone-allowed")
         subprocess.run(["pkill", "-x", "System Settings"], check=False)
         subprocess.run(["pkill", "universalAccessAuthWarn"], check=False)
         time.sleep(2)

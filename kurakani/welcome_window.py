@@ -232,7 +232,10 @@ class PermissionRows:
             if needs_restart:
                 note = "Restart Kurakani now, so that macOS lets it use the new permission."
             elif permissions.OFF in states.values():
-                note = "If one is turned on but still shows Off here, restart Kurakani."
+                note = (
+                    "Not in the list there? Add Kurakani with the + button. Turned on "
+                    "but still Off here? Restart Kurakani."
+                )
             else:
                 note = "Everything is turned on. No restart is needed."
             self._note.configure(text=note)
