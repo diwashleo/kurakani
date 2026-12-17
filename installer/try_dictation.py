@@ -176,9 +176,13 @@ def try_permissions() -> bool:
                 "sudo", "log", "show", "--last", "20s", "--info", "--debug", "--style",
                 "compact", "--predicate", 'subsystem == "com.apple.TCC"',
             ], capture_output=True, text=True).stdout.splitlines()
-            lines = [l[:700] for l in shown if "ListenEvent" in l or "diwashleo" in l]
+            lines = [
+                l[:80] + " ... " + l[-420:] for l in shown
+                if ("ListenEvent" in l and "preflight=yes" not in l and "SEND" not in l)
+                or ("Handling access" in l and "diwashleo" in l) or "rompt" in l
+            ]
             print("TCCLOG", len(shown), len(lines))
-            print("\n".join("TCCLOG " + l for l in lines[:70]), flush=True)
+            print("\n".join("TCCLOG " + l for l in lines[-70:]), flush=True)
         if name == "microphone":
             on_macos_15 = platform.mac_ver()[0].startswith("15.")
             click(571, 335 if on_macos_15 else 354)  # Allow
