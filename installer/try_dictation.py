@@ -170,6 +170,15 @@ def try_permissions() -> bool:
             "/Library/Application Support/com.apple.TCC/TCC.db",
             "select service, client, auth_value from access where client like '%kurakani%'",
         ], check=False)
+        if name == "input-monitoring":  # TEMPORARY
+            print([line for line in log_text().splitlines() if "Asked" in line])
+            shown = subprocess.run([
+                "sudo", "log", "show", "--last", "20s", "--info", "--debug", "--style",
+                "compact", "--predicate", 'subsystem == "com.apple.TCC"',
+            ], capture_output=True, text=True).stdout.splitlines()
+            lines = [l[:700] for l in shown if "ListenEvent" in l or "diwashleo" in l]
+            print("TCCLOG", len(shown), len(lines))
+            print("\n".join("TCCLOG " + l for l in lines[:70]), flush=True)
         if name == "microphone":
             on_macos_15 = platform.mac_ver()[0].startswith("15.")
             click(571, 335 if on_macos_15 else 354)  # Allow
