@@ -1,6 +1,6 @@
 # Release notes
 
-## 1.1.2
+## 1.1.3
 
 ### What Kurakani does
 
@@ -8,7 +8,7 @@ Kurakani is push-to-talk dictation for Windows. Hold a key, speak, release, and 
 
 ### Download and install
 
-1. Download `KurakaniSetup-1.1.2.exe` below (61 MB).
+1. Download `KurakaniSetup-1.1.3.exe` below (61 MB).
 2. Run it. It installs for your user only and does not need administrator rights or Python.
 3. Keep **Launch Kurakani** ticked and click **Finish**.
 
