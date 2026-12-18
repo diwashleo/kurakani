@@ -76,6 +76,11 @@ Return the cleaned text and nothing else. Never generate content."""
 WORKING = "Working"
 KEY_REJECTED = "Key rejected"
 NO_MODEL = "Model not found"
+MODEL_RETIRED = "Model retired"
+RETIRED_MESSAGE = "A Groq model was retired. Update Kurakani to fix this."
+# What replaces a retired Groq model, best first.
+SPEECH_MODELS = ("whisper-large-v3-turbo", "whisper-large-v3")
+CLEANUP_MODELS = ("openai/gpt-oss-20b", "openai/gpt-oss-120b")
 LIMIT_REACHED = "Limit reached"
 CANNOT_CONNECT = "Cannot connect"
 
@@ -94,7 +99,20 @@ class ProviderError(Exception):
     @property
     def needs_user(self) -> bool:
         """Whether only the user can fix it."""
-        return self.result in (KEY_REJECTED, NO_MODEL)
+        return self.result in (KEY_REJECTED, NO_MODEL, MODEL_RETIRED)
+
+
+def notice(name: str, error: ProviderError) -> tuple[str, str]:
+    """The problem name and message for a notification.
+
+    Speech and cleanup share the key and the retired models, so each of those is
+    told only once.
+    """
+    if error.result == MODEL_RETIRED:
+        return "Groq model retired", RETIRED_MESSAGE
+    if error.result == KEY_REJECTED:
+        return "Groq", f"Groq: {error}"
+    return name, f"Groq: {error}"
 
 
 class Skipped(ProviderError):
@@ -103,11 +121,13 @@ class Skipped(ProviderError):
 
 class Cleaner:
     def __init__(
-        self, enabled: bool, groq_model: str, notifier: Notifier | None = None
+        self, enabled: bool, groq_model: str, notifier: Notifier | None = None,
+        on_replaced: Callable[[str, str], None] | None = None,
     ):
+        """on_replaced(setting, model) saves a model that replaced a retired one."""
         self._enabled = enabled
         self._notifier = notifier or Notifier()
-        self._providers = [Groq(groq_model)] if enabled else []
+        self._providers = [Groq(groq_model, on_replaced=on_replaced)] if enabled else []
 
     def clean(self, raw: str) -> tuple[str, str]:
         """Returns the cleaned text, maybe empty, and the tier that made it."""
@@ -170,7 +190,7 @@ class Cleaner:
 
     def _report(self, name: str, error: ProviderError) -> None:
         if error.needs_user:
-            self._notifier.report(name, f"{name}: {error}")
+            self._notifier.report(*notice(name, error))
 
 
 # --- Providers -----------------------------------------------------------------
@@ -212,7 +232,9 @@ def _check_status(response: requests.Response) -> None:
         raise ProviderError(MODEL_NOT_FOUND, result=NO_MODEL)
     try:
         error = response.json()["error"]
-        if isinstance(error, dict) and error.get("code") == "model_decommissioned":
+        if isinstance(error, dict) and error.get("code") in (
+            "model_decommissioned", "model_not_found",
+        ):
             raise ProviderError(MODEL_NOT_FOUND, result=NO_MODEL)
         detail = error["message"] if isinstance(error, dict) else error
     except (ValueError, KeyError, TypeError):
@@ -248,10 +270,17 @@ def _chat(model: str, raw: str) -> dict:
 
 class Groq:
     name = "Groq"
+    spares = CLEANUP_MODELS
+    setting = "groq_model"  # in the config
 
-    def __init__(self, model: str, key: str | None = None):
+    def __init__(
+        self, model: str, key: str | None = None,
+        on_replaced: Callable[[str, str], None] | None = None,
+    ):
         """Without a key, the saved one is used."""
         self._model = model
+        self._on_replaced = on_replaced
+        self._replace_lock = threading.Lock()
         self._session = requests.Session()  # reuses the connection: faster
         self._key_lock = threading.Lock()
         self._key = key
@@ -265,10 +294,13 @@ class Groq:
         if wait > 0:
             raise Skipped(f"free limit reached, trying again in {wait:.0f} s")
 
-        body = _chat(self._model, raw) | {"temperature": 0}
-        if "gpt-oss" in self._model:  # other models reject these
-            body |= {"reasoning_effort": "low", "include_reasoning": False}
-        choice = self._request("POST", "/chat/completions", body).json()["choices"][0]
+        def ask(model: str) -> dict:
+            body = _chat(model, raw) | {"temperature": 0}
+            if "gpt-oss" in model:  # other models reject these
+                body |= {"reasoning_effort": "low", "include_reasoning": False}
+            return self._request("POST", "/chat/completions", body).json()["choices"][0]
+
+        choice = self.with_spare(ask)
         return _final_answer(
             choice["message"].get("content"), choice.get("finish_reason") != "length"
         )
@@ -279,15 +311,64 @@ class Groq:
                 log.info("Groq: not set up (add an API key with --set-groq-key)")
                 return
             log.info(PRIVACY_NOTE)
-            models = self._request("GET", "/models").json()["data"]
-            if self._model not in (model["id"] for model in models):
-                raise ProviderError(MODEL_NOT_FOUND, result=NO_MODEL)
+            available = self.available_models()
+            if self._model not in available:
+                self._replace(self._model, available)
             log.info("Groq: ready (%s)", self._model)
         except ProviderError as exc:
             log.warning("Groq: failing: %s", exc)
             report(self.name, exc)
         except Exception as exc:
             log.warning("Groq: failing: %s: %s", type(exc).__name__, exc)
+
+    @property
+    def model(self) -> str:
+        return self._model
+
+    def with_spare(self, call):
+        """call(model), again with a replacement if Groq retired the model."""
+        model = self._model
+        try:
+            return call(model)
+        except ProviderError as exc:
+            if exc.result != NO_MODEL:
+                raise
+            error = exc
+        return call(self._replace(model, error=error))
+
+    def available_models(self) -> set[str]:
+        try:
+            data = self._request("GET", "/models").json()["data"]
+            return {model["id"] for model in data if isinstance(model, dict)}
+        except (ValueError, KeyError, TypeError) as exc:
+            raise ProviderError(f"unexpected list of models from Groq: {exc}") from None
+
+    def _replace(
+        self, retired: str, available: set[str] | None = None,
+        error: ProviderError | None = None,
+    ) -> str:
+        """Switch to the best model Groq still has. Raises if there is none."""
+        with self._replace_lock:
+            if self._model != retired:
+                return self._model  # another dictation has already done it
+            if available is None:
+                available = self.available_models()
+            if retired in available and error is not None:
+                raise error  # not retired: Groq still lists it
+            spare = spare_for(retired, self.spares, available)
+            if spare is None:
+                log.warning("Groq no longer has the model %s, nor any to replace it", retired)
+                raise ProviderError(RETIRED_MESSAGE, result=MODEL_RETIRED)
+            log.warning(
+                "Groq no longer has the model %s. Using %s from now on", retired, spare
+            )
+            self._model = spare
+        if self._on_replaced is not None:
+            try:
+                self._on_replaced(self.setting, spare)
+            except Exception:
+                log.exception("Could not save the new Groq model")
+        return spare
 
     def _load_key(self) -> str | None:
         with self._key_lock:
@@ -351,6 +432,10 @@ class Groq:
             ) from None
 
 
+def spare_for(retired: str, spares: tuple[str, ...], available: set[str]) -> str | None:
+    return next((m for m in spares if m != retired and m in available), None)
+
+
 def _retry_after(value: str | None) -> float:
     """Seconds to wait, from a Retry-After header: a number or a date."""
     if value:
@@ -369,11 +454,34 @@ def _retry_after(value: str | None) -> float:
 # --- The test buttons in the settings ---------------------------------------------
 
 
-def test_groq(model: str, key: str | None) -> str:
-    """Try a tiny request. Returns the result in plain words."""
+def test_groq(speech_model: str, cleanup_model: str, key: str | None) -> str:
+    """Whether Groq has both models, one line for each, in plain words.
+
+    Only asks for the list of models: no audio or text is sent.
+    """
     if key is not None and not looks_like_key(key):
         return KEY_REJECTED
-    return _test(lambda: Groq(model, key).clean("hello there"))
+    lines: list[str] = []
+
+    def check() -> None:
+        groq = Groq(cleanup_model, key)
+        if groq._load_key() is None:
+            raise Skipped("not set up")
+        available = groq.available_models()
+        for label, model, spares in (
+            ("Speech", speech_model, SPEECH_MODELS),
+            ("Cleanup", cleanup_model, CLEANUP_MODELS),
+        ):
+            if model in available:
+                state = WORKING
+            elif spare := spare_for(model, spares, available):
+                state = f"retired, {spare} will be used"
+            else:
+                state = "retired. Update Kurakani"
+            lines.append(f"{label}: {state}")
+
+    result = _test(check)
+    return "\n".join(lines) if result == WORKING else result
 
 
 def _test(request: Callable[[], object]) -> str:

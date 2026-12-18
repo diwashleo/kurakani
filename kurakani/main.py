@@ -19,7 +19,7 @@ from typing import Any, NamedTuple
 from . import __version__, permissions, transcribe, updates, vocabulary
 from .audio import AudioError, Recorder, init_thread, microphone_names
 from .cleanup import (
-    KEY_REJECTED, Cleaner, ProviderError, Skipped, remove_groq_key, set_groq_key,
+    Cleaner, ProviderError, Skipped, notice, remove_groq_key, set_groq_key,
 )
 from .config import (
     CONFIG_PATH,
@@ -146,8 +146,14 @@ class App:
         self._keep_running = keep_running
         self.on_status: Callable[[], None] = lambda: None  # must return quickly
         self._stop = threading.Event()
-        self._cleaner = Cleaner(config.clean_up_text, config.groq_model, self._notifier)
-        self._speech = GroqSpeech(config.groq_speech_model, config.language)
+        self._cleaner = Cleaner(
+            config.clean_up_text, config.groq_model, self._notifier,
+            self._save_groq_model,
+        )
+        self._speech = GroqSpeech(
+            config.groq_speech_model, config.language,
+            on_replaced=self._save_groq_model,
+        )
         self._dictionary = Dictionary(CONFIG_PATH)
         self._hint: tuple[tuple, str] | None = None  # for which words, the hint
         # Called once, on another thread, if this PC is slow for the local model.
@@ -528,12 +534,18 @@ class App:
                 self._connect_microphone(self._recorder.reopen)
         if changes.keys() & {"speech_engine", "groq_speech_model", "groq_key"}:
             self._notifier.solved("Groq speech")
-            self._speech = GroqSpeech(config.groq_speech_model, config.language)
+            self._notifier.solved("Groq model retired")
+            self._speech = GroqSpeech(
+                config.groq_speech_model, config.language,
+                on_replaced=self._save_groq_model,
+            )
             self._announce_engine()
         if changes.keys() & {"clean_up_text", "groq_model", "groq_key"}:
             self._notifier.solved("Groq")
+            self._notifier.solved("Groq model retired")
             self._cleaner = Cleaner(
-                config.clean_up_text, config.groq_model, self._notifier
+                config.clean_up_text, config.groq_model, self._notifier,
+                self._save_groq_model,
             )
             if self._startup is None:
                 self._cleaner.check_in_background()
@@ -609,6 +621,16 @@ class App:
         self._delete_model(old)
         self._tell(SWITCHED)
         self._notifier.report("switched model", SWITCHED)
+
+    def _save_groq_model(self, setting: str, model: str) -> None:
+        """Groq retired a model, and model replaces it: from now on, also after a
+        restart. Any thread."""
+        self._config = dataclasses.replace(self._config, **{setting: model})
+        try:
+            update_config(lambda data: data.update({setting: model}), CONFIG_PATH)
+            log.info("Saved %s = %s in the config", setting, model)
+        except (ConfigError, OSError, ValueError) as exc:
+            log.warning("Could not save the new Groq model in the config: %s", exc)
 
     def _delete_model(self, name: str) -> None:
         try:
@@ -982,15 +1004,13 @@ class App:
             except ProviderError as exc:
                 why_not_groq = f"Groq failed: {exc}"
                 if exc.needs_user:
-                    # A rejected key is told once, for speech and cleanup together.
-                    problem = "Groq" if exc.result == KEY_REJECTED else "Groq speech"
-                    self._notifier.report(problem, f"Groq: {exc}")
+                    self._notifier.report(*notice("Groq speech", exc))
             except Exception as exc:
                 why_not_groq = f"Groq failed: {type(exc).__name__}: {exc}"
             else:
                 self._notifier.solved("Groq speech")
                 log.info(
-                    "Speech: Groq %s, %s", config.groq_speech_model,
+                    "Speech: Groq %s, %s", self._speech.model,
                     _ms(time.perf_counter() - started),
                 )
                 return heard

@@ -21,6 +21,7 @@ import keyring.backend
 import keyring.errors
 
 from kurakani import cleanup
+from kurakani.desktop import Notifier
 from kurakani.cleanup import Cleaner, clean_by_rules, why_rejected
 from kurakani.config import Config, ConfigError, load_config
 
@@ -244,6 +245,8 @@ class FakeServer:
         self.delay = 0.0
         self.error = {"error": {"message": "server says no"}}
         self.finish = "stop"
+        self.models = ["openai/gpt-oss-20b", "whisper-large-v3-turbo"]
+        self.models_status = 200
         fake = self
 
         class Handler(BaseHTTPRequestHandler):
@@ -264,7 +267,13 @@ class FakeServer:
                 if is_chat:
                     time.sleep(fake.delay)
                 status = fake.status if is_chat or fake.status == 401 else 200
-                data = json.dumps(fake.answer(self.path) if status == 200 else fake.error)
+                error = fake.error
+                if self.path == "/models" and status == 200:
+                    status = fake.models_status
+                elif is_chat and status == 200 and json.loads(body)["model"] not in fake.models:
+                    status = 404
+                    error = {"error": {"message": "gone", "code": "model_not_found"}}
+                data = json.dumps(fake.answer(self.path) if status == 200 else error)
                 with contextlib.suppress(ConnectionError):
                     self.send_response(status)
                     for name, value in fake.headers.items():
@@ -280,7 +289,7 @@ class FakeServer:
 
     def answer(self, path):
         return {
-            "/models": {"data": [{"id": "openai/gpt-oss-20b"}]},
+            "/models": {"data": [{"id": model} for model in self.models]},
             "/chat/completions": {
                 "choices": [{
                     "message": {"content": self.text, "reasoning": "SECRET THOUGHT"},
@@ -450,6 +459,66 @@ class Tiers(unittest.TestCase):
         self.groq.status = 401
         Cleaner(True, "x").check_in_background()
         self.wait_for("Groq: failing: API key rejected")
+
+    def test_retired_model_is_replaced(self):
+        saved = []
+        cleaner = Cleaner(True, "old-model", on_replaced=lambda *a: saved.append(a))
+        self.assertEqual(cleaner.clean(self.raw), ("Cleaned text.", "groq"))
+        self.assertEqual(
+            [(path, body and body["model"]) for path, _, body in self.groq.requests],
+            [("/chat/completions", "old-model"), ("/models", None),
+             ("/chat/completions", "openai/gpt-oss-20b")],
+        )
+        self.assertEqual(saved, [("groq_model", "openai/gpt-oss-20b")])
+        self.said("Groq no longer has the model old-model. Using openai/gpt-oss-20b")
+        cleaner.clean(self.raw)
+        self.assertEqual(len(self.groq.requests), 4)  # straight to the new one
+
+    def test_second_choice_and_startup_check(self):
+        self.groq.models = ["openai/gpt-oss-120b"]
+        saved = []
+        cleaner = Cleaner(True, "openai/gpt-oss-20b", on_replaced=lambda *a: saved.append(a))
+        cleaner.check_in_background()
+        self.wait_for("Groq: ready (openai/gpt-oss-120b)")
+        self.assertEqual(saved, [("groq_model", "openai/gpt-oss-120b")])
+        self.assertEqual(cleaner.clean(self.raw)[1], "groq")
+        self.assertEqual(self.groq.requests[-1][2]["model"], "openai/gpt-oss-120b")
+
+    def test_no_replacement_uses_rules_and_tells_once(self):
+        self.groq.models = ["something-else"]
+        shown = []
+        notifier = Notifier()
+        notifier.show_with(shown.append)
+        cleaner = Cleaner(True, "openai/gpt-oss-20b", notifier, lambda *_: None)
+        self.assertEqual(cleaner.clean(self.raw), ("Cleaned text.", "rules"))
+        self.assertEqual(cleaner.clean(self.raw)[1], "rules")
+        self.assertEqual(shown, [cleanup.RETIRED_MESSAGE])
+        self.assertEqual(
+            cleanup.RETIRED_MESSAGE, "A Groq model was retired. Update Kurakani to fix this."
+        )
+
+    def test_listed_model_is_not_a_retirement(self):
+        self.groq.status = 404
+        self.assertEqual(self.cleaner().clean(self.raw)[1], "rules")
+        self.said("Groq failed: model not found")
+        self.assertNotIn("retired", self.output.getvalue())
+
+    def test_failed_model_list_is_not_a_retirement(self):
+        self.groq.models_status = 500
+        cleaner = Cleaner(True, "old-model", on_replaced=self.fail)
+        self.assertEqual(cleaner.clean(self.raw)[1], "rules")
+        self.assertNotIn("retired", self.output.getvalue())
+
+    def test_notice_is_shared(self):
+        rejected = cleanup.ProviderError("API key rejected", result=cleanup.KEY_REJECTED)
+        retired = cleanup.ProviderError("x", result=cleanup.MODEL_RETIRED)
+        self.assertEqual(
+            cleanup.notice("Groq speech", rejected), cleanup.notice("Groq", rejected)
+        )
+        self.assertEqual(
+            cleanup.notice("Groq speech", retired), cleanup.notice("Groq", retired)
+        )
+        self.assertEqual(cleanup.notice("Groq", retired)[1], cleanup.RETIRED_MESSAGE)
 
     def test_damaged_key_is_not_printed(self):
         for key, tier in ((f"{FAKE_KEY}\n", "groq"), (f"{FAKE_KEY}\nx", "rules")):

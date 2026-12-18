@@ -375,26 +375,38 @@ class Microphones(unittest.TestCase):
 class ConnectionTest(test_cleanup.Tiers):
     """With the fake server of the cleanup tests."""
 
-    def groq_result(self, model="openai/gpt-oss-20b", key=NEW_KEY):
-        return cleanup.test_groq(model, key)
+    def groq_result(
+        self, speech="whisper-large-v3-turbo", clean="openai/gpt-oss-20b", key=NEW_KEY
+    ):
+        return cleanup.test_groq(speech, clean, key)
 
-    def test_groq_uses_the_typed_values(self):
-        self.assertEqual(self.groq_result("typed-model"), cleanup.WORKING)
-        _, headers, body = self.groq.requests[-1]
+    def test_both_models_working(self):
+        self.assertEqual(self.groq_result(), "Speech: Working\nCleanup: Working")
+        path, headers, _ = self.groq.requests[-1]
+        self.assertEqual(path, "/models")  # nothing else is sent
+        self.assertEqual(len(self.groq.requests), 1)
         self.assertEqual(headers["Authorization"], f"Bearer {NEW_KEY}")
-        self.assertEqual(body["model"], "typed-model")
-        self.assertEqual(self.groq_result(key=None), cleanup.WORKING)
+        self.assertEqual(self.groq_result(key=None), "Speech: Working\nCleanup: Working")
         self.assertIn(test_cleanup.FAKE_KEY, self.groq.requests[-1][1]["Authorization"])
 
+    def test_retired_models(self):
+        self.groq.models = ["whisper-large-v3", "openai/gpt-oss-120b"]
+        self.assertEqual(
+            self.groq_result(),
+            "Speech: retired, whisper-large-v3 will be used\n"
+            "Cleanup: retired, openai/gpt-oss-120b will be used",
+        )
+        self.groq.models = ["whisper-large-v3-turbo"]
+        self.assertEqual(
+            self.groq_result(), "Speech: Working\nCleanup: retired. Update Kurakani"
+        )
+
     def test_groq_results(self):
-        for status, error, result in (
-            (401, {}, cleanup.KEY_REJECTED), (404, {}, cleanup.NO_MODEL),
-            (400, {"message": "x", "code": "model_decommissioned"}, cleanup.NO_MODEL),
-            (429, {}, cleanup.LIMIT_REACHED),
-            (500, {"message": "oops"}, "Not working: HTTP 500: oops"),
-        ):
-            self.groq.status, self.groq.error = status, {"error": error}
-            self.assertEqual(self.groq_result(), result)
+        self.groq.status = 401
+        self.assertEqual(self.groq_result(), cleanup.KEY_REJECTED)
+        self.groq.status = 200
+        self.groq.models_status = 500
+        self.assertTrue(self.groq_result().startswith("Not working: HTTP 500"))
         self.groq.close()
         self.assertEqual(self.groq_result(), cleanup.CANNOT_CONNECT)
 

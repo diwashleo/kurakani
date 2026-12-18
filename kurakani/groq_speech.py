@@ -10,7 +10,9 @@ import wave
 
 import numpy as np
 
-from .cleanup import Groq, ProviderError, Skipped
+from collections.abc import Callable
+
+from .cleanup import SPEECH_MODELS, Groq, ProviderError, Skipped
 from .transcribe import Heard
 
 log = logging.getLogger(__name__)
@@ -35,9 +37,14 @@ class GroqSpeech(Groq):
     """Raises Skipped without a key or after the free limit, ProviderError on failure."""
 
     name = "Groq"
+    spares = SPEECH_MODELS
+    setting = "groq_speech_model"
 
-    def __init__(self, model: str, language: str, key: str | None = None):
-        super().__init__(model, key)
+    def __init__(
+        self, model: str, language: str, key: str | None = None,
+        on_replaced: Callable[[str, str], None] | None = None,
+    ):
+        super().__init__(model, key, on_replaced)
         self._language = language
 
     def has_key(self) -> bool:
@@ -52,19 +59,24 @@ class GroqSpeech(Groq):
         wait = self._blocked_until - time.monotonic()
         if wait > 0:
             raise Skipped(f"Groq's free limit was reached, trying again in {wait:.0f} s")
-        form = {
-            "model": self._model,
-            "language": self._language,
-            "response_format": "verbose_json",
-            "temperature": "0",
-        }
-        if hint:
-            form["prompt"] = hint
-        response = self._request(
-            "POST", "/audio/transcriptions", form=form,
-            files={"file": ("dictation.wav", to_wav(audio), "audio/wav")},
-            seconds=SECONDS,
-        )
+        wav = to_wav(audio)
+
+        def send(model: str):
+            form = {
+                "model": model,
+                "language": self._language,
+                "response_format": "verbose_json",
+                "temperature": "0",
+            }
+            if hint:
+                form["prompt"] = hint
+            return self._request(
+                "POST", "/audio/transcriptions", form=form,
+                files={"file": ("dictation.wav", wav, "audio/wav")},
+                seconds=SECONDS,
+            )
+
+        response = self.with_spare(send)
         try:
             answer = response.json()
             text = answer["text"]
