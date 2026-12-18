@@ -24,9 +24,8 @@ POLL_MS = 200
 
 ABOUT = "Hold a key, speak, and what you said is typed where your cursor is."
 PRIVACY = (
-    f"Without a Groq key, your voice stays on this {COMPUTER}. With your own free Groq "
-    "key, the audio goes to Groq, an online service that is more accurate and faster. "
-    "Groq is optional."
+    f"Your voice stays on this {COMPUTER}, unless you add a free Groq key. Groq is an "
+    "optional online service that is more accurate and faster."
 )
 
 
