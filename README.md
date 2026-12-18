@@ -42,7 +42,6 @@ Keep your antivirus on. If it blocks the file, please
   one, it shows a notification and an **Update available** item in the tray menu, which opens
   the download page. Nothing is downloaded or installed by itself. Run the installer of the new
   version: your settings and Groq key are kept.
-- **From 1.0.0:** version 1.0.0 cannot check for updates, so install 1.1.0 once yourself.
 - **Uninstall:** in Windows Settings > Apps > Installed apps. It asks whether to delete your
   settings, saved Groq key, logs and speech models too. They are kept if you choose **No**.
 
@@ -132,9 +131,6 @@ on your computer is used for that dictation. The log says which one was used and
 
 Kurakani measures once how fast the model runs. If your computer is too slow for it, it
 suggests a free Groq key. It never switches to a less accurate model by itself.
-
-If you used the old **tiny** or **base** model, Kurakani downloads large-v3-turbo in the
-background, keeps working with the old model until then, and deletes the old one afterwards.
 
 ### Words it knows
 
@@ -390,7 +386,7 @@ kurakani/
   selftest.py            Checks that the built app is complete
   user_data.py           Deletes all settings and models, for the uninstaller
 tests/
-  test_accuracy.py       Speech engines, hint, model upgrade and speed check
+  test_accuracy.py       Speech engines, hint, models and speed check
   test_app.py            The app, log, tray and launcher
   test_cleanup.py        Text cleanup and config file
   test_dictionary.py     Personal dictionary
