@@ -159,9 +159,14 @@ are used instead. The check cannot catch every mistake.
 
 1. Create a free API key at [console.groq.com/keys](https://console.groq.com/keys).
 2. Open the settings, go to **Groq** and paste it into **API key**.
-3. Click **Test connection**, then **Save**.
+3. Click **Test connection**, then **Save**. The test checks that Groq has both models
+   Kurakani uses, and shows a result for each. It sends no audio or text.
 
 From then on, Groq transcribes your speech and cleans up the text.
+
+The **Groq** page shows which models are used. If Groq retires one, Kurakani switches to
+the best model Groq still has and remembers it. If there is none, it uses your computer
+for speech and the built-in rules for cleanup, and tells you once to update Kurakani.
 
 The key is stored in Windows Credential Manager, never in a file. **Remove key** deletes it.
 Groq limits how much you can use it for free. When you reach the limit, Kurakani uses your

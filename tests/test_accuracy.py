@@ -151,11 +151,27 @@ class Engines(test_app.AppHarness):
             "text": " Hello from Groq.", "segments": [{"no_speech_prob": 0.02}],
         })
         self.sent = []
+        self.cleanup_answer = None
+        # Every request in these tests is answered by the test itself.
+        self.patch(cleanup, "GROQ_URL", "https://api.groq.com/openai/v1")
         self.use_app(Config())
 
     def use_app(self, config):
         self.app = self.new_app(config)
         self.app._speech._session.request = self.request
+        for groq in self.app._cleaner._providers:
+            groq._session.request = self.clean_up
+
+    def clean_up(self, method, url, **options):
+        """Groq's cleanup, giving back the text unchanged."""
+        if callable(self.cleanup_answer):
+            return self.cleanup_answer(url)
+        if isinstance(self.cleanup_answer, Answer):
+            return self.cleanup_answer
+        text = cleanup.clean_by_rules(options["json"]["messages"][-1]["content"])
+        return Answer(200, {"choices": [
+            {"message": {"content": text}, "finish_reason": "stop"},
+        ]})
 
     def request(self, method, url, **options):
         self.sent.append((method, url, options))
@@ -187,6 +203,48 @@ class Engines(test_app.AppHarness):
         self.assertIn(settings.GROQ_AUDIO_NOTE, saved)
         self.assertIn("Speech: Groq whisper-large-v3-turbo", saved)
         self.assertNotIn(FAKE_KEY, saved)
+
+    def test_retired_speech_model_is_replaced(self):
+        main.CONFIG_PATH.write_text('{"groq_speech_model": "whisper-old"}', "utf-8")
+        self.use_app(Config(groq_speech_model="whisper-old"))
+
+        def answer():
+            _, url, options = self.sent[-1]
+            if url.endswith("/models"):
+                return Answer(200, {"data": [{"id": "whisper-large-v3"}]})
+            if options["data"]["model"] == "whisper-old":
+                return Answer(404, {"error": {"message": "gone"}})
+            return Answer(200, {"text": " Hello from Groq.", "segments": []})
+
+        self.answer = answer
+        self.start()
+        self.dictate()
+        self.assertEqual(self.injector.pasted, ["Hello from Groq."])  # this one too
+        self.local.assert_not_called()
+        saved = json.loads(main.CONFIG_PATH.read_text("utf-8"))
+        self.assertEqual(saved["groq_speech_model"], "whisper-large-v3")
+        log = self.read()
+        self.assertIn("Using whisper-large-v3 from now on", log)
+        self.assertIn("Speech: Groq whisper-large-v3,", log)
+        self.dictate()
+        self.assertEqual(len(self.sent), 4)  # straight to the new model
+        self.assertEqual(self.shown, [])
+
+    def test_no_speech_model_left_uses_this_computer(self):
+        self.use_app(Config(groq_speech_model="whisper-old"))
+
+        def answer(url=None):
+            url = url or self.sent[-1][1]
+            if url.endswith("/models"):
+                return Answer(200, {"data": [{"id": "something-else"}]})
+            return Answer(404, {"error": {"message": "gone"}})
+
+        self.answer = self.cleanup_answer = answer  # cleanup's model is gone too
+        self.start()
+        self.dictate()
+        self.dictate()
+        self.assertEqual(self.injector.pasted, ["The secret launch code is banana."] * 2)
+        self.assertEqual(self.shown, ["A Groq model was retired. Update Kurakani to fix this."])
 
     def test_model_name_can_be_changed(self):
         self.use_app(Config(groq_speech_model="whisper-large-v3"))
@@ -244,7 +302,7 @@ class Engines(test_app.AppHarness):
         self.assert_local_instead("Groq's free limit was reached")
 
     def test_rejected_key_is_reported(self):
-        self.answer = Answer(401)
+        self.answer = self.cleanup_answer = Answer(401)  # for speech and cleanup
         self.start()
         self.dictate()
         self.dictate()

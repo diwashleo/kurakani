@@ -490,15 +490,24 @@ class SettingsWindow:
         )
         self._remove_button.grid(row=2, column=2, sticky="w", padx=(self.px(8), 0))
         self._key_state = self._note(parent, 3)
+        # Only in the config file. Kurakani replaces a model that Groq retires.
+        self._label(parent, 4, "Models", 6)
+        ttk.Label(
+            parent, justify="left",
+            text=f"Speech model: {self._form['groq_speech_model']}\n"
+            f"Cleanup model: {self._form['groq_model']}",
+        ).grid(row=4, column=1, columnspan=2, sticky="w", pady=self.px(6))
         self._test_button(
-            parent, 4, "groq",
-            lambda model, key: cleanup.test_groq(model, key or None),
-            # The model names are only in the config file.
-            lambda: (self._form["groq_model"], self._form["groq_key"]),
+            parent, 5, "groq",
+            lambda speech, clean, key: cleanup.test_groq(speech, clean, key or None),
+            lambda: (
+                self._form["groq_speech_model"], self._form["groq_model"],
+                self._form["groq_key"],
+            ),
         )
-        self._checkbox(parent, 5, "clean_up_text", "Cleanup", "Clean up my text")
-        self._note(parent, 6, CLEANUP_NOTE, gap=10)
-        self._groq_note = self._note(parent, 7, gap=14)
+        self._checkbox(parent, 6, "clean_up_text", "Cleanup", "Clean up my text")
+        self._note(parent, 7, CLEANUP_NOTE, gap=10)
+        self._groq_note = self._note(parent, 8, gap=14)
 
     def _entry(self, parent, row: int, name: str, **options) -> None:
         variable = tk.StringVar(self.window, self._form[name])
@@ -551,7 +560,9 @@ class SettingsWindow:
 
         def show(text: str) -> None:
             button.state(["!disabled"])
-            good = text == cleanup.WORKING
+            good = all(
+                line.endswith(cleanup.WORKING) for line in text.splitlines()
+            )
             result.configure(text=text, foreground="#1b7a3d" if good else WARNING)
 
         button.configure(command=start)

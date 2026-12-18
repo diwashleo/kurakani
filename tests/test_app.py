@@ -239,6 +239,8 @@ class AppHarness(WithLog):
             self.patch(main, name, 0.05)
         # Never the user's own key: nothing may be sent to Groq.
         self.patch(cleanup, "load_groq_key", lambda: None)
+        # Nothing here may reach the real Groq: a closed port on this computer.
+        self.patch(cleanup, "GROQ_URL", "http://127.0.0.1:9")
         self.load = self.patch(transcribe, "load", mock.Mock())
         self.loaded = None
         self.use = self.patch(
