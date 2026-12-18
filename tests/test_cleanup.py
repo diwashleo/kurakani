@@ -321,8 +321,8 @@ class Tiers(unittest.TestCase):
         # Whatever happens in a test, the key is never printed.
         self.addCleanup(lambda: self.assertNotIn(FAKE_KEY, self.output.getvalue()))
 
-    def cleaner(self, tier="auto"):
-        return Cleaner(tier, "openai/gpt-oss-20b")
+    def cleaner(self, enabled=True):
+        return Cleaner(enabled, "openai/gpt-oss-20b")
 
     def no_key(self):
         self.keys.saved.clear()
@@ -408,7 +408,7 @@ class Tiers(unittest.TestCase):
 
     def test_forced_tier_falls_back_to_rules_only(self):
         self.groq.status = 500
-        self.assertEqual(self.cleaner("groq").clean(self.raw)[1], "rules")
+        self.assertEqual(self.cleaner().clean(self.raw)[1], "rules")
 
     def test_rejected_result_goes_to_rules(self):
         self.groq.text = "Paris is nice."
@@ -427,9 +427,12 @@ class Tiers(unittest.TestCase):
         self.assertEqual(self.cleaner().clean(self.raw), ("Cleaned text.", "groq"))
 
     def test_rules_and_off_use_no_network(self):
-        for tier, expected in (("rules", "Cleaned text."), ("off", self.raw)):
+        self.no_key()
+        for enabled, expected, tier in (
+            (True, "Cleaned text.", "rules"), (False, self.raw, "off"),
+        ):
             with self.subTest(tier):
-                cleaner = self.cleaner(tier)
+                cleaner = self.cleaner(enabled)
                 cleaner.check_in_background()
                 self.assertEqual(cleaner.clean(self.raw), (expected, tier))
         self.assertEqual(self.groq.requests, [])
@@ -445,7 +448,7 @@ class Tiers(unittest.TestCase):
 
     def test_startup_check_reports_problems(self):
         self.groq.status = 401
-        Cleaner("auto", "x").check_in_background()
+        Cleaner(True, "x").check_in_background()
         self.wait_for("Groq: failing: API key rejected")
 
     def test_damaged_key_is_not_printed(self):
@@ -493,7 +496,7 @@ class ConfigFile(unittest.TestCase):
         saved = json.loads(self.path.read_text(encoding="utf-8"))
         self.assertEqual({name: saved[name] for name in mine}, mine)
         self.assertEqual(list(saved)[:3], list(mine))
-        self.assertEqual(saved["cleanup_tier"], "auto")
+        self.assertEqual(saved["clean_up_text"], True)
         self.assertEqual(saved["hud_enabled"], True)
         self.assertEqual(config, Config(model="small", live_preview=True))
         self.assertEqual([p.name for p in self.path.parent.iterdir()], ["config.json"])
@@ -505,38 +508,50 @@ class ConfigFile(unittest.TestCase):
         load_config(self.path)
         self.assertEqual(self.path.read_text(encoding="utf-8"), text)
 
-    def test_ollama_is_replaced(self):
+    def test_old_cleanup_settings_are_replaced(self):
         mine = {
             "model": "small", "cleanup_tier": "ollama", "ollama_model": "llama3.2:3b",
             "groq_model": "mine", "my_note": "café",
         }
-        for tier, expected in (("ollama", "auto"), ("rules", "rules")):
+        for tier, expected in (
+            ("ollama", True), ("auto", True), ("groq", True), ("rules", True),
+            ("off", False),
+        ):
             with self.subTest(tier):
                 self.path.write_text(
                     json.dumps(mine | {"cleanup_tier": tier}), encoding="utf-8"
                 )
                 config = load_config(self.path)
                 saved = json.loads(self.path.read_text(encoding="utf-8"))
-                self.assertEqual(config.cleanup_tier, expected)
-                self.assertEqual(saved["cleanup_tier"], expected)
+                self.assertIs(config.clean_up_text, expected)
+                self.assertIs(saved["clean_up_text"], expected)
+                self.assertNotIn("cleanup_tier", saved)
                 self.assertNotIn("ollama_model", saved)
+                # In the same place, and everything else as it was.
+                self.assertEqual(
+                    list(saved)[:5],
+                    ["model", "clean_up_text", "groq_model", "my_note"] + list(saved)[4:5],
+                )
                 self.assertEqual(
                     {k: saved[k] for k in ("model", "groq_model", "my_note")},
                     {"model": "small", "groq_model": "mine", "my_note": "café"},
                 )
 
-    def test_ollama_alone_changes_nothing_else(self):
+    def test_old_cleanup_setting_alone_changes_nothing_else(self):
         load_config(self.path)
         data = json.loads(self.path.read_text(encoding="utf-8"))
-        data["cleanup_tier"] = "ollama"
-        self.path.write_text(json.dumps(data, indent=2), encoding="utf-8")
+        old = {
+            ("cleanup_tier" if k == "clean_up_text" else k): ("off" if k == "clean_up_text" else v)
+            for k, v in data.items()
+        }
+        self.path.write_text(json.dumps(old, indent=2), encoding="utf-8")
         load_config(self.path)
         saved = json.loads(self.path.read_text(encoding="utf-8"))
-        self.assertEqual(saved, data | {"cleanup_tier": "auto"})
+        self.assertEqual(saved, data | {"clean_up_text": False})
         self.assertEqual(list(saved), list(data))
 
     def test_invalid_file_is_not_changed(self):
-        for text in ('{"cleanup_tier": "best"}', '{"hud_enabled": 1}', "{oops"):
+        for text in ('{"clean_up_text": "yes"}', '{"hud_enabled": 1}', "{oops"):
             with self.subTest(text):
                 self.path.write_text(text, encoding="utf-8")
                 with self.assertRaises(ConfigError):

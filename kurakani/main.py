@@ -18,7 +18,9 @@ from typing import Any, NamedTuple
 
 from . import __version__, permissions, transcribe, updates, vocabulary
 from .audio import AudioError, Recorder, init_thread, microphone_names
-from .cleanup import Cleaner, ProviderError, Skipped, remove_groq_key, set_groq_key
+from .cleanup import (
+    KEY_REJECTED, Cleaner, ProviderError, Skipped, remove_groq_key, set_groq_key,
+)
 from .config import (
     CONFIG_PATH,
     DATA_DIR,
@@ -144,7 +146,7 @@ class App:
         self._keep_running = keep_running
         self.on_status: Callable[[], None] = lambda: None  # must return quickly
         self._stop = threading.Event()
-        self._cleaner = Cleaner(config.cleanup_tier, config.groq_model, self._notifier)
+        self._cleaner = Cleaner(config.clean_up_text, config.groq_model, self._notifier)
         self._speech = GroqSpeech(config.groq_speech_model, config.language)
         self._dictionary = Dictionary(CONFIG_PATH)
         self._hint: tuple[tuple, str] | None = None  # for which words, the hint
@@ -528,10 +530,10 @@ class App:
             self._notifier.solved("Groq speech")
             self._speech = GroqSpeech(config.groq_speech_model, config.language)
             self._announce_engine()
-        if changes.keys() & {"cleanup_tier", "groq_model", "groq_key"}:
+        if changes.keys() & {"clean_up_text", "groq_model", "groq_key"}:
             self._notifier.solved("Groq")
             self._cleaner = Cleaner(
-                config.cleanup_tier, config.groq_model, self._notifier
+                config.clean_up_text, config.groq_model, self._notifier
             )
             if self._startup is None:
                 self._cleaner.check_in_background()
@@ -980,7 +982,9 @@ class App:
             except ProviderError as exc:
                 why_not_groq = f"Groq failed: {exc}"
                 if exc.needs_user:
-                    self._notifier.report("Groq speech", f"Groq: {exc}")
+                    # A rejected key is told once, for speech and cleanup together.
+                    problem = "Groq" if exc.result == KEY_REJECTED else "Groq speech"
+                    self._notifier.report(problem, f"Groq: {exc}")
             except Exception as exc:
                 why_not_groq = f"Groq failed: {type(exc).__name__}: {exc}"
             else:

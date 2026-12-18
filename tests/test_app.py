@@ -257,7 +257,7 @@ class AppHarness(WithLog):
         self.notifier = Notifier()
         self.notifier.show_with(self.shown.append)
         self.link = None
-        self.app = self.new_app(Config(cleanup_tier="rules"))
+        self.app = self.new_app(Config())
         self.thread = None
 
     def patch(self, target, name, new):
@@ -434,7 +434,7 @@ class RunningApp(AppHarness):
         self.assertEqual(len(self.injector.pasted), 1)
 
     def test_rejected_key_is_shown_once_and_details_stay_out_of_the_file(self):
-        self.app = self.new_app(Config(cleanup_tier="groq", speech_engine="local"))
+        self.app = self.new_app(Config(speech_engine="local"))
         self.patch(self.app._cleaner, "check_in_background", lambda: None)
         answer = mock.Mock(status_code=401, headers={})
         self.patch(cleanup, "load_groq_key", lambda: "test-key-0123456789")

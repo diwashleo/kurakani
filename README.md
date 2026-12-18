@@ -42,7 +42,6 @@ Keep your antivirus on. If it blocks the file, please
   one, it shows a notification and an **Update available** item in the tray menu, which opens
   the download page. Nothing is downloaded or installed by itself. Run the installer of the new
   version: your settings and Groq key are kept.
-- **From 1.0.0:** version 1.0.0 cannot check for updates, so install 1.1.0 once yourself.
 - **Uninstall:** in Windows Settings > Apps > Installed apps. It asks whether to delete your
   settings, saved Groq key, logs and speech models too. They are kept if you choose **No**.
 
@@ -101,8 +100,7 @@ Double-click the tray icon. Click **Save** or press Ctrl+S to apply your changes
   preview, start on login, and the check for updates.
 - **Transcription:** microphone, speech engine and the model on your computer. A new model is
   downloaded while the old one keeps working.
-- **Groq:** your Groq key, and the Groq models for speech and cleanup.
-- **Cleanup:** how the text is cleaned up.
+- **Groq:** your Groq key, and **Clean up my text**.
 - **Dictionary:** what Kurakani writes, and what it should be.
 
 The live preview needs one more download of about 40 MB. It is only a preview: the pasted
@@ -128,13 +126,9 @@ on your computer is used for that dictation. The log says which one was used and
 | --- | --- | --- |
 | **large-v3-turbo** | about 1.6 GB | Recommended |
 | **small** | about 480 MB | Only for very slow computers |
-| **medium** | about 1.5 GB | Slower, and no more accurate |
 
 Kurakani measures once how fast the model runs. If your computer is too slow for it, it
 suggests a free Groq key. It never switches to a less accurate model by itself.
-
-If you used the old **tiny** or **base** model, Kurakani downloads large-v3-turbo in the
-background, keeps working with the old model until then, and deletes the old one afterwards.
 
 ### Words it knows
 
@@ -147,14 +141,16 @@ pasted.
 
 ## Text cleanup
 
-With the tier set to `auto`, which is the default, Kurakani uses:
+Cleanup works by itself. It removes um and uh, fixes punctuation, and keeps only what you
+meant when you correct yourself. It uses:
 
 1. **Groq**, if you saved a key.
-2. **Rules** otherwise, or if Groq fails, takes too long or reaches its free limit. They
-   always work: they remove um, uh, er, erm and hmm, and fix repeats, spacing and capitals.
+2. **Built-in rules** otherwise, or if Groq fails, takes too long or reaches its free limit.
+   They always work: they remove um, uh, er, erm and hmm, and fix repeats, spacing and
+   capitals.
 
-The other tiers are `groq` (the same as `auto`), `rules` (nothing leaves your computer) and
-`off` (pastes exactly what Whisper wrote).
+To paste exactly what the speech engine wrote, turn off **Clean up my text** under **Groq**
+in the settings.
 
 Results from Groq are checked. If one has too many words that you did not say, the rules
 are used instead. The check cannot catch every mistake.
@@ -196,8 +192,7 @@ Only whole words are replaced, and capital letters do not matter: "flow" does no
 - **Audio goes to Groq only if** you saved a Groq key and the speech engine is Automatic or
   Groq only. Kurakani says so in the settings and when it starts. Without a key, or with
   **On this PC only**, audio stays on your computer.
-- **The transcript goes to Groq only if** you saved a key and the cleanup tier is `auto` or
-  `groq`.
+- **The transcript goes to Groq only if** you saved a key and **Clean up my text** is on.
 - **Dictated text is not written to the log file.** If you start Kurakani in a console, the
   text is shown there.
 - The word count in the settings window stores only numbers.
@@ -220,8 +215,9 @@ Only whole words are replaced, and capital letters do not matter: "flow" does no
 On macOS, the settings and word count are in `~/Library/Application Support/kurakani`, the
 log is in `~/Library/Logs/kurakani`, and the models are in `~/Library/Caches/kurakani`.
 
-A few settings are only in `config.json`, such as the delays below. Restart Kurakani after
-you edit that file.
+A few settings are only in `config.json`, such as the delays below and the Groq models
+(`groq_speech_model` for speech, `groq_model` for cleanup). Restart Kurakani after you edit
+that file.
 
 ## Troubleshooting
 
@@ -390,7 +386,7 @@ kurakani/
   selftest.py            Checks that the built app is complete
   user_data.py           Deletes all settings and models, for the uninstaller
 tests/
-  test_accuracy.py       Speech engines, hint, model upgrade and speed check
+  test_accuracy.py       Speech engines, hint, models and speed check
   test_app.py            The app, log, tray and launcher
   test_cleanup.py        Text cleanup and config file
   test_dictionary.py     Personal dictionary

@@ -48,11 +48,11 @@ SPEED_CLIP_SECONDS = 5
 _REPOS = {
     "large-v3-turbo": "mobiuslabsgmbh/faster-whisper-large-v3-turbo",
     "small": "Systran/faster-whisper-small",
-    "medium": "Systran/faster-whisper-medium",
 }
 # Only to find their files, so that they can be deleted.
 _OLD_REPOS = {
     "tiny": "Systran/faster-whisper-tiny", "base": "Systran/faster-whisper-base",
+    "medium": "Systran/faster-whisper-medium",
 }
 
 

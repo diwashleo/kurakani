@@ -49,12 +49,11 @@ STATE_PATH = CONFIG_PATH.with_name("state.json")
 
 _file_lock = threading.Lock()
 
-CLEANUP_TIERS = ("auto", "groq", "rules", "off")
 # Automatic uses Groq if a key is saved, and the local model otherwise.
 SPEECH_ENGINES = ("auto", "groq", "local")
 DEFAULT_MODEL = "large-v3-turbo"
 # Too inaccurate. A config that names one is moved to DEFAULT_MODEL.
-OLD_MODELS = ("tiny", "base")
+OLD_MODELS = ("tiny", "base", "medium")
 
 
 class ConfigError(Exception):
@@ -82,8 +81,8 @@ class Config:
     live_preview: bool = False
     # Look for a newer version on GitHub at startup and once a day.
     check_updates: bool = True
-    # How to clean up the text before pasting: one of CLEANUP_TIERS.
-    cleanup_tier: str = "auto"
+    # Clean up the text before pasting: with Groq if a key is saved, else by rules.
+    clean_up_text: bool = True
     # What turns speech into text: one of SPEECH_ENGINES.
     speech_engine: str = "auto"
     groq_speech_model: str = "whisper-large-v3-turbo"
@@ -106,7 +105,7 @@ def load_config(path: Path = CONFIG_PATH) -> Config:
         return config
 
     data = read_data(path)
-    _remove_ollama(data, path)
+    _update_old_settings(data, path)
     known = {f.name: f.type for f in fields(Config)}
     for name in data.keys() - known.keys():
         log.warning("Ignoring unknown config setting %r in %s", name, path)
@@ -129,10 +128,6 @@ def load_config(path: Path = CONFIG_PATH) -> Config:
         elif not isinstance(value, str) or not value.strip():
             raise ConfigError(f"{name} in {path} must be a non-empty string")
     config = Config(**values)
-    if config.cleanup_tier not in CLEANUP_TIERS:
-        raise ConfigError(
-            f"cleanup_tier in {path} must be one of: {', '.join(CLEANUP_TIERS)}"
-        )
     if config.speech_engine not in SPEECH_ENGINES:
         raise ConfigError(
             f"speech_engine in {path} must be one of: {', '.join(SPEECH_ENGINES)}"
@@ -148,18 +143,27 @@ def load_config(path: Path = CONFIG_PATH) -> Config:
     return config
 
 
-def _remove_ollama(data: dict, path: Path) -> None:
-    """Ollama was taken out in 1.1.1. Changes nothing else in the file."""
-    if data.get("cleanup_tier") != "ollama" and "ollama_model" not in data:
+def _update_old_settings(data: dict, path: Path) -> None:
+    """Settings of earlier versions. Changes nothing else in the file.
+
+    cleanup_tier became clean_up_text, in the same place. Only "off" turns it off.
+    """
+    if "cleanup_tier" not in data and "ollama_model" not in data:
         return
-    if data.get("cleanup_tier") == "ollama":
-        data["cleanup_tier"] = "auto"
-    data.pop("ollama_model", None)
+    new = {}
+    for name, value in data.items():
+        if name == "cleanup_tier":
+            if "clean_up_text" not in data:
+                new["clean_up_text"] = value != "off"
+        elif name != "ollama_model":
+            new[name] = value
+    data.clear()
+    data.update(new)
     try:
         write_data(path, data)
-        log.info("Removed the Ollama setting from the config")
+        log.info("Updated the cleanup setting in the config")
     except OSError as exc:
-        log.warning("Could not remove the Ollama setting from %s: %s", path, exc)
+        log.warning("Could not update the cleanup setting in %s: %s", path, exc)
 
 
 def read_data(path: Path) -> dict:
