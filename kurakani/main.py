@@ -144,10 +144,7 @@ class App:
         self._keep_running = keep_running
         self.on_status: Callable[[], None] = lambda: None  # must return quickly
         self._stop = threading.Event()
-        self._cleaner = Cleaner(
-            config.cleanup_tier, config.groq_model, config.ollama_model,
-            self._notifier,
-        )
+        self._cleaner = Cleaner(config.cleanup_tier, config.groq_model, self._notifier)
         self._speech = GroqSpeech(config.groq_speech_model, config.language)
         self._dictionary = Dictionary(CONFIG_PATH)
         self._hint: tuple[tuple, str] | None = None  # for which words, the hint
@@ -531,12 +528,10 @@ class App:
             self._notifier.solved("Groq speech")
             self._speech = GroqSpeech(config.groq_speech_model, config.language)
             self._announce_engine()
-        if changes.keys() & {"cleanup_tier", "groq_model", "ollama_model", "groq_key"}:
+        if changes.keys() & {"cleanup_tier", "groq_model", "groq_key"}:
             self._notifier.solved("Groq")
-            self._notifier.solved("Ollama")
             self._cleaner = Cleaner(
-                config.cleanup_tier, config.groq_model, config.ollama_model,
-                self._notifier,
+                config.cleanup_tier, config.groq_model, self._notifier
             )
             if self._startup is None:
                 self._cleaner.check_in_background()

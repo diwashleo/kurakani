@@ -49,7 +49,7 @@ STATE_PATH = CONFIG_PATH.with_name("state.json")
 
 _file_lock = threading.Lock()
 
-CLEANUP_TIERS = ("auto", "groq", "ollama", "rules", "off")
+CLEANUP_TIERS = ("auto", "groq", "rules", "off")
 # Automatic uses Groq if a key is saved, and the local model otherwise.
 SPEECH_ENGINES = ("auto", "groq", "local")
 DEFAULT_MODEL = "large-v3-turbo"
@@ -88,7 +88,6 @@ class Config:
     speech_engine: str = "auto"
     groq_speech_model: str = "whisper-large-v3-turbo"
     groq_model: str = "openai/gpt-oss-20b"
-    ollama_model: str = "llama3.2:3b"
     # Corrections made just before pasting. The examples show the format.
     dictionary: list[dict[str, str]] = field(
         default_factory=lambda: [
@@ -107,6 +106,7 @@ def load_config(path: Path = CONFIG_PATH) -> Config:
         return config
 
     data = read_data(path)
+    _remove_ollama(data, path)
     known = {f.name: f.type for f in fields(Config)}
     for name in data.keys() - known.keys():
         log.warning("Ignoring unknown config setting %r in %s", name, path)
@@ -146,6 +146,20 @@ def load_config(path: Path = CONFIG_PATH) -> Config:
         except OSError as exc:
             log.warning("Could not add new settings to %s: %s", path, exc)
     return config
+
+
+def _remove_ollama(data: dict, path: Path) -> None:
+    """Ollama was taken out in 1.1.1. Changes nothing else in the file."""
+    if data.get("cleanup_tier") != "ollama" and "ollama_model" not in data:
+        return
+    if data.get("cleanup_tier") == "ollama":
+        data["cleanup_tier"] = "auto"
+    data.pop("ollama_model", None)
+    try:
+        write_data(path, data)
+        log.info("Removed the Ollama setting from the config")
+    except OSError as exc:
+        log.warning("Could not remove the Ollama setting from %s: %s", path, exc)
 
 
 def read_data(path: Path) -> dict:

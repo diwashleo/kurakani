@@ -407,12 +407,6 @@ class ConnectionTest(test_cleanup.Tiers):
         self.assertEqual(self.groq_result(key="two words"), cleanup.KEY_REJECTED)
         self.assertEqual(self.groq.requests, [])
 
-    def test_ollama_results(self):
-        self.assertEqual(cleanup.test_ollama("llama3.2:3b"), cleanup.WORKING)
-        self.assertEqual(cleanup.test_ollama("other"), cleanup.NO_MODEL)
-        self.no_ollama()
-        self.assertEqual(cleanup.test_ollama("llama3.2:3b"), cleanup.CANNOT_CONNECT)
-
 
 # Only the new tests, not the inherited ones again.
 for name in dir(test_cleanup.Tiers):

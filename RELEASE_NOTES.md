@@ -1,5 +1,13 @@
 # Release notes
 
+## 1.1.1
+
+### Removed the Ollama option
+
+Cleanup now uses Groq if you saved a key, and the built-in rules otherwise. If Groq fails,
+takes too long or reaches its free limit, the rules are used. If your settings used Ollama,
+they are changed to `auto`. Nothing else in them changes.
+
 ## 1.1.0
 
 **If you have 1.0.0:** download and run the 1.1.0 installer once yourself. Version 1.0.0
