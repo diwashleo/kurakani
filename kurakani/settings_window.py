@@ -12,7 +12,7 @@ from collections.abc import Callable
 from tkinter import ttk
 
 from . import __version__, cleanup, settings, transcribe, ui
-from .config import CLEANUP_TIERS, CONFIG_PATH, ConfigError
+from .config import CONFIG_PATH, ConfigError
 from .desktop import COMPUTER, open_in_editor, show_message
 from .settings import Form, describe_key, hotkey_problem, row_problem
 from .settings_process import state_of
@@ -21,7 +21,7 @@ from .ui import BACKGROUND, DIM, LINE, SIDEBAR, TEXT, WARNING
 log = logging.getLogger(__name__)
 
 WIDTH, HEIGHT = 720, 580
-SECTIONS = ("General", "Transcription", "Groq", "Cleanup", "Dictionary")
+SECTIONS = ("General", "Transcription", "Groq", "Dictionary")
 CHOSEN = "#dfe5f3"
 
 SAVED_MS = 2000
@@ -29,12 +29,10 @@ POLL_MS = 250
 PREROLL_STEP = 10
 MAX_PREROLL = 1000
 DEFAULT_MICROPHONE = "System default"
-TIER_NOTES = {
-    "auto": "Uses Groq if a key is saved, otherwise the built-in rules.",
-    "groq": "Uses Groq. Falls back to the rules if it fails.",
-    "rules": f"Uses the built-in rules only. Nothing leaves this {COMPUTER}.",
-    "off": "Pastes exactly what Whisper wrote.",
-}
+CLEANUP_NOTE = (
+    "Removes um and uh, fixes punctuation, and keeps only what you meant when you "
+    "correct yourself. Uses Groq if you added a key, otherwise simple built-in rules."
+)
 
 
 class LocalApp:
@@ -230,7 +228,6 @@ class SettingsWindow:
             "General": self._build_general,
             "Transcription": self._build_transcription,
             "Groq": self._build_groq,
-            "Cleanup": self._build_cleanup,
             "Dictionary": self._build_dictionary,
         }
         for name in SECTIONS:
@@ -477,19 +474,6 @@ class SettingsWindow:
         self._microphone.selection_clear()
         self._set("microphone", self._microphones[self._microphone.current()])
 
-    # --- Cleanup
-
-    def _build_cleanup(self, parent: ttk.Frame) -> None:
-        px, form = self.px, self._form
-        self._label(parent, 1, "Tier")
-        self._tier = ttk.Combobox(
-            parent, state="readonly", values=CLEANUP_TIERS, width=12
-        )
-        self._tier.set(form["cleanup_tier"])
-        self._tier.grid(row=1, column=1, sticky="w", pady=px(9))
-        self._tier.bind("<<ComboboxSelected>>", self._on_tier)
-        self._tier_note = self._note(parent, 2, gap=10)
-
     # --- Groq
 
     def _build_groq(self, parent: ttk.Frame) -> None:
@@ -506,15 +490,14 @@ class SettingsWindow:
         )
         self._remove_button.grid(row=2, column=2, sticky="w", padx=(self.px(8), 0))
         self._key_state = self._note(parent, 3)
-        self._label(parent, 4, "Speech model", 6)
-        self._entry(parent, 4, "groq_speech_model")
-        self._label(parent, 5, "Cleanup model", 6)
-        self._entry(parent, 5, "groq_model")
         self._test_button(
-            parent, 6, "groq",
+            parent, 4, "groq",
             lambda model, key: cleanup.test_groq(model, key or None),
-            lambda: (self._texts["groq_model"].get().strip(), self._form["groq_key"]),
+            # The model names are only in the config file.
+            lambda: (self._form["groq_model"], self._form["groq_key"]),
         )
+        self._checkbox(parent, 5, "clean_up_text", "Cleanup", "Clean up my text")
+        self._note(parent, 6, CLEANUP_NOTE, gap=10)
         self._groq_note = self._note(parent, 7, gap=14)
 
     def _entry(self, parent, row: int, name: str, **options) -> None:
@@ -530,10 +513,6 @@ class SettingsWindow:
         if name == "groq_key" and value:
             self._form["remove_key"] = False
         self._set(name, value)
-
-    def _on_tier(self, _event) -> None:
-        self._tier.selection_clear()
-        self._set("cleanup_tier", self._tier.get())
 
     def _toggle_remove_key(self) -> None:
         remove = not self._form["remove_key"]
@@ -679,7 +658,6 @@ class SettingsWindow:
             self._preview_note.grid()
         else:
             self._preview_note.grid_remove()
-        self._tier_note.configure(text=TIER_NOTES[form["cleanup_tier"]])
         sends_audio = form["speech_engine"] != "local"
         self._engine_note.configure(
             text=settings.GROQ_AUDIO_NOTE + (
@@ -688,8 +666,10 @@ class SettingsWindow:
             ) if sends_audio else f"Your audio never leaves this {COMPUTER}."
         )
         self._groq_note.configure(
-            text=(settings.GROQ_AUDIO_NOTE + " " if sends_audio else "")
-            + cleanup.PRIVACY_NOTE
+            text=" ".join(
+                ([settings.GROQ_AUDIO_NOTE] if sends_audio else [])
+                + ([cleanup.PRIVACY_NOTE] if form["clean_up_text"] else [])
+            )
         )
 
         if form["remove_key"]:

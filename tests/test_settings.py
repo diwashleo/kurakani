@@ -251,9 +251,6 @@ class Saving(unittest.TestCase):
 
     def test_problems_before_saving(self):
         self.assertIsNone(settings.problem_in(self.form))
-        self.form["groq_model"] = " "
-        self.assertIn("Groq", settings.problem_in(self.form))
-        self.form["groq_model"] = "x"
         self.form["groq_key"] = "two words"
         self.assertIn("API key", settings.problem_in(self.form))
 
@@ -268,7 +265,7 @@ class Saving(unittest.TestCase):
         self.assertEqual(self.form.changes(), {})
 
     def test_value_that_the_app_set_back(self):
-        self.form["model"] = "medium"
+        self.form["model"] = "large-v3-turbo"
         self.save()
         self.assertTrue(self.form.changed_elsewhere("model", "small"))
         self.assertEqual((self.form["model"], self.form.changes()), ("small", {}))
@@ -434,7 +431,7 @@ class LiveChanges(test_app.RunningApp):
         self.link = HudLink()
         self.config_path = self.path.with_name("config.json")
         load_config(self.config_path)
-        self.app = self.new_app(Config(cleanup_tier="rules", live_preview=False, model="small"))
+        self.app = self.new_app(Config(live_preview=False, model="small"))
         self.load.side_effect = lambda name, *_: name
         self.preview = mock.Mock(side_effect=FakePreview)
         patch = mock.patch.dict(sys.modules, {"kurakani.preview": mock.Mock(Preview=self.preview)})
@@ -456,8 +453,8 @@ class LiveChanges(test_app.RunningApp):
     def test_simple_settings(self):
         self.start()
         self.change(hotkey="f8", preroll_ms=100, hud_enabled=False, microphone="USB",
-                    cleanup_tier="off", dictionary=[("a", "b")])
-        wait_for(lambda: self.app._cleaner._tier == "off")
+                    clean_up_text=False, dictionary=[("a", "b")])
+        wait_for(lambda: not self.app._cleaner._enabled)
         self.assertEqual(self.hotkey.key, "f8")
         self.assertIn("preroll 100", self.recorder.calls)
         self.assertEqual(self.recorder.microphone, "USB")
@@ -515,14 +512,14 @@ class LiveChanges(test_app.RunningApp):
     def test_last_chosen_model_wins(self):
         self.start()
         go = threading.Event()
-        self.load.side_effect = lambda name, *_: (name == "medium" or go.wait(5)) and name
+        self.load.side_effect = lambda name, *_: (name == "large-v3" or go.wait(5)) and name
         self.change(model="large-v3-turbo")
         wait_for(lambda: self.app.loading)
-        self.change(model="medium")
+        self.change(model="large-v3")
         wait_for(lambda: self.app.notice)
         go.set()
         time.sleep(0.7)
-        self.assertEqual(self.in_use(), "medium")
+        self.assertEqual(self.in_use(), "large-v3")
         self.change(model="large-v3-turbo")
         wait_for(lambda: self.in_use() == "large-v3-turbo")
 
@@ -533,14 +530,14 @@ class LiveChanges(test_app.RunningApp):
 
         def load(name, language, compute_type, report):
             progress.append(report)
-            return name if name == "medium" else go.wait(5) and name
+            return name if name == "large-v3" else go.wait(5) and name
 
         self.load.side_effect = load
         self.start(ready=False)
         wait_for(lambda: self.load.called)
-        self.change(model="medium")
+        self.change(model="large-v3")
         wait_for(lambda: self.app.status().look is Look.IDLE)
-        self.assertEqual(self.in_use(), "medium")
+        self.assertEqual(self.in_use(), "large-v3")
         progress[0](0.5)  # the abandoned download must not change anything
         self.assertIs(self.app.status().look, Look.IDLE)
 
@@ -568,7 +565,7 @@ class LiveChanges(test_app.RunningApp):
         self.assertEqual(len(self.injector.pasted), 1)
 
     def test_preview_changed_while_it_loads_at_startup(self):
-        self.app = self.new_app(Config(cleanup_tier="rules", live_preview=True, model="small"))
+        self.app = self.new_app(Config(live_preview=True, model="small"))
         go = threading.Event()
         self.preview.side_effect = lambda *_: go.wait(5) and FakePreview()
         self.start(ready=False)
@@ -581,7 +578,7 @@ class LiveChanges(test_app.RunningApp):
         self.assertEqual(self.in_use(), "large-v3-turbo")
 
     def test_missing_microphone_is_replaced_and_reported_once(self):
-        self.app = self.new_app(Config(cleanup_tier="rules", microphone="USB"))
+        self.app = self.new_app(Config(microphone="USB"))
         self.recorder.microphone = "USB"
         self.recorder.microphone_missing = True
         self.start()
@@ -615,10 +612,10 @@ class LiveChanges(test_app.RunningApp):
 
     def test_settings_do_not_put_text_or_keys_in_the_log(self):
         self.start()
-        self.change(cleanup_tier="off", groq_model="m")
+        self.change(clean_up_text=False, groq_model="m")
         self.app.change_settings({"groq_key": True})
-        wait_for(lambda: self.app._cleaner._tier == "off")
-        self.assertIn("Changed settings: cleanup_tier, groq_model", self.read())
+        wait_for(lambda: not self.app._cleaner._enabled)
+        self.assertIn("Changed settings: clean_up_text, groq_model", self.read())
 
 
 for name in dir(test_app.RunningApp):

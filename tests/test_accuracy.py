@@ -111,7 +111,7 @@ class LocalDecoding(unittest.TestCase):
         self.assertEqual(transcribe.speech_seconds(np.zeros(32_000, np.float32)), 0.0)
 
     def test_old_models_are_gone_from_the_choices(self):
-        self.assertEqual(list(settings.MODELS), ["large-v3-turbo", "small", "medium"])
+        self.assertEqual(list(settings.MODELS), ["large-v3-turbo", "small"])
         self.assertEqual(Config().model, "large-v3-turbo")
 
 
@@ -151,7 +151,7 @@ class Engines(test_app.AppHarness):
             "text": " Hello from Groq.", "segments": [{"no_speech_prob": 0.02}],
         })
         self.sent = []
-        self.use_app(Config(cleanup_tier="rules"))
+        self.use_app(Config())
 
     def use_app(self, config):
         self.app = self.new_app(config)
@@ -189,7 +189,7 @@ class Engines(test_app.AppHarness):
         self.assertNotIn(FAKE_KEY, saved)
 
     def test_model_name_can_be_changed(self):
-        self.use_app(Config(cleanup_tier="rules", groq_speech_model="whisper-large-v3"))
+        self.use_app(Config(groq_speech_model="whisper-large-v3"))
         self.start()
         self.dictate()
         self.assertEqual(self.sent[0][2]["data"]["model"], "whisper-large-v3")
@@ -199,7 +199,7 @@ class Engines(test_app.AppHarness):
             json.dumps({"dictionary": [{"wrong": "ramro tek", "right": "Ramro Tech"}]}),
             "utf-8",
         )
-        self.use_app(Config(cleanup_tier="rules"))
+        self.use_app(Config())
         self.start()
         self.dictate()
         self.assertTrue(self.sent[0][2]["data"]["prompt"].startswith("Ramro Tech, Kathmandu"))
@@ -262,14 +262,14 @@ class Engines(test_app.AppHarness):
         self.assertNotIn(settings.GROQ_AUDIO_NOTE, saved)
 
     def test_on_this_pc_only_sends_nothing(self):
-        self.use_app(Config(cleanup_tier="rules", speech_engine="local"))
+        self.use_app(Config(speech_engine="local"))
         self.start()
         self.dictate()
         self.assertEqual(self.sent, [])
         self.assertNotIn(settings.GROQ_AUDIO_NOTE, self.read())
 
     def test_groq_only_loads_the_model_here_when_groq_fails(self):
-        self.use_app(Config(cleanup_tier="rules", speech_engine="groq"))
+        self.use_app(Config(speech_engine="groq"))
         self.load.return_value = transcribe.Loaded(None, "cpu", "en", "large-v3-turbo")
         self.start()
         self.dictate()
@@ -320,11 +320,13 @@ class Engines(test_app.AppHarness):
 
 
 class OldModel(test_app.AppHarness):
-    """A config that names tiny or base is moved to large-v3-turbo."""
+    """A config that names tiny, base or medium is moved to large-v3-turbo."""
+
+    OLD = "base"
 
     def setUp(self):
         super().setUp()
-        main.CONFIG_PATH.write_text(json.dumps({"model": "base"}), "utf-8")
+        main.CONFIG_PATH.write_text(json.dumps({"model": self.OLD}), "utf-8")
         self.delete = self.patch(transcribe, "delete", mock.Mock(return_value=True))
         self.loaded_names = []
         self.go = threading.Event()
@@ -332,12 +334,12 @@ class OldModel(test_app.AppHarness):
 
         def load(name, *_):
             self.loaded_names.append(name)
-            if name != "base":
+            if name != self.OLD:
                 self.go.wait(5)
             return transcribe.Loaded(None, "cpu", "en", name)
 
         self.load.side_effect = load
-        self.app = self.new_app(Config(cleanup_tier="rules", model="base"))
+        self.app = self.new_app(Config(model=self.OLD))
 
     def saved_model(self):
         return json.loads(main.CONFIG_PATH.read_text("utf-8"))["model"]
@@ -348,15 +350,15 @@ class OldModel(test_app.AppHarness):
         wait_for(lambda: self.app.loading)
         self.dictate()
         self.assertEqual(len(self.injector.pasted), 1)
-        self.assertEqual(self.loaded.name, "base")
-        self.assertEqual(self.saved_model(), "base")
+        self.assertEqual(self.loaded.name, self.OLD)
+        self.assertEqual(self.saved_model(), self.OLD)
         self.go.set()
         wait_for(lambda: self.app.notice)
         self.assertEqual(self.loaded.name, "large-v3-turbo")
         self.assertEqual(self.app.notice.text, main.SWITCHED)
         self.assertEqual(self.shown, [main.SWITCHED])
         self.assertEqual(self.saved_model(), "large-v3-turbo")
-        self.delete.assert_called_once_with("base")
+        self.delete.assert_called_once_with(self.OLD)
         self.assertEqual(self.app.model, "large-v3-turbo")
 
     def test_another_model_chosen_meanwhile(self):
@@ -367,7 +369,7 @@ class OldModel(test_app.AppHarness):
         self.app.change_settings({"model": "small"})
         wait_for(lambda: self.loaded.name == "small")
         wait_for(lambda: self.delete.called)
-        self.delete.assert_called_once_with("base")
+        self.delete.assert_called_once_with(self.OLD)
         self.go.set()
         time.sleep(0.3)
         self.assertEqual(self.loaded.name, "small")  # the upgrade was abandoned
@@ -383,15 +385,19 @@ class OldModel(test_app.AppHarness):
     def test_failed_download_keeps_the_old_model(self):
         self.patch(transcribe, "is_downloaded", lambda name: True)
         self.load.side_effect = lambda name, *_: (
-            transcribe.Loaded(None, "cpu", "en", name) if name == "base"
+            transcribe.Loaded(None, "cpu", "en", name) if name == self.OLD
             else (_ for _ in ()).throw(OSError("offline"))
         )
         self.start()
         wait_for(lambda: not self.app.loading)
-        self.assertEqual(self.loaded.name, "base")
-        self.assertEqual(self.saved_model(), "base")
+        self.assertEqual(self.loaded.name, self.OLD)
+        self.assertEqual(self.saved_model(), self.OLD)
         self.delete.assert_not_called()
         self.assertEqual(self.shown, [])
+
+
+class OldMediumModel(OldModel):
+    OLD = "medium"
 
 
 class SpeedCheck(test_app.AppHarness):
@@ -415,7 +421,6 @@ class SpeedCheck(test_app.AppHarness):
         self.assertEqual(self.slow, [True])
         self.assertIn(main.SLOW, self.read())
         self.check("small")
-        self.check("medium")
         self.assertEqual(self.slow, [True])
         self.assertTrue(self.saved()["told_slow"])
         before = self.speed.call_count
@@ -430,7 +435,7 @@ class SpeedCheck(test_app.AppHarness):
 
     def test_not_told_when_groq_does_the_work(self):
         self.patch(cleanup, "load_groq_key", lambda: FAKE_KEY)
-        self.app = self.new_app(Config(cleanup_tier="rules"))
+        self.app = self.new_app(Config())
         self.app.on_slow = lambda: self.slow.append(True)
         self.check()
         self.assertEqual(self.slow, [])
@@ -454,10 +459,13 @@ class Settings(unittest.TestCase):
         self.assertTrue(settings.ENGINES["local"].endswith(" only"))
         self.assertEqual(settings.GROQ_AUDIO_NOTE, "Your audio is sent to Groq for better accuracy.")
 
-    def test_speech_model_must_have_a_name(self):
-        form = settings.Form({"groq_speech_model": "whisper-large-v3-turbo"}, False)
-        form["groq_speech_model"] = " "
-        self.assertIn("Groq speech", settings.problem_in(form))
+    def test_groq_model_names_are_only_in_the_config(self):
+        from kurakani import settings_window
+
+        source = open(settings_window.__file__, encoding="utf-8").read()
+        self.assertNotIn('_entry(parent, 4, "groq_speech_model")', source)
+        self.assertNotIn('"groq_model")', source.replace('self._form["groq_model"]', ""))
+        self.assertIn("medium", transcribe._OLD_REPOS)
 
 
 if __name__ == "__main__":

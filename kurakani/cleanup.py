@@ -103,14 +103,11 @@ class Skipped(ProviderError):
 
 class Cleaner:
     def __init__(
-        self, tier: str, groq_model: str, notifier: Notifier | None = None
+        self, enabled: bool, groq_model: str, notifier: Notifier | None = None
     ):
-        self._tier = tier
+        self._enabled = enabled
         self._notifier = notifier or Notifier()
-        self._providers = {
-            "auto": lambda: [Groq(groq_model)],
-            "groq": lambda: [Groq(groq_model)],
-        }.get(tier, list)()
+        self._providers = [Groq(groq_model)] if enabled else []
 
     def clean(self, raw: str) -> tuple[str, str]:
         """Returns the cleaned text, maybe empty, and the tier that made it."""
@@ -123,7 +120,7 @@ class Cleaner:
         return text, tier
 
     def _clean(self, raw: str) -> tuple[str, str]:
-        if self._tier == "off":
+        if not self._enabled:
             return raw, "off"
         by_rules = clean_by_rules(raw)
         if not by_rules:
@@ -164,7 +161,7 @@ class Cleaner:
     def check_in_background(self) -> None:
         """Report whether Groq works."""
         if not self._providers:
-            log.info("Cleanup is set to %r. Groq is not used", self._tier)
+            log.info("Cleanup is off. Groq is not used")
         for provider in self._providers:
             threading.Thread(
                 target=provider.check, args=(self._report,),
