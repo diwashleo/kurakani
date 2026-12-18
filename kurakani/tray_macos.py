@@ -70,6 +70,9 @@ class MacTray:
         self._menu = NSMenu.alloc().init()
         self._menu.setAutoenablesItems_(False)
         self._status_line = self._add("", None)
+        self._update_action: Action | None = None
+        self._update = self._add("", lambda: self._update_action and post(self._update_action))
+        self._update.setHidden_(True)
         self._menu.addItem_(NSMenuItem.separatorItem())
         self._mute = self._add("Mute", lambda: post(toggle_mute))
         self._add("Open settings", lambda: post(open_settings))
@@ -123,6 +126,14 @@ class MacTray:
             )
 
         threading.Thread(target=show, name="notification", daemon=True).start()
+
+    def show_update(self, text: str, action: Action) -> None:
+        def show() -> None:
+            self._update_action = action
+            self._update.setTitle_(text)
+            self._update.setHidden_(False)
+
+        AppHelper.callAfter(show)
 
     # Main thread.
 

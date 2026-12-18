@@ -107,6 +107,7 @@ class Tray:
     ):
         self._get_status = get_status
         self._on_crash = on_crash
+        self._update: tuple[str, Action] | None = None  # menu text and action
         self._shown: Status | None = None
         self._stopping = False
         # None asks for a refresh, a string is a message to show.
@@ -117,6 +118,11 @@ class Tray:
 
         self._menu = pystray.Menu(
             pystray.MenuItem(lambda _: self._get_status().text, None, enabled=False),
+            pystray.MenuItem(
+                lambda _: self._update[0] if self._update else "",
+                lambda: self._update and post(self._update[1]),
+                visible=lambda _: self._update is not None,
+            ),
             pystray.Menu.SEPARATOR,
             pystray.MenuItem(
                 "Mute", lambda: post(toggle_mute),
@@ -152,6 +158,10 @@ class Tray:
 
     def notify(self, message: str) -> None:
         self._updates.put(message)
+
+    def show_update(self, text: str, action: Action) -> None:
+        """A menu item, there from the next time the menu opens."""
+        self._update = (text, action)
 
     # The threads of the icon.
 

@@ -16,7 +16,7 @@ from collections import deque
 from collections.abc import Callable
 from typing import Any, NamedTuple
 
-from . import __version__, permissions, transcribe, vocabulary
+from . import __version__, permissions, transcribe, updates, vocabulary
 from .audio import AudioError, Recorder, init_thread, microphone_names
 from .cleanup import Cleaner, ProviderError, Skipped, remove_groq_key, set_groq_key
 from .config import (
@@ -153,6 +153,8 @@ class App:
         self._hint: tuple[tuple, str] | None = None  # for which words, the hint
         # Called once, on another thread, if this PC is slow for the local model.
         self.on_slow: Callable[[], None] = lambda: None
+        # Called when the update check is turned on or off.
+        self.on_updates_setting: Callable[[], None] | None = None
         self._words = WordCount()
         self._preview = None  # a preview.Preview while live_preview works
         self._lock = threading.Lock()
@@ -420,6 +422,10 @@ class App:
     def hotkey(self) -> str:
         return self._config.hotkey
 
+    @property
+    def checks_updates(self) -> bool:
+        return self._config.check_updates
+
     def retry_model(self) -> None:
         """Try again to load the model, if that has failed."""
         self._retry_now.set()
@@ -511,6 +517,8 @@ class App:
             self._hotkey.change(config.hotkey)
         if "preroll_ms" in changes:
             self._recorder.set_preroll(config.preroll_ms)
+        if "check_updates" in changes and self.on_updates_setting is not None:
+            self.on_updates_setting()
         if "hud_enabled" in changes:
             self._hud = self._link if config.hud_enabled else None
             self._recorder.on_level = self._hud.add_level if self._hud else None
@@ -1069,6 +1077,7 @@ def _run_with_ui(config: Config, with_tray: bool, has_console: bool) -> None:
         elif sys.platform == "darwin":
             settings.start()
 
+    checker = _start_update_check(app, tray)
     errors: list[BaseException] = []
 
     def work() -> None:
@@ -1114,11 +1123,29 @@ def _run_with_ui(config: Config, with_tray: bool, has_console: bool) -> None:
             break
         link.run_actions()
         worker.join(timeout=0.1)
+    checker.stop()
     if tray is not None:
         tray.stop()
     if errors:
         raise errors[0]
     log.info("Bye")
+
+
+def _start_update_check(app: App, tray) -> updates.Checker:
+    def found(release: updates.Release, first: bool) -> None:
+        if tray is None:
+            return  # logged, which is all there is without an icon
+        tray.show_update(
+            f"Update available: version {release.version}",
+            lambda: updates.open_page(release),
+        )
+        if first:
+            tray.notify(updates.message(release))
+
+    checker = updates.Checker(lambda: app.checks_updates, found, _state_path())
+    app.on_updates_setting = checker.setting_changed
+    checker.start()
+    return checker
 
 
 def _create_settings(app: App, link: HudLink, hud):

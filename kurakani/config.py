@@ -80,6 +80,8 @@ class Config:
     hud_enabled: bool = True
     # Show provisional English text in the overlay while speaking.
     live_preview: bool = False
+    # Look for a newer version on GitHub at startup and once a day.
+    check_updates: bool = True
     # How to clean up the text before pasting: one of CLEANUP_TIERS.
     cleanup_tier: str = "auto"
     # What turns speech into text: one of SPEECH_ENGINES.

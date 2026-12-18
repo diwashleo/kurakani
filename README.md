@@ -38,7 +38,11 @@ Keep your antivirus on. If it blocks the file, please
 
 ### Update or uninstall
 
-- **Update:** run the installer of the new version. Your settings are kept.
+- **Update:** Kurakani checks for a new version when it starts and once a day. When there is
+  one, it shows a notification and an **Update available** item in the tray menu, which opens
+  the download page. Nothing is downloaded or installed by itself. Run the installer of the new
+  version: your settings and Groq key are kept.
+- **From 1.0.0:** version 1.0.0 cannot check for updates, so install 1.1.0 once yourself.
 - **Uninstall:** in Windows Settings > Apps > Installed apps. It asks whether to delete your
   settings, saved Groq key, logs and speech models too. They are kept if you choose **No**.
 
@@ -87,14 +91,15 @@ Windows may hide the icon behind the **^** arrow. Drag it to the taskbar to keep
 | Four dots | Working, or still starting |
 | Grey bars, crossed out | Muted, or no microphone |
 
-**Mute** in its menu turns the microphone off until you turn it on again.
+**Mute** in its menu turns the microphone off until you turn it on again. When a new version
+is out, the menu also shows **Update available**.
 
 ### Settings
 
 Double-click the tray icon. Click **Save** or press Ctrl+S to apply your changes.
 
 - **General:** hotkey, pre-roll (sound from just before you press the key), HUD, live
-  preview and start on login.
+  preview, start on login, and the check for updates.
 - **Transcription:** microphone, speech engine and the model on your computer. A new model is
   downloaded while the old one keeps working.
 - **Groq:** your Groq key, and the Groq models for speech and cleanup.
@@ -205,7 +210,9 @@ Only whole words are replaced, and capital letters do not matter: "flow" does no
 - The word count in the settings window stores only numbers.
 - The text passes through the clipboard, so clipboard history and clipboard managers may
   keep it. Copied text is put back afterwards. A copied image or file is lost.
-- Kurakani goes online to download models, and to use Groq if you set it up.
+- Kurakani goes online to download models, to use Groq if you set it up, and to check for a
+  new version. That check asks GitHub about the latest release and sends nothing about you.
+  Turn it off under **General > Updates**.
 
 ## Files
 
@@ -213,6 +220,7 @@ Only whole words are replaced, and capital letters do not matter: "flow" does no
 | --- | --- |
 | Settings | `%LOCALAPPDATA%\kurakani\config.json` |
 | Word count | `%LOCALAPPDATA%\kurakani\stats.json` |
+| Speed check and update notice | `%LOCALAPPDATA%\kurakani\state.json` |
 | Log | `%LOCALAPPDATA%\kurakani\Logs\kurakani.log` |
 | Downloaded models | `%LOCALAPPDATA%\kurakani\Cache\models` |
 
@@ -384,6 +392,7 @@ kurakani/
   config.py              Reads and writes config.json
   stats.py               Counts pasted words
   desktop.py             Notifications, start on login, single copy
+  updates.py             Checks GitHub for a new version
   logs.py                Log file, without dictated text
   selftest.py            Checks that the built app is complete
   user_data.py           Deletes all settings and models, for the uninstaller
@@ -394,6 +403,7 @@ tests/
   test_dictionary.py     Personal dictionary
   test_installed.py      First run, test folder and start on login of the installed app
   test_settings.py       Settings and live changes
+  test_updates.py        The check for a new version
 ```
 
 To run the tests, which need no microphone, internet or API key:

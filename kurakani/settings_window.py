@@ -341,6 +341,9 @@ class SettingsWindow:
         self._login = self._checkbox(
             parent, 8, "login_start", "Start on login", "Start Kurakani when you sign in"
         )
+        self._checkbox(
+            parent, 9, "check_updates", "Updates", "Tell me when there is a new version"
+        )
 
     def _checkbox(self, parent, row: int, name: str, label: str, text: str):
         self._label(parent, row, label)

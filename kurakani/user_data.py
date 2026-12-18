@@ -5,7 +5,7 @@ import logging
 import shutil
 
 from . import cleanup
-from .config import CONFIG_PATH, LOG_PATH, MODEL_DIR
+from .config import CONFIG_PATH, LOG_PATH, MODEL_DIR, STATE_PATH
 from .stats import STATS_PATH
 
 log = logging.getLogger(__name__)
@@ -23,6 +23,7 @@ def delete_user_data() -> int:
     files = [
         CONFIG_PATH, CONFIG_PATH.with_suffix(".tmp"),
         STATS_PATH, STATS_PATH.with_suffix(".tmp"),
+        STATE_PATH, STATE_PATH.with_suffix(".tmp"),
         LOG_PATH.with_name("running.lock"),
         *LOG_PATH.parent.glob(f"{LOG_PATH.name}*"),
     ]

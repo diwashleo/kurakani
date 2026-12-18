@@ -1,11 +1,14 @@
 # Release notes
 
-## 1.1.0 (not released yet)
+## 1.1.0
+
+**If you have 1.0.0:** download and run the 1.1.0 installer once yourself. Version 1.0.0
+cannot look for updates. Your settings and Groq key are kept.
 
 ### More accurate, with no setup
 
 - **New speech model: large-v3-turbo.** It makes far fewer mistakes than the old default.
-  The first start downloads about 1.6 GB.
+  It is a larger first download: about 1.6 GB.
 - **tiny and base are gone.** If you used one of them, Kurakani downloads large-v3-turbo in
   the background, keeps working with the old model until it is ready, then deletes the old
   one and tells you once: "Kurakani switched to a more accurate speech model."
@@ -26,6 +29,13 @@
 - New setting under **Transcription**: **Speech engine**, with **Automatic (recommended)**,
   **Groq only** and **On this PC only**. Without a key, nothing is sent anywhere.
 - The Groq key and models moved to their own **Groq** section in the settings.
+
+### Update check
+
+Kurakani now checks GitHub for a new version when it starts and once a day. When there is
+one, you get one notification and an **Update available** item in the tray menu, which opens
+the download page. Nothing is downloaded or installed by itself. A failed check is only
+logged. The request sends nothing about you. Turn it off under **General > Updates**.
 
 ### Slow computers
 

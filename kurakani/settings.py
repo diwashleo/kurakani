@@ -24,7 +24,7 @@ GROQ_AUDIO_NOTE = "Your audio is sent to Groq for better accuracy."
 
 # Settings that live in the config file.
 IN_CONFIG = (
-    "hotkey", "preroll_ms", "hud_enabled", "live_preview", "microphone", "model",
+    "hotkey", "preroll_ms", "hud_enabled", "live_preview", "check_updates", "microphone", "model",
     "speech_engine", "groq_speech_model", "cleanup_tier", "groq_model", "ollama_model", "dictionary",
 )
 

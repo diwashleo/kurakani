@@ -206,7 +206,8 @@ class DeleteUserData(unittest.TestCase):
             folder = Path(folder)
             models, log_file = folder / "Cache/models", folder / "Logs/kurakani.log"
             for file in (
-                folder / "config.json", folder / "stats.json", models / "x/model.bin",
+                folder / "config.json", folder / "stats.json", folder / "state.json",
+                models / "x/model.bin",
                 log_file, folder / "Logs/kurakani.log.1", folder / "mine.txt",
             ):
                 file.parent.mkdir(parents=True, exist_ok=True)
@@ -214,6 +215,7 @@ class DeleteUserData(unittest.TestCase):
             with (
                 mock.patch.object(user_data, "CONFIG_PATH", folder / "config.json"),
                 mock.patch.object(user_data, "STATS_PATH", folder / "stats.json"),
+                mock.patch.object(user_data, "STATE_PATH", folder / "state.json"),
                 mock.patch.object(user_data, "MODEL_DIR", models),
                 mock.patch.object(user_data, "LOG_PATH", log_file),
                 mock.patch.object(user_data.cleanup, "delete_groq_key") as delete_key,
