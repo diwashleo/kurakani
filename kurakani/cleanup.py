@@ -1,7 +1,7 @@
 """Clean up the raw transcript before it is pasted.
 
 Cleaner.clean(raw) returns the cleaned text and the name of the tier used. It
-tries Groq, then Ollama, then rules that need no model and always succeed. The
+tries Groq if a key is saved, then rules that need no model and always succeed. The
 rest of the app knows nothing about how the text was cleaned.
 """
 
@@ -26,14 +26,6 @@ log = logging.getLogger(__name__)
 GROQ_URL = "https://api.groq.com/openai/v1"
 GROQ_SECONDS = 3
 GROQ_DEFAULT_WAIT = 60  # after a 429 that does not say how long
-
-OLLAMA_URL = "http://127.0.0.1:11434"
-OLLAMA_CONNECT_SECONDS = 1
-OLLAMA_SECONDS = 15
-OLLAMA_LOAD_SECONDS = 300
-OLLAMA_KEEP_ALIVE = "30m"
-OLLAMA_CONTEXT = 8192  # tokens, for the prompt, the transcript and the answer
-OLLAMA_MAX_CHARACTERS = 10_000  # more would not fit, and be cut off silently
 
 # With --data-dir, the normal key is neither used nor changed.
 KEYRING_SERVICE = "kurakani" if DATA_DIR is None else f"kurakani {DATA_DIR}"
@@ -111,15 +103,13 @@ class Skipped(ProviderError):
 
 class Cleaner:
     def __init__(
-        self, tier: str, groq_model: str, ollama_model: str,
-        notifier: Notifier | None = None,
+        self, tier: str, groq_model: str, notifier: Notifier | None = None
     ):
         self._tier = tier
         self._notifier = notifier or Notifier()
         self._providers = {
-            "auto": lambda: [Groq(groq_model), Ollama(ollama_model)],
+            "auto": lambda: [Groq(groq_model)],
             "groq": lambda: [Groq(groq_model)],
-            "ollama": lambda: [Ollama(ollama_model)],
         }.get(tier, list)()
 
     def clean(self, raw: str) -> tuple[str, str]:
@@ -172,9 +162,9 @@ class Cleaner:
         return by_rules, "rules"
 
     def check_in_background(self) -> None:
-        """Report which providers work, and load the Ollama model."""
+        """Report whether Groq works."""
         if not self._providers:
-            log.info("Cleanup is set to %r. Groq and Ollama are not used", self._tier)
+            log.info("Cleanup is set to %r. Groq is not used", self._tier)
         for provider in self._providers:
             threading.Thread(
                 target=provider.check, args=(self._report,),
@@ -379,112 +369,6 @@ def _retry_after(value: str | None) -> float:
     return GROQ_DEFAULT_WAIT
 
 
-class Ollama:
-    name = "Ollama"
-
-    def __init__(self, model: str):
-        self._model = model
-        self._session = requests.Session()
-        # Never send local traffic through a proxy from the environment.
-        self._session.trust_env = False
-        self._running: bool | None = None  # None: not known yet
-        self._check_lock = threading.Lock()
-
-    def clean(self, raw: str) -> str:
-        if self._running is False:
-            # Windows needs the full second to notice that nothing is there. Do
-            # not add that to every dictation; look again in the background.
-            threading.Thread(target=self._look_again, daemon=True).start()
-            raise Skipped(f"not running at {OLLAMA_URL}")
-        if len(raw) > OLLAMA_MAX_CHARACTERS:
-            raise ProviderError("the text is too long for it")
-        return self._ask(raw, OLLAMA_SECONDS)
-
-    def check(self, report=_no_report) -> None:
-        try:
-            self._check_model()
-            log.info("Ollama: running, loading %s", self._model)
-            started = time.perf_counter()
-            self.load()
-            log.info(
-                "Ollama: ready (%s, loaded in %.1f s)",
-                self._model, time.perf_counter() - started,
-            )
-        except ProviderError as exc:
-            if self._running is False:
-                log.info("Ollama: not set up (nothing is running at %s)", OLLAMA_URL)
-            else:
-                log.warning("Ollama: failing: %s", exc)
-                report(self.name, exc)
-        except Exception as exc:
-            log.warning("Ollama: failing: %s: %s", type(exc).__name__, exc)
-
-    def _check_model(self) -> None:
-        models = self._request("GET", "/api/tags", OLLAMA_SECONDS).json()["models"]
-        wanted = self._model if ":" in self._model else f"{self._model}:latest"
-        if wanted not in (model["name"] for model in models):
-            raise ProviderError(
-                f"{MODEL_NOT_FOUND}, or run: ollama pull {self._model}",
-                result=NO_MODEL,
-            )
-
-    def load(self) -> None:
-        # With the real prompt, so that Ollama has already processed it.
-        self._ask("hello", OLLAMA_LOAD_SECONDS, max_tokens=1)
-
-    def test(self) -> None:
-        """Raises an error if it does not work."""
-        self._check_model()
-        self.load()
-
-    def _look_again(self) -> None:
-        if not self._check_lock.acquire(blocking=False):
-            return  # already looking
-        try:
-            self._request("GET", "/api/version", OLLAMA_SECONDS)
-            self.check()
-        except ProviderError:
-            pass  # still not running, as clean() has already said
-        finally:
-            self._check_lock.release()
-
-    def _ask(self, raw: str, seconds: float, max_tokens: int | None = None) -> str:
-        # Changing num_ctx between requests would make Ollama reload the model.
-        options = {"temperature": 0, "num_ctx": OLLAMA_CONTEXT}
-        if max_tokens is not None:
-            options["num_predict"] = max_tokens
-        body = _chat(self._model, raw) | {
-            "stream": False, "keep_alive": OLLAMA_KEEP_ALIVE, "options": options,
-        }
-        answer = self._request("POST", "/api/chat", seconds, body).json()
-        complete = max_tokens is not None or answer.get("done_reason") != "length"
-        return _final_answer(answer["message"].get("content"), complete)
-
-    def _request(
-        self, method: str, path: str, seconds: float, body: dict | None = None
-    ) -> requests.Response:
-        try:
-            response = _within(
-                OLLAMA_CONNECT_SECONDS + seconds,
-                lambda: self._session.request(
-                    method, OLLAMA_URL + path, json=body, allow_redirects=False,
-                    timeout=(OLLAMA_CONNECT_SECONDS, seconds),
-                ),
-            )
-        except requests.ReadTimeout:
-            raise ProviderError(
-                f"no answer within {seconds:g} seconds", result=CANNOT_CONNECT
-            ) from None
-        except requests.ConnectionError as exc:  # includes connect timeouts
-            self._running = False
-            raise ProviderError(
-                f"cannot connect to {OLLAMA_URL}: {exc}", result=CANNOT_CONNECT
-            ) from None
-        self._running = True
-        _check_status(response)
-        return response
-
-
 # --- The test buttons in the settings ---------------------------------------------
 
 
@@ -493,10 +377,6 @@ def test_groq(model: str, key: str | None) -> str:
     if key is not None and not looks_like_key(key):
         return KEY_REJECTED
     return _test(lambda: Groq(model, key).clean("hello there"))
-
-
-def test_ollama(model: str) -> str:
-    return _test(Ollama(model).test)
 
 
 def _test(request: Callable[[], object]) -> str:
@@ -607,7 +487,7 @@ _NUMBERS = (
 _SCALES = {"hundred": 100, "thousand": 10**3, "million": 10**6, "billion": 10**9}
 
 
-# --- Tier 3: rules --------------------------------------------------------------
+# --- The rules ------------------------------------------------------------------
 
 # Not as part of a longer word: "uh-huh" and "uh-oh" stay.
 _FILLER = r"(?<![\w'’-])(?:u+m+|u+h+|er|erm+|hmm+)(?![\w'’]|-\w)"
@@ -754,7 +634,7 @@ def _add_full_stop(text: str) -> str:
     return text.rstrip(",;-–— ") + "."
 
 
-# --- Safety guard for tiers 1 and 2 ---------------------------------------------
+# --- Safety guard for Groq's results ---------------------------------------------
 
 MAX_GROWTH = 1.5
 EXTRA_WORDS = 2

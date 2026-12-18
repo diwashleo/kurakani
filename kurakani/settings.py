@@ -25,7 +25,7 @@ GROQ_AUDIO_NOTE = "Your audio is sent to Groq for better accuracy."
 # Settings that live in the config file.
 IN_CONFIG = (
     "hotkey", "preroll_ms", "hud_enabled", "live_preview", "check_updates", "microphone", "model",
-    "speech_engine", "groq_speech_model", "cleanup_tier", "groq_model", "ollama_model", "dictionary",
+    "speech_engine", "groq_speech_model", "cleanup_tier", "groq_model", "dictionary",
 )
 
 
@@ -164,7 +164,6 @@ def problem_in(form: Form) -> str | None:
     changes = form.changes()
     for name, label in (
         ("groq_model", "Groq"), ("groq_speech_model", "Groq speech"),
-        ("ollama_model", "Ollama"),
     ):
         if name in changes and not changes[name].strip():
             return f"Please enter a model name for {label}."

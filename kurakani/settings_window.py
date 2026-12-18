@@ -30,9 +30,8 @@ PREROLL_STEP = 10
 MAX_PREROLL = 1000
 DEFAULT_MICROPHONE = "System default"
 TIER_NOTES = {
-    "auto": "Tries Groq, then Ollama, then the built-in rules.",
+    "auto": "Uses Groq if a key is saved, otherwise the built-in rules.",
     "groq": "Uses Groq. Falls back to the rules if it fails.",
-    "ollama": "Uses Ollama. Falls back to the rules if it fails.",
     "rules": f"Uses the built-in rules only. Nothing leaves this {COMPUTER}.",
     "off": "Pastes exactly what Whisper wrote.",
 }
@@ -490,13 +489,6 @@ class SettingsWindow:
         self._tier.grid(row=1, column=1, sticky="w", pady=px(9))
         self._tier.bind("<<ComboboxSelected>>", self._on_tier)
         self._tier_note = self._note(parent, 2, gap=10)
-
-        self._label(parent, 3, "Ollama model", 6)
-        self._entry(parent, 3, "ollama_model")
-        self._test_button(
-            parent, 4, "ollama", cleanup.test_ollama,
-            lambda: (self._texts["ollama_model"].get().strip(),),
-        )
 
     # --- Groq
 

@@ -63,8 +63,7 @@ Keep your antivirus on. If it blocks the file, please
 - **Sound-wave HUD:** a small overlay whose bars move with your voice. It never takes focus.
 - **Live preview** (optional): shows words while you speak.
 - **AI cleanup with fallback:** removes "um" and repeated words, and fixes punctuation. It
-  uses Groq (online) or Ollama (on your computer) if you set one up, and simple built-in
-  rules if not.
+  uses Groq (online) if you saved a key, and simple built-in rules if not.
 - **Personal dictionary** for names and terms that come out wrong.
 - **Tray icon** that shows what Kurakani is doing, with a mute button.
 - **Settings window:** changes work without a restart.
@@ -103,7 +102,7 @@ Double-click the tray icon. Click **Save** or press Ctrl+S to apply your changes
 - **Transcription:** microphone, speech engine and the model on your computer. A new model is
   downloaded while the old one keeps working.
 - **Groq:** your Groq key, and the Groq models for speech and cleanup.
-- **Cleanup:** how the text is cleaned up, and Ollama.
+- **Cleanup:** how the text is cleaned up.
 - **Dictionary:** what Kurakani writes, and what it should be.
 
 The live preview needs one more download of about 40 MB. It is only a preview: the pasted
@@ -148,15 +147,17 @@ pasted.
 
 ## Text cleanup
 
-With the tier set to `auto`, which is the default, Kurakani uses the first one that works:
+With the tier set to `auto`, which is the default, Kurakani uses:
 
 1. **Groq**, if you saved a key.
-2. **Ollama**, if it is running and has the model.
-3. **Rules**, which always work. They remove um, uh, er, erm and hmm, and fix repeats,
-   spacing and capitals.
+2. **Rules** otherwise, or if Groq fails, takes too long or reaches its free limit. They
+   always work: they remove um, uh, er, erm and hmm, and fix repeats, spacing and capitals.
 
-Results from Groq and Ollama are checked. If one has too many words that you did not say,
-the rules are used instead. The check cannot catch every mistake.
+The other tiers are `groq` (the same as `auto`), `rules` (nothing leaves your computer) and
+`off` (pastes exactly what Whisper wrote).
+
+Results from Groq are checked. If one has too many words that you did not say, the rules
+are used instead. The check cannot catch every mistake.
 
 ### Set up Groq (optional)
 
@@ -169,14 +170,6 @@ From then on, Groq transcribes your speech and cleans up the text.
 The key is stored in Windows Credential Manager, never in a file. **Remove key** deletes it.
 Groq limits how much you can use it for free. When you reach the limit, Kurakani uses your
 computer for a while.
-
-### Set up Ollama (optional)
-
-Install [Ollama](https://ollama.com), then download the model:
-
-```powershell
-ollama pull llama3.2:3b
-```
 
 ## Personal dictionary
 
@@ -375,7 +368,7 @@ kurakani/
   nepali_words.py        Nepali places, names and brands for the hint
   compare.py             For developers: compares the engines (--compare)
   preview.py             Live preview with Vosk
-  cleanup.py             Text cleanup with Groq, Ollama or rules
+  cleanup.py             Text cleanup with Groq or rules
   dictionary.py          Personal dictionary
   inject.py              Pastes the text and restores the clipboard
   hotkey.py              Watches the hotkey
@@ -425,8 +418,7 @@ To run the tests, which need no microphone, internet or API key:
   [Whisper](https://github.com/openai/whisper) models
 - [Vosk](https://alphacephei.com/vosk/) with `vosk-model-small-en-us-0.15` for the live
   preview
-- `openai/gpt-oss-20b` on [Groq](https://groq.com), or `llama3.2:3b` in
-  [Ollama](https://ollama.com), for the optional AI cleanup
+- `openai/gpt-oss-20b` on [Groq](https://groq.com) for the optional AI cleanup
 - [sounddevice](https://github.com/spatialaudio/python-sounddevice),
   [python-soxr](https://github.com/dofuuz/python-soxr) and [NumPy](https://numpy.org) for
   audio

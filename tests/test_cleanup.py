@@ -234,7 +234,7 @@ class MemoryKeyring(keyring.backend.KeyringBackend):
 
 
 class FakeServer:
-    """Plays both Groq and Ollama. Tests set the reply to a chat request."""
+    """Plays Groq. Tests set the reply to a chat request."""
 
     def __init__(self):
         self.requests = []  # (path, headers, body)
@@ -281,12 +281,6 @@ class FakeServer:
     def answer(self, path):
         return {
             "/models": {"data": [{"id": "openai/gpt-oss-20b"}]},
-            "/api/tags": {"models": [{"name": "llama3.2:3b"}]},
-            "/api/version": {"version": "1"},
-            "/api/chat": {
-                "message": {"content": self.text, "thinking": "SECRET THOUGHT"},
-                "done_reason": self.finish,
-            },
             "/chat/completions": {
                 "choices": [{
                     "message": {"content": self.text, "reasoning": "SECRET THOUGHT"},
@@ -304,9 +298,8 @@ class Tiers(unittest.TestCase):
     raw = "um cleaned text"
 
     def setUp(self):
-        self.groq, self.ollama = FakeServer(), FakeServer()
+        self.groq = FakeServer()
         self.addCleanup(self.groq.close)
-        self.addCleanup(self.ollama.close)
         self.keys = MemoryKeyring()
         self.keys.set_password(
             cleanup.KEYRING_SERVICE, cleanup.KEYRING_USER, FAKE_KEY
@@ -314,10 +307,7 @@ class Tiers(unittest.TestCase):
         before = keyring.get_keyring()
         keyring.set_keyring(self.keys)
         self.addCleanup(keyring.set_keyring, before)
-        for name, value in {
-            "GROQ_URL": self.groq.url, "OLLAMA_URL": self.ollama.url,
-            "GROQ_SECONDS": 0.5, "OLLAMA_SECONDS": 0.5,
-        }.items():
+        for name, value in {"GROQ_URL": self.groq.url, "GROQ_SECONDS": 0.5}.items():
             patch = mock.patch.object(cleanup, name, value)
             patch.start()
             self.addCleanup(patch.stop)
@@ -332,13 +322,10 @@ class Tiers(unittest.TestCase):
         self.addCleanup(lambda: self.assertNotIn(FAKE_KEY, self.output.getvalue()))
 
     def cleaner(self, tier="auto"):
-        return Cleaner(tier, "openai/gpt-oss-20b", "llama3.2:3b")
+        return Cleaner(tier, "openai/gpt-oss-20b")
 
     def no_key(self):
         self.keys.saved.clear()
-
-    def no_ollama(self):
-        self.ollama.close()
 
     def said(self, text):
         self.assertIn(text, self.output.getvalue())
@@ -365,7 +352,6 @@ class Tiers(unittest.TestCase):
                 {"role": "user", "content": self.raw},
             ],
         )
-        self.assertEqual(self.ollama.requests, [])
         self.said("Cleanup: groq")
         self.said(f"before: {self.raw}")
         self.said("after:  Cleaned text.")
@@ -376,18 +362,11 @@ class Tiers(unittest.TestCase):
         cleaner = self.cleaner()
         cleaner.check_in_background()
         self.wait_for("Groq: not set up")
-        self.assertEqual(cleaner.clean(self.raw), ("Cleaned text.", "ollama"))
+        started = time.perf_counter()
+        self.assertEqual(cleaner.clean(self.raw), ("Cleaned text.", "rules"))
+        self.assertLess(time.perf_counter() - started, 0.3)
         self.assertEqual(self.groq.requests, [])
         self.assertNotIn("will be sent", self.output.getvalue())
-
-    def test_ollama_request(self):
-        self.cleaner("ollama").clean(self.raw)
-        body = self.ollama.requests[0][2]
-        self.assertEqual(body["model"], "llama3.2:3b")
-        self.assertEqual(body["options"]["temperature"], 0)
-        self.assertEqual(body["keep_alive"], "30m")
-        self.assertFalse(body["stream"])
-        self.assertEqual(self.groq.requests, [])
 
     def test_errors_fall_through(self):
         for status, message in {
@@ -397,7 +376,7 @@ class Tiers(unittest.TestCase):
         }.items():
             with self.subTest(status):
                 self.groq.status = status
-                self.assertEqual(self.cleaner().clean(self.raw)[1], "ollama")
+                self.assertEqual(self.cleaner().clean(self.raw)[1], "rules")
                 self.said(f"Groq failed: {message}")
 
     def test_rate_limit_is_respected(self):
@@ -408,9 +387,9 @@ class Tiers(unittest.TestCase):
                 self.groq.headers = {"Retry-After": header} if header else {}
                 self.groq.requests.clear()
                 cleaner = self.cleaner()
-                self.assertEqual(cleaner.clean(self.raw)[1], "ollama")
+                self.assertEqual(cleaner.clean(self.raw)[1], "rules")
                 self.said("Groq free limit reached")
-                self.assertEqual(cleaner.clean(self.raw)[1], "ollama")
+                self.assertEqual(cleaner.clean(self.raw)[1], "rules")
                 self.assertEqual(len(self.groq.requests), 1)
                 blocked = cleaner._providers[0]._blocked_until - time.monotonic()
                 self.assertGreater(blocked, least)
@@ -421,27 +400,25 @@ class Tiers(unittest.TestCase):
                     self.assertEqual(cleaner.clean(self.raw)[1], "groq")
 
     def test_timeout_is_a_total_limit(self):
-        self.groq.delay = self.ollama.delay = 3
+        self.groq.delay = 3
         started = time.perf_counter()
         self.assertEqual(self.cleaner().clean(self.raw), ("Cleaned text.", "rules"))
         self.assertLess(time.perf_counter() - started, 2)
         self.said("Groq failed: no answer within 0.5 seconds")
-        self.said("Ollama failed: no answer within 0.5 seconds")
 
     def test_forced_tier_falls_back_to_rules_only(self):
         self.groq.status = 500
         self.assertEqual(self.cleaner("groq").clean(self.raw)[1], "rules")
-        self.assertEqual(self.ollama.requests, [])
 
     def test_rejected_result_goes_to_rules(self):
         self.groq.text = "Paris is nice."
         self.assertEqual(self.cleaner().clean(self.raw), ("Cleaned text.", "rules"))
-        self.assertEqual(self.ollama.requests, [])
+        self.assertEqual(len(self.groq.requests), 1)
         self.said("rejected")
         self.said("never said (paris, is, nice)")
 
     def test_cut_off_answer_is_not_used(self):
-        self.groq.finish = self.ollama.finish = "length"
+        self.groq.finish = "length"
         self.assertEqual(self.cleaner().clean(self.raw)[1], "rules")
         self.said("cut off")
 
@@ -455,49 +432,24 @@ class Tiers(unittest.TestCase):
                 cleaner = self.cleaner(tier)
                 cleaner.check_in_background()
                 self.assertEqual(cleaner.clean(self.raw), (expected, tier))
-        self.assertEqual(self.groq.requests + self.ollama.requests, [])
+        self.assertEqual(self.groq.requests, [])
 
     def test_only_fillers_asks_nobody(self):
         self.assertEqual(self.cleaner().clean("Um, uh."), ("", "rules"))
-        self.assertEqual(self.groq.requests + self.ollama.requests, [])
+        self.assertEqual(self.groq.requests, [])
 
     def test_startup_check(self):
         self.cleaner().check_in_background()
         self.wait_for("Groq: ready")
-        self.wait_for("Ollama: ready")
         self.said(cleanup.PRIVACY_NOTE)
-        # Loaded with the same settings as a dictation, or it would load twice.
-        load = self.ollama.requests[-1][2]
-        self.assertEqual(load["keep_alive"], "30m")
-        self.assertEqual(load["options"]["num_ctx"], cleanup.OLLAMA_CONTEXT)
 
     def test_startup_check_reports_problems(self):
         self.groq.status = 401
-        Cleaner("auto", "x", "missing-model").check_in_background()
+        Cleaner("auto", "x").check_in_background()
         self.wait_for("Groq: failing: API key rejected")
-        self.wait_for("Ollama: failing: model not found")
-
-    def test_missing_ollama_costs_no_time_and_is_noticed_later(self):
-        self.no_key()
-        self.no_ollama()
-        cleaner = self.cleaner()
-        cleaner.check_in_background()
-        self.wait_for("Ollama: not set up")
-        started = time.perf_counter()
-        self.assertEqual(cleaner.clean(self.raw)[1], "rules")
-        self.assertLess(time.perf_counter() - started, 0.3)
-        self.said("Ollama skipped: not running")
-
-        replacement = FakeServer()
-        self.addCleanup(replacement.close)
-        cleanup.OLLAMA_URL = replacement.url
-        time.sleep(1.2)  # the first look, at the old address, has to end
-        cleaner.clean(self.raw)
-        self.wait_for("Ollama: ready")
-        self.assertEqual(cleaner.clean(self.raw)[1], "ollama")
 
     def test_damaged_key_is_not_printed(self):
-        for key, tier in ((f"{FAKE_KEY}\n", "groq"), (f"{FAKE_KEY}\nx", "ollama")):
+        for key, tier in ((f"{FAKE_KEY}\n", "groq"), (f"{FAKE_KEY}\nx", "rules")):
             with self.subTest(key):
                 self.keys.set_password(
                     cleanup.KEYRING_SERVICE, cleanup.KEYRING_USER, key
@@ -552,6 +504,36 @@ class ConfigFile(unittest.TestCase):
         self.path.write_text(text, encoding="utf-8")
         load_config(self.path)
         self.assertEqual(self.path.read_text(encoding="utf-8"), text)
+
+    def test_ollama_is_replaced(self):
+        mine = {
+            "model": "small", "cleanup_tier": "ollama", "ollama_model": "llama3.2:3b",
+            "groq_model": "mine", "my_note": "café",
+        }
+        for tier, expected in (("ollama", "auto"), ("rules", "rules")):
+            with self.subTest(tier):
+                self.path.write_text(
+                    json.dumps(mine | {"cleanup_tier": tier}), encoding="utf-8"
+                )
+                config = load_config(self.path)
+                saved = json.loads(self.path.read_text(encoding="utf-8"))
+                self.assertEqual(config.cleanup_tier, expected)
+                self.assertEqual(saved["cleanup_tier"], expected)
+                self.assertNotIn("ollama_model", saved)
+                self.assertEqual(
+                    {k: saved[k] for k in ("model", "groq_model", "my_note")},
+                    {"model": "small", "groq_model": "mine", "my_note": "café"},
+                )
+
+    def test_ollama_alone_changes_nothing_else(self):
+        load_config(self.path)
+        data = json.loads(self.path.read_text(encoding="utf-8"))
+        data["cleanup_tier"] = "ollama"
+        self.path.write_text(json.dumps(data, indent=2), encoding="utf-8")
+        load_config(self.path)
+        saved = json.loads(self.path.read_text(encoding="utf-8"))
+        self.assertEqual(saved, data | {"cleanup_tier": "auto"})
+        self.assertEqual(list(saved), list(data))
 
     def test_invalid_file_is_not_changed(self):
         for text in ('{"cleanup_tier": "best"}', '{"hud_enabled": 1}', "{oops"):
