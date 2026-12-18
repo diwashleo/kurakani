@@ -237,7 +237,8 @@ def try_dictation() -> bool:
         time.sleep(0.3)
         picture("7-processing")
         if has_cable:
-            good &= wait_for("the text was pasted", lambda: received()[0] != "")
+            # The model on a small GitHub Mac can take over 20 seconds.
+            good &= wait_for("the text was pasted", lambda: received()[0] != "", 60)
             good &= wait_for(
                 "the words are right", lambda: "brown fox jumps" in received()[0], 3
             )
