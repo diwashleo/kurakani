@@ -51,12 +51,18 @@ picture 2-started
 running
 
 echo "--- Wait for the speech model"
-for _ in $(seq 60); do
+for _ in $(seq 150); do
     grep -q "Ready. Hold" "$log" && break
+    sleep 3
+done
+# The speed check runs once after the model is ready. On a slow Mac it shows a message.
+for _ in $(seq 20); do
+    grep -q "Speed check" "$log" && break
     sleep 3
 done
 sleep 3
 picture 3-model-ready
+pkill -f "display alert" || true
 cat "$log"
 grep -q "Ready. Hold" "$log"
 running

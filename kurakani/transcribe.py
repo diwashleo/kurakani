@@ -5,6 +5,7 @@ The rest of the app only uses the functions without an underscore.
 
 import logging
 import os
+import shutil
 import sys
 import time
 from collections.abc import Callable
@@ -31,6 +32,28 @@ class Loaded(NamedTuple):
     model: Any
     device: str
     language: str
+    name: str = ""
+
+
+class Heard(NamedTuple):
+    """What a speech model wrote, and how sure it is that nobody spoke: 0 to 1."""
+
+    text: str
+    no_speech: float = 0.0
+
+
+BEAM_SIZE = 5
+SPEED_CLIP_SECONDS = 5
+# The models the app offers, with their download source.
+_REPOS = {
+    "large-v3-turbo": "mobiuslabsgmbh/faster-whisper-large-v3-turbo",
+    "small": "Systran/faster-whisper-small",
+    "medium": "Systran/faster-whisper-medium",
+}
+# Only to find their files, so that they can be deleted.
+_OLD_REPOS = {
+    "tiny": "Systran/faster-whisper-tiny", "base": "Systran/faster-whisper-base",
+}
 
 
 _loaded: Loaded | None = None
@@ -47,15 +70,19 @@ def load(
     # faster-whisper has no Metal backend, so a Mac always uses the CPU.
     if sys.platform != "darwin" and ctranslate2.get_cuda_device_count() > 0:
         try:
-            return _load_on("cuda", path, language, compute_type)
+            return _load_on("cuda", path, language, compute_type)._replace(name=model)
         except (RuntimeError, ValueError) as exc:
             log.warning("CUDA is not usable, falling back to the CPU: %s", exc)
-    return _load_on("cpu", path, language, compute_type)
+    return _load_on("cpu", path, language, compute_type)._replace(name=model)
 
 
 def use(loaded: Loaded) -> None:
     global _loaded
     _loaded = loaded
+
+
+def in_use() -> Loaded | None:
+    return _loaded
 
 
 def device() -> str | None:
@@ -70,18 +97,79 @@ def is_downloaded(model: str) -> bool:
     return repo is not None and (_folder(repo) / _MARKER).exists()
 
 
-def transcribe(audio: np.ndarray) -> str:
+def transcribe(audio: np.ndarray, hint: str = "") -> str:
     """Turn 16kHz mono float32 audio into text. Empty if nobody spoke."""
-    if _loaded is None:
+    return hear(audio, hint).text
+
+
+def hear(audio: np.ndarray, hint: str = "", loaded: Loaded | None = None) -> Heard:
+    """Like transcribe(), with the hint as words to expect."""
+    loaded = loaded or _loaded
+    if loaded is None:
         raise RuntimeError("No model is in use yet")
-    segments, _ = _loaded.model.transcribe(
+    segments, _ = loaded.model.transcribe(
         audio,
-        language=_loaded.language,
+        language=loaded.language,
+        beam_size=BEAM_SIZE,
         # Without this, Whisper invents phrases when it is given silence.
         vad_filter=True,
+        # Each dictation stands on its own, and this makes Whisper repeat itself.
         condition_on_previous_text=False,
+        hotwords=hint or None,
     )
-    return " ".join(segment.text.strip() for segment in segments).strip()
+    segments = list(segments)
+    text = " ".join(segment.text.strip() for segment in segments).strip()
+    no_speech = max((segment.no_speech_prob for segment in segments), default=1.0)
+    return Heard(text, no_speech if text else 1.0)
+
+
+def speech_seconds(audio: np.ndarray) -> float:
+    """How much of the audio is speech, by the voice detector that Whisper uses."""
+    from faster_whisper.vad import VadOptions, get_speech_timestamps
+
+    if not audio.any():
+        return 0.0
+    parts = get_speech_timestamps(audio, VadOptions())
+    return sum(part["end"] - part["start"] for part in parts) / 16_000
+
+
+def count_tokens(text: str) -> int:
+    """By the tokenizer of the model in use, or an estimate if there is none."""
+    from .vocabulary import estimate_tokens
+
+    tokenizer = getattr(_loaded.model, "hf_tokenizer", None) if _loaded else None
+    if tokenizer is None:
+        return estimate_tokens(text)
+    return len(tokenizer.encode(" " + text, add_special_tokens=False).ids)
+
+
+def speed_check(loaded: Loaded) -> float:
+    """Seconds it takes to transcribe a clip of SPEED_CLIP_SECONDS.
+
+    Whisper reads every clip as 30 seconds, so most of the time goes into that,
+    and noise measures it as well as speech would.
+    """
+    noise = np.random.default_rng(0).normal(0, 0.05, SPEED_CLIP_SECONDS * 16_000)
+    started = time.perf_counter()
+    segments, _ = loaded.model.transcribe(
+        noise.astype(np.float32), language=loaded.language, beam_size=BEAM_SIZE,
+        vad_filter=False, condition_on_previous_text=False, max_new_tokens=40,
+    )
+    list(segments)
+    return time.perf_counter() - started
+
+
+def delete(model: str) -> bool:
+    """Delete the downloaded files of a model. Returns whether there were any."""
+    repo = _repo(model)
+    if repo is None or Path(model).is_dir():
+        return False  # a folder of the user's own is never deleted
+    folder = _folder(repo)
+    if not folder.is_dir():
+        return False
+    shutil.rmtree(folder)
+    log.info("Deleted the %s model: %s", model, folder)
+    return True
 
 
 def _load_on(device: str, path: str, language: str, compute_type: str) -> Loaded:
@@ -110,9 +198,9 @@ _MARKER = ".complete"
 def _repo(model: str) -> str | None:
     if "/" in model:
         return model
-    if model in ("tiny", "base", "small", "medium"):
+    if model in _REPOS or model in _OLD_REPOS:
         # The settings window asks for these, and that import takes seconds.
-        return f"Systran/faster-whisper-{model}"
+        return _REPOS.get(model) or _OLD_REPOS[model]
     from faster_whisper.utils import _MODELS
 
     return _MODELS.get(model)

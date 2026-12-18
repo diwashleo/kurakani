@@ -33,6 +33,11 @@ PROJECT = Path(__file__).resolve().parent.parent
 SPOKEN = "the secret launch code is banana"
 
 
+def heard(text: str, no_speech: float = 0.0):
+    """Stands in for transcribe.hear()."""
+    return lambda audio, hint="", loaded=None: transcribe.Heard(text, no_speech)
+
+
 def wait_for(condition) -> None:
     end = time.monotonic() + 5
     while not condition():
@@ -225,16 +230,28 @@ class FakeInjector:
         return time.perf_counter()
 
 
-class RunningApp(WithLog):
+class AppHarness(WithLog):
+    """A running app with fakes for everything outside. It has no tests itself."""
+
     def setUp(self):
         super().setUp()
         for name in ("RETRY_FIRST", "RETRY_LONGEST"):
             self.patch(main, name, 0.05)
+        # Never the user's own key: nothing may be sent to Groq.
+        self.patch(cleanup, "load_groq_key", lambda: None)
         self.load = self.patch(transcribe, "load", mock.Mock())
-        self.use = self.patch(transcribe, "use", mock.Mock())
+        self.loaded = None
+        self.use = self.patch(
+            transcribe, "use", mock.Mock(side_effect=lambda l: setattr(self, "loaded", l))
+        )
+        self.patch(transcribe, "in_use", lambda: self.loaded)
+        self.patch(transcribe, "speech_seconds", lambda audio: 1.0)
+        self.speed = self.patch(transcribe, "speed_check", mock.Mock(return_value=0.5))
+        # Its thread could outlive the test. SpeedCheck tests it.
+        self.check_speed = self.patch(main.App, "_check_speed", mock.Mock())
         self.words = self.path.with_name("stats.json")
         self.patch(main, "WordCount", lambda: WordCount(self.words))
-        self.transcribe = self.patch(transcribe, "transcribe", lambda _: SPOKEN)
+        self.transcribe = self.patch(transcribe, "hear", heard(SPOKEN))
         self.patch(main, "CONFIG_PATH", self.path.with_name("config.json"))
         self.shown = []
         self.notifier = Notifier()
@@ -273,6 +290,8 @@ class RunningApp(WithLog):
         self.app._on_release(1.0)
         wait_for(lambda: self.app._state is main.State.IDLE)
 
+
+class RunningApp(AppHarness):
     def test_dictation_and_status(self):
         looks = []
         self.app.on_status = lambda: looks.append(self.app.status().look)
@@ -286,7 +305,7 @@ class RunningApp(WithLog):
     def test_every_failing_step_is_logged_and_survived(self):
         self.start()
         failures = {
-            "transcription": (transcribe, "transcribe"),
+            "transcription": (transcribe, "hear"),
             "cleanup": (self.app._cleaner, "clean"),
             "paste": (self.injector, "paste"),
             "audio": (self.recorder, "stop"),
@@ -341,7 +360,7 @@ class RunningApp(WithLog):
 
     def test_mute_while_processing_lets_it_finish(self):
         go = threading.Event()
-        self.patch(transcribe, "transcribe", lambda _: go.wait(5) and SPOKEN)
+        self.patch(transcribe, "hear", lambda *_: go.wait(5) and transcribe.Heard(SPOKEN))
         self.start()
         self.app._on_press()
         self.app._on_release(1.0)
@@ -415,7 +434,7 @@ class RunningApp(WithLog):
         self.assertEqual(len(self.injector.pasted), 1)
 
     def test_rejected_key_is_shown_once_and_details_stay_out_of_the_file(self):
-        self.app = self.new_app(Config(cleanup_tier="groq"))
+        self.app = self.new_app(Config(cleanup_tier="groq", speech_engine="local"))
         self.patch(self.app._cleaner, "check_in_background", lambda: None)
         answer = mock.Mock(status_code=401, headers={})
         self.patch(cleanup, "load_groq_key", lambda: "test-key-0123456789")

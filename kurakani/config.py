@@ -44,9 +44,17 @@ else:
     LOG_PATH = Path(user_log_dir(APP_NAME, appauthor=False)) / "kurakani.log"
 
 
+# What the app remembers for itself, such as messages already shown.
+STATE_PATH = CONFIG_PATH.with_name("state.json")
+
 _file_lock = threading.Lock()
 
 CLEANUP_TIERS = ("auto", "groq", "ollama", "rules", "off")
+# Automatic uses Groq if a key is saved, and the local model otherwise.
+SPEECH_ENGINES = ("auto", "groq", "local")
+DEFAULT_MODEL = "large-v3-turbo"
+# Too inaccurate. A config that names one is moved to DEFAULT_MODEL.
+OLD_MODELS = ("tiny", "base")
 
 
 class ConfigError(Exception):
@@ -61,7 +69,7 @@ class Config:
     min_hold_ms: int = 300
     # The name of the microphone. Empty means the system default.
     microphone: str = ""
-    model: str = "base"
+    model: str = DEFAULT_MODEL
     language: str = "en"
     compute_type: str = "int8"
     # Wait before pasting, so the target app has settled focus.
@@ -74,6 +82,9 @@ class Config:
     live_preview: bool = False
     # How to clean up the text before pasting: one of CLEANUP_TIERS.
     cleanup_tier: str = "auto"
+    # What turns speech into text: one of SPEECH_ENGINES.
+    speech_engine: str = "auto"
+    groq_speech_model: str = "whisper-large-v3-turbo"
     groq_model: str = "openai/gpt-oss-20b"
     ollama_model: str = "llama3.2:3b"
     # Corrections made just before pasting. The examples show the format.
@@ -120,6 +131,10 @@ def load_config(path: Path = CONFIG_PATH) -> Config:
         raise ConfigError(
             f"cleanup_tier in {path} must be one of: {', '.join(CLEANUP_TIERS)}"
         )
+    if config.speech_engine not in SPEECH_ENGINES:
+        raise ConfigError(
+            f"speech_engine in {path} must be one of: {', '.join(SPEECH_ENGINES)}"
+        )
 
     missing = {k: v for k, v in asdict(config).items() if k not in data}
     if missing:
@@ -152,6 +167,23 @@ def read_data(path: Path) -> dict:
     if not isinstance(data, dict):
         raise ConfigError(f"{path} must contain a JSON object: {{ ... }}")
     return data
+
+
+def read_state(path: Path | None = None) -> dict:
+    """Empty if there is nothing yet, or if the file is damaged."""
+    try:
+        return read_data(path or STATE_PATH)
+    except ConfigError:
+        return {}
+
+
+def update_state(edit: Callable[[dict], None], path: Path | None = None) -> None:
+    path = path or STATE_PATH
+    with _file_lock:
+        data = read_state(path)
+        edit(data)
+        path.parent.mkdir(parents=True, exist_ok=True)
+        write_data(path, data)
 
 
 def update_config(edit: Callable[[dict], None], path: Path = CONFIG_PATH) -> None:

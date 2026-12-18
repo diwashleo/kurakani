@@ -494,43 +494,43 @@ class LiveChanges(test_app.RunningApp):
             return name
 
         self.load.side_effect = load
-        self.change(model="base")
+        self.change(model="large-v3-turbo")
         wait_for(lambda: self.app.loading and self.app.loading.share == 0.25)
-        self.assertIn("base", self.app.loading.text)
+        self.assertIn("large-v3-turbo", self.app.loading.text)
         self.assertIn("25%", self.app.status().text)
         self.dictate()
         self.assertEqual(len(self.injector.pasted), 1)
         self.assertEqual(self.in_use(), "small")
         go.set()
         wait_for(lambda: self.app.notice)
-        self.assertEqual(self.in_use(), "base")
+        self.assertEqual(self.in_use(), "large-v3-turbo")
         self.assertIsNone(self.app.loading)
 
     def test_failed_model_goes_back(self):
         self.start()
         self.load.side_effect = OSError("offline")
-        self.change(model="base")
+        self.change(model="large-v3-turbo")
         wait_for(lambda: self.app.notice)
         self.assertEqual(self.app.notice.undone, {"model": "small"})
         self.assertEqual(self.saved("model"), "small")
         self.assertEqual(self.in_use(), "small")
         self.assertIn("offline", self.shown[-1])
-        self.change(model="base")  # asking again gets an answer again
+        self.change(model="large-v3-turbo")  # asking again gets an answer again
         wait_for(lambda: len(self.shown) == 2)
 
     def test_last_chosen_model_wins(self):
         self.start()
         go = threading.Event()
-        self.load.side_effect = lambda name, *_: (name == "tiny" or go.wait(5)) and name
-        self.change(model="base")
+        self.load.side_effect = lambda name, *_: (name == "medium" or go.wait(5)) and name
+        self.change(model="large-v3-turbo")
         wait_for(lambda: self.app.loading)
-        self.change(model="tiny")
+        self.change(model="medium")
         wait_for(lambda: self.app.notice)
         go.set()
         time.sleep(0.7)
-        self.assertEqual(self.in_use(), "tiny")
-        self.change(model="base")
-        wait_for(lambda: self.in_use() == "base")
+        self.assertEqual(self.in_use(), "medium")
+        self.change(model="large-v3-turbo")
+        wait_for(lambda: self.in_use() == "large-v3-turbo")
 
     def test_model_changed_while_the_first_one_loads(self):
         go = threading.Event()
@@ -539,14 +539,14 @@ class LiveChanges(test_app.RunningApp):
 
         def load(name, language, compute_type, report):
             progress.append(report)
-            return name if name == "tiny" else go.wait(5) and name
+            return name if name == "medium" else go.wait(5) and name
 
         self.load.side_effect = load
         self.start(ready=False)
         wait_for(lambda: self.load.called)
-        self.change(model="tiny")
+        self.change(model="medium")
         wait_for(lambda: self.app.status().look is Look.IDLE)
-        self.assertEqual(self.in_use(), "tiny")
+        self.assertEqual(self.in_use(), "medium")
         progress[0](0.5)  # the abandoned download must not change anything
         self.assertIs(self.app.status().look, Look.IDLE)
 
@@ -579,12 +579,12 @@ class LiveChanges(test_app.RunningApp):
         self.preview.side_effect = lambda *_: go.wait(5) and FakePreview()
         self.start(ready=False)
         wait_for(lambda: self.preview.called)
-        self.change(live_preview=False, model="base")
+        self.change(live_preview=False, model="large-v3-turbo")
         wait_for(lambda: not self.app._config.live_preview)
         go.set()
         wait_for(lambda: self.app.notice)
         self.assertIsNone(self.app._preview)
-        self.assertEqual(self.in_use(), "base")
+        self.assertEqual(self.in_use(), "large-v3-turbo")
 
     def test_missing_microphone_is_replaced_and_reported_once(self):
         self.app = self.new_app(Config(cleanup_tier="rules", microphone="USB"))
@@ -642,17 +642,17 @@ class ModelFolder(unittest.TestCase):
     def test_is_downloaded(self):
         with tempfile.TemporaryDirectory() as folder:
             patched(self, transcribe, "MODEL_DIR", Path(folder))
-            self.assertFalse(transcribe.is_downloaded("tiny"))
-            marker = Path(folder) / "Systran--faster-whisper-tiny" / ".complete"
+            self.assertFalse(transcribe.is_downloaded("small"))
+            marker = Path(folder) / "Systran--faster-whisper-small" / ".complete"
             marker.parent.mkdir()
-            self.assertFalse(transcribe.is_downloaded("tiny"))
+            self.assertFalse(transcribe.is_downloaded("small"))
             marker.touch()
-            self.assertTrue(transcribe.is_downloaded("tiny"))
+            self.assertTrue(transcribe.is_downloaded("small"))
 
     def test_window_side_does_not_load_the_model_library(self):
         code = (
             "import sys; from kurakani import settings, transcribe;"
-            "transcribe.is_downloaded('tiny');"
+            "[transcribe.is_downloaded(name) for name in (*settings.MODELS, 'base')];"
             "print('faster_whisper' in sys.modules, 'vosk' in sys.modules)"
         )
         result = subprocess.run(

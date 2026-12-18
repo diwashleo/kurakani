@@ -20,7 +20,8 @@ from .ui import BACKGROUND, DIM, LINE, SIDEBAR, TEXT, WARNING
 
 log = logging.getLogger(__name__)
 
-WIDTH, HEIGHT = 720, 560
+WIDTH, HEIGHT = 720, 580
+SECTIONS = ("General", "Transcription", "Groq", "Cleanup", "Dictionary")
 CHOSEN = "#dfe5f3"
 
 SAVED_MS = 2000
@@ -73,11 +74,11 @@ class WindowOpener:
     # These start from inside the HUD's update. A dialog opened there would stop
     # the HUD until it is closed, so they continue when that update is done.
 
-    def open(self) -> None:
+    def open(self, section: str | None = None) -> None:
         if self._root is None:
             open_in_editor(CONFIG_PATH)
         else:
-            self._root.after(0, self._open)
+            self._root.after(0, lambda: self._open(section))
 
     def before_quit(self, quit_app: Callable[[], None]) -> None:
         """Quit, unless the user wants to go back to unsaved changes."""
@@ -101,8 +102,10 @@ class WindowOpener:
         self.close()
         self._root = None
 
-    def _open(self) -> None:
+    def _open(self, section: str | None = None) -> None:
         if self._window is not None:
+            if section is not None:
+                self._window.show_section(section)
             self._window.bring_to_front()
             return
         try:
@@ -115,7 +118,7 @@ class WindowOpener:
             return
         try:
             self._window = SettingsWindow(
-                self._root, self._app, form, on_close=self._closed
+                self._root, self._app, form, on_close=self._closed, section=section
             )
         except Exception:
             log.exception("The settings window could not open")
@@ -129,7 +132,8 @@ class SettingsWindow:
     version_text = f"Version {__version__}"
 
     def __init__(
-        self, root: tk.Tk, app, form: Form, on_close: Callable[[], None]
+        self, root: tk.Tk, app, form: Form, on_close: Callable[[], None],
+        section: str | None = None,
     ):
         self._app = app
         self._form = form
@@ -140,6 +144,7 @@ class SettingsWindow:
         self._saved_timer: str | None = None
         self._notice_number = (app.state()["notice"] or [0])[0]
         self._downloaded: dict[str, bool] = {}
+        self._first_section = section if section in SECTIONS else SECTIONS[0]
 
         self.window = tk.Toplevel(root, bg=BACKGROUND)
         try:
@@ -217,17 +222,20 @@ class SettingsWindow:
             sidebar, text="Kurakani", bg=SIDEBAR, fg=TEXT, font=self.title, anchor="w"
         ).pack(fill="x", padx=px(18), pady=(px(20), px(16)))
 
-        self._section = tk.StringVar(self.window, "General")
+        self._section = tk.StringVar(self.window, self._first_section)
         self._sections: dict[str, ttk.Frame] = {}
         self._section_buttons: dict[str, tk.Radiobutton] = {}
         area = ttk.Frame(self.window)
         area.pack(side="left", fill="both", expand=True)
-        for name, build in (
-            ("General", self._build_general),
-            ("Transcription", self._build_transcription),
-            ("Cleanup", self._build_cleanup),
-            ("Dictionary", self._build_dictionary),
-        ):
+        builders = {
+            "General": self._build_general,
+            "Transcription": self._build_transcription,
+            "Groq": self._build_groq,
+            "Cleanup": self._build_cleanup,
+            "Dictionary": self._build_dictionary,
+        }
+        for name in SECTIONS:
+            build = builders[name]
             button = self._section_buttons[name] = tk.Radiobutton(
                 sidebar, text=name, value=name, variable=self._section,
                 command=self._show_section, indicatoron=False, anchor="w", relief="flat",
@@ -245,6 +253,11 @@ class SettingsWindow:
             self._sections[name] = frame
             build(frame)
         self._show_section()
+
+    def show_section(self, name: str) -> None:
+        if self._open and name in SECTIONS:
+            self._section.set(name)
+            self._show_section()
 
     def _show_section(self) -> None:
         self._stop_capture()
@@ -404,31 +417,46 @@ class SettingsWindow:
         self._microphone.bind("<<ComboboxSelected>>", self._on_microphone)
         self._show_microphones(None)
 
-        self._label(parent, 2, "Whisper model")
+        self._label(parent, 2, "Speech engine")
+        self._engines = list(settings.ENGINES)
+        self._engine = ttk.Combobox(
+            parent, state="readonly", values=list(settings.ENGINES.values()), width=28
+        )
+        self._engine.current(self._engines.index(form["speech_engine"]))
+        self._engine.grid(row=2, column=1, sticky="w", pady=px(9))
+        self._engine.bind("<<ComboboxSelected>>", self._on_engine)
+        self._engine_note = self._note(parent, 3, gap=10)
+
+        self._label(parent, 4, f"Model on this {COMPUTER}")
         choices = ttk.Frame(parent)
-        choices.grid(row=2, column=1, sticky="w", pady=px(9))
+        choices.grid(row=4, column=1, sticky="w", pady=px(9))
         self._model = tk.StringVar(self.window, form["model"])
         self._model_notes: dict[str, ttk.Label] = {}
         models = dict(settings.MODELS)
-        models.setdefault(form["model"], "")  # one that was set by hand
-        for row, (name, size) in enumerate(models.items()):
+        models.setdefault(form["model"], ("", ""))  # one that was set by hand
+        for row, (name, (size, use)) in enumerate(models.items()):
             ttk.Radiobutton(
                 choices, text=f" {name}", value=name, variable=self._model,
                 command=lambda: self._set("model", self._model.get()),
             ).grid(row=row, column=0, sticky="w", pady=px(4))
-            ttk.Label(choices, text=f"about {size}" if size else "", style="Dim.TLabel").grid(
-                row=row, column=1, sticky="w", padx=px(22)
+            about = f"about {size}, {use.lower()}" if size else ""
+            ttk.Label(choices, text=about, style="Dim.TLabel").grid(
+                row=row, column=1, sticky="w", padx=px(14)
             )
             self._model_notes[name] = ttk.Label(choices, style="Dim.TLabel")
             self._model_notes[name].grid(row=row, column=2, sticky="w")
         self._note(
-            parent, 3,
-            "Larger models make fewer mistakes but take longer. A new model is downloaded "
-            "when you save. You can go on dictating with the old one meanwhile.", gap=8,
+            parent, 5,
+            "Used when Groq is not. A new model is downloaded when you save. You can "
+            "go on dictating with the old one meanwhile.", gap=8,
         )
-        self._label(parent, 4, "Device")
+        self._label(parent, 6, "Device")
         self._device = ttk.Label(parent)
-        self._device.grid(row=4, column=1, sticky="w", pady=px(12))
+        self._device.grid(row=6, column=1, sticky="w", pady=px(12))
+
+    def _on_engine(self, _event) -> None:
+        self._engine.selection_clear()
+        self._set("speech_engine", self._engines[self._engine.current()])
 
     def _show_microphones(self, names: list[str] | None) -> None:
         if not self._open:
@@ -460,29 +488,39 @@ class SettingsWindow:
         self._tier.bind("<<ComboboxSelected>>", self._on_tier)
         self._tier_note = self._note(parent, 2, gap=10)
 
+        self._label(parent, 3, "Ollama model", 6)
+        self._entry(parent, 3, "ollama_model")
+        self._test_button(
+            parent, 4, "ollama", cleanup.test_ollama,
+            lambda: (self._texts["ollama_model"].get().strip(),),
+        )
+
+    # --- Groq
+
+    def _build_groq(self, parent: ttk.Frame) -> None:
         self._texts: dict[str, tk.StringVar] = {}
-        self._label(parent, 3, "Groq model", 6)
-        self._entry(parent, 3, "groq_model")
-        self._label(parent, 4, "Groq API key", 6)
-        self._entry(parent, 4, "groq_key", show="•")
+        ttk.Label(
+            parent, style="Dim.TLabel", wraplength=self.px(470), justify="left",
+            text="Groq is an online service that is more accurate and faster than the "
+            f"model on this {COMPUTER}. It is optional. Get a free key at console.groq.com.",
+        ).grid(row=1, column=0, columnspan=3, sticky="w", pady=(0, self.px(12)))
+        self._label(parent, 2, "API key", 6)
+        self._entry(parent, 2, "groq_key", show="•")
         self._remove_button = ttk.Button(
             parent, text="Remove key", command=self._toggle_remove_key
         )
-        self._remove_button.grid(row=4, column=2, sticky="w", padx=(px(8), 0))
-        self._key_state = self._note(parent, 5)
+        self._remove_button.grid(row=2, column=2, sticky="w", padx=(self.px(8), 0))
+        self._key_state = self._note(parent, 3)
+        self._label(parent, 4, "Speech model", 6)
+        self._entry(parent, 4, "groq_speech_model")
+        self._label(parent, 5, "Cleanup model", 6)
+        self._entry(parent, 5, "groq_model")
         self._test_button(
             parent, 6, "groq",
             lambda model, key: cleanup.test_groq(model, key or None),
             lambda: (self._texts["groq_model"].get().strip(), self._form["groq_key"]),
         )
-        self._note(parent, 7, cleanup.PRIVACY_NOTE, gap=14)
-
-        self._label(parent, 8, "Ollama model", 6)
-        self._entry(parent, 8, "ollama_model")
-        self._test_button(
-            parent, 9, "ollama", cleanup.test_ollama,
-            lambda: (self._texts["ollama_model"].get().strip(),),
-        )
+        self._groq_note = self._note(parent, 7, gap=14)
 
     def _entry(self, parent, row: int, name: str, **options) -> None:
         variable = tk.StringVar(self.window, self._form[name])
@@ -647,6 +685,17 @@ class SettingsWindow:
         else:
             self._preview_note.grid_remove()
         self._tier_note.configure(text=TIER_NOTES[form["cleanup_tier"]])
+        sends_audio = form["speech_engine"] != "local"
+        self._engine_note.configure(
+            text=settings.GROQ_AUDIO_NOTE + (
+                f" Without a key, the model on this {COMPUTER} is used."
+                if form["speech_engine"] == "auto" else ""
+            ) if sends_audio else f"Your audio never leaves this {COMPUTER}."
+        )
+        self._groq_note.configure(
+            text=(settings.GROQ_AUDIO_NOTE + " " if sends_audio else "")
+            + cleanup.PRIVACY_NOTE
+        )
 
         if form["remove_key"]:
             key_state = "The key will be removed when you save."

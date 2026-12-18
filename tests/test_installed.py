@@ -132,7 +132,7 @@ class LoginStart(unittest.TestCase):
 class Welcome(unittest.TestCase):
     def describe(self, startup, downloaded=False, look=Look.IDLE, text="Ready"):
         app = SimpleNamespace(
-            startup=startup, model="base", hotkey="ctrl_r",
+            startup=startup, model="large-v3-turbo", hotkey="ctrl_r",
             status=lambda: Status(look, text, False),
         )
         with mock.patch.object(welcome_window, "is_downloaded", return_value=downloaded):
@@ -140,7 +140,7 @@ class Welcome(unittest.TestCase):
 
     def test_download(self):
         text, share, failed = self.describe(Startup("Downloading", 0.42))
-        self.assertIn("140 MB", text)
+        self.assertIn("1.6 GB", text)
         self.assertIn("42%", text)
         self.assertEqual((share, failed), (0.42, False))
 
@@ -163,7 +163,7 @@ class Welcome(unittest.TestCase):
 
     def test_only_for_new_users(self):
         root = mock.Mock()
-        app = SimpleNamespace(model="base")
+        app = SimpleNamespace(model="large-v3-turbo")
         with mock.patch.object(welcome_window, "is_downloaded", return_value=True):
             welcome_window.show_if_new(app, root, mock.Mock())
         root.after.assert_not_called()
@@ -192,6 +192,7 @@ class Welcome(unittest.TestCase):
         with (
             mock.patch.object(main.transcribe, "load", load),
             mock.patch.object(main.transcribe, "use"),
+            mock.patch.object(main.App, "_check_speed"),
             mock.patch.object(main, "RETRY_FIRST", 1000),
             self.assertLogs("kurakani", "ERROR"),
         ):

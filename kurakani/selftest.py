@@ -68,6 +68,24 @@ def check_voice_detection():
     return "ran on silence"
 
 
+def check_hint_and_groq_audio():
+    """Builds what goes to the speech engines, without sending anything."""
+    import io
+    import wave
+
+    import numpy as np
+
+    from .groq_speech import to_wav
+    from .vocabulary import build_hint, estimate_tokens, is_echo
+
+    hint = build_hint([], estimate_tokens)
+    assert hint.startswith("Kathmandu"), hint
+    assert is_echo("Kathmandu, Pokhara, Lalitpur.", hint, 0.0)
+    with wave.open(io.BytesIO(to_wav(np.zeros(16_000, np.float32)))) as file:
+        assert (file.getframerate(), file.getnframes()) == (16_000, 16_000)
+    return f"hint of {len(hint.split(', '))} words, WAV built in memory"
+
+
 def check_downloads():
     import ssl
 
@@ -182,14 +200,15 @@ def check_windows():
     app = SimpleNamespace(
         state=lambda: status, post=link.post_action,
         list_microphones=lambda callback: None, capture_key=lambda callback: None,
-        startup=SimpleNamespace(share=0.5, failed=False), model="base", hotkey="ctrl_r",
+        startup=SimpleNamespace(share=0.5, failed=False), model="large-v3-turbo",
+        hotkey="ctrl_r",
         status=lambda: Status(Look.PROCESSING, "Loading", False),
         retry_model=lambda: None,
     )
     try:
         with tempfile.TemporaryDirectory() as folder:
             form = settings.read_form(Path(folder) / "config.json")
-        window = SettingsWindow(hud.root, app, form, on_close=lambda: None)
+        window = SettingsWindow(hud.root, app, form, on_close=lambda: None, section="Groq")
         window.window.update()
         footer = window.version_text
         window.destroy()
@@ -212,7 +231,8 @@ def _check_mac_windows():
     link = HudLink()
     hud = create_hud(link)
     app = SimpleNamespace(
-        startup=SimpleNamespace(text="Loading", share=0.5, failed=False), model="base",
+        startup=SimpleNamespace(text="Loading", share=0.5, failed=False),
+        model="large-v3-turbo",
         hotkey="alt_r", status=lambda: Status(Look.PROCESSING, "Loading", False),
         words=lambda: (0, 0), loading=None, notice=None, hotkey_works=lambda: False,
         permissions_changed=lambda: None, capture_key=lambda callback: None,
@@ -227,7 +247,7 @@ def _check_mac_windows():
     tray.start()
     link.post(HudState.LISTENING)
     opener.open_welcome()
-    opener.open()
+    opener.open("Groq")
     end = time.monotonic() + 60
     try:
         hud.run(lambda: len(opener.shown) == 2 or time.monotonic() > end)
@@ -286,7 +306,7 @@ def check_vosk_model():
 
 CHECKS = (
     check_version, check_numbers, check_audio, check_speech_library,
-    check_voice_detection, check_downloads, check_live_preview_library, check_permissions,
+    check_voice_detection, check_hint_and_groq_audio, check_downloads, check_live_preview_library, check_permissions,
     check_hotkey, check_clipboard, check_tray, check_key_storage, check_windows, check_data_files,
     check_whisper_model, check_vosk_model,
 )

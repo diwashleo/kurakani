@@ -135,6 +135,34 @@ def show_message(text: str) -> None:
         subprocess.run(["osascript", "-e", script, text], check=False)
 
 
+def ask(text: str, button: str) -> bool:
+    """A message with a button for doing something. Blocks until it is answered.
+
+    Returns whether that button was chosen.
+    """
+    if sys.platform == "win32":
+        # Windows offers no buttons of our own, so the text asks a question.
+        yes_no, question, set_foreground, topmost, yes = 0x4, 0x20, 0x10000, 0x40000, 6
+        answer = ctypes.WinDLL("user32").MessageBoxW(
+            None, ctypes.c_wchar_p(f"{text}\n\n{button} now?"),
+            ctypes.c_wchar_p(APP_TITLE), yes_no | question | set_foreground | topmost,
+        )
+        return answer == yes
+    if sys.platform == "darwin":
+        script = (
+            "on run argv\n"
+            f'display alert "{APP_TITLE}" message (item 1 of argv) '
+            'buttons {"Not now", item 2 of argv} default button 2\n'
+            "return button returned of result\nend run"
+        )
+        done = subprocess.run(
+            ["osascript", "-e", script, text, button], capture_output=True, text=True,
+            check=False,
+        )
+        return done.stdout.strip() == button
+    return False
+
+
 def open_in_editor(path: Path) -> None:
     if sys.platform == "win32":
         subprocess.Popen(["notepad.exe", str(path)])

@@ -3,7 +3,7 @@
 Hold a key, speak, release, and clean text appears at your cursor.
 
 Kurakani works in any app where you can paste text. The speech recognition runs on your
-own computer.
+own computer, or on Groq if you add a free Groq key.
 
 ## Download and install
 
@@ -15,7 +15,7 @@ microphone, but not Python.
 2. Run it. It installs for your user only and does not need administrator rights.
 3. Keep **Launch Kurakani** ticked and click **Finish**.
 
-The first start downloads the speech model (about 140 MB). A small window shows the progress
+The first start downloads the speech model (about 1.6 GB). A small window shows the progress
 and tells you when Kurakani is ready.
 
 ### "Windows protected your PC"
@@ -50,7 +50,12 @@ Keep your antivirus on. If it blocks the file, please
 
 ## Features
 
-- **Local transcription** with Whisper. After the model is downloaded, it works offline.
+- **Accurate transcription** with Whisper large-v3-turbo on your computer. After the model is
+  downloaded, it works offline.
+- **Groq (optional):** with a free Groq key, the audio is transcribed by Groq, which is more
+  accurate and faster. If Groq fails, your computer takes over, so no dictation is lost.
+- **Knows Nepali names:** places, common names and brands such as Kathmandu, Thamel, Khalti
+  and eSewa come out right without any setup.
 - **Sound-wave HUD:** a small overlay whose bars move with your voice. It never takes focus.
 - **Live preview** (optional): shows words while you speak.
 - **AI cleanup with fallback:** removes "um" and repeated words, and fixes punctuation. It
@@ -90,13 +95,51 @@ Double-click the tray icon. Click **Save** or press Ctrl+S to apply your changes
 
 - **General:** hotkey, pre-roll (sound from just before you press the key), HUD, live
   preview and start on login.
-- **Transcription:** microphone and Whisper model. Larger models make fewer mistakes but are
-  slower. A new model is downloaded while the old one keeps working.
-- **Cleanup:** how the text is cleaned up, and the Groq key.
+- **Transcription:** microphone, speech engine and the model on your computer. A new model is
+  downloaded while the old one keeps working.
+- **Groq:** your Groq key, and the Groq models for speech and cleanup.
+- **Cleanup:** how the text is cleaned up, and Ollama.
 - **Dictionary:** what Kurakani writes, and what it should be.
 
 The live preview needs one more download of about 40 MB. It is only a preview: the pasted
 text always comes from Whisper.
+
+## Speech engine
+
+In the settings, under **Transcription**:
+
+| Speech engine | What it does |
+| --- | --- |
+| **Automatic (recommended)** | Uses Groq if you saved a key, and your computer if not. |
+| **Groq only** | Uses Groq. The model on your computer is loaded only if Groq fails. |
+| **On this PC only** | Never sends audio anywhere. |
+
+With Automatic or Groq only and a saved key, **your audio is sent to Groq for better
+accuracy.** If Groq fails, is too slow (10 seconds) or has reached its free limit, the model
+on your computer is used for that dictation. The log says which one was used and why.
+
+### Model on your computer
+
+| Model | Download | Use it |
+| --- | --- | --- |
+| **large-v3-turbo** | about 1.6 GB | Recommended |
+| **small** | about 480 MB | Only for very slow computers |
+| **medium** | about 1.5 GB | Slower, and no more accurate |
+
+Kurakani measures once how fast the model runs. If your computer is too slow for it, it
+suggests a free Groq key. It never switches to a less accurate model by itself.
+
+If you used the old **tiny** or **base** model, Kurakani downloads large-v3-turbo in the
+background, keeps working with the old model until then, and deletes the old one afterwards.
+
+### Words it knows
+
+Kurakani tells the speech engine which unusual words to expect: Nepal's cities, districts
+and places, about 100 common Nepali names, and Nepali brands and services. The right-hand
+words of your personal dictionary are added first. You do not need to set anything up.
+
+If the engine writes only these words when nobody spoke, or nobody spoke at all, nothing is
+pasted.
 
 ## Text cleanup
 
@@ -112,13 +155,15 @@ the rules are used instead. The check cannot catch every mistake.
 
 ### Set up Groq (optional)
 
-1. Create an API key at [console.groq.com/keys](https://console.groq.com/keys).
-2. Open the settings, go to **Cleanup** and paste it into **Groq API key**.
+1. Create a free API key at [console.groq.com/keys](https://console.groq.com/keys).
+2. Open the settings, go to **Groq** and paste it into **API key**.
 3. Click **Test connection**, then **Save**.
 
+From then on, Groq transcribes your speech and cleans up the text.
+
 The key is stored in Windows Credential Manager, never in a file. **Remove key** deletes it.
-Groq limits how much you can use it for free. When you reach the limit, Kurakani uses the
-next tier for a while.
+Groq limits how much you can use it for free. When you reach the limit, Kurakani uses your
+computer for a while.
 
 ### Set up Ollama (optional)
 
@@ -149,9 +194,12 @@ Only whole words are replaced, and capital letters do not matter: "flow" does no
 
 ## Privacy
 
-- **Audio stays on your PC.** It is kept in memory only and never written to disk.
-- **The transcript goes to Groq only if** you saved a key and the tier is `auto` or `groq`.
-  If not, the text stays on your computer.
+- **Audio is never written to disk.** It is kept in memory only.
+- **Audio goes to Groq only if** you saved a Groq key and the speech engine is Automatic or
+  Groq only. Kurakani says so in the settings and when it starts. Without a key, or with
+  **On this PC only**, audio stays on your computer.
+- **The transcript goes to Groq only if** you saved a key and the cleanup tier is `auto` or
+  `groq`.
 - **Dictated text is not written to the log file.** If you start Kurakani in a console, the
   text is shown there.
 - The word count in the settings window stores only numbers.
@@ -196,6 +244,12 @@ you edit that file.
 **"Kurakani is already running"**
 
 - Look for its icon in the system tray, also behind the **^** arrow.
+
+**Wrong words**
+
+- Add a Groq key: Groq is more accurate than the model on your computer.
+- Add the word to the personal dictionary. Its right-hand side also helps the speech engine.
+- Under **Transcription**, check that the model is **large-v3-turbo**.
 
 **Anything else**
 
@@ -255,6 +309,18 @@ To try it as a new user, without touching your own settings, models and key, add
 .\.venv\Scripts\python.exe -m kurakani.main --data-dir C:\kurakani-test
 ```
 
+### Compare the speech engines
+
+For developers. This is not in the menu:
+
+```powershell
+.\.venv\Scripts\python.exe -m kurakani.main --compare
+```
+
+Press Enter, say one sentence, and press Enter again. It shows what the small model,
+large-v3-turbo and Groq (if a key is saved) wrote, and how long each one took, without
+cleanup. Type `q` to quit. The audio stays in memory.
+
 ### Build the installer
 
 This needs uv and Inno Setup 6:
@@ -296,6 +362,10 @@ kurakani/
   main.py                Starts the app and controls each dictation
   audio.py               Records the microphone, including the pre-roll
   transcribe.py          Downloads and runs the Whisper model
+  groq_speech.py         Speech to text with Groq
+  vocabulary.py          The hint of words to expect
+  nepali_words.py        Nepali places, names and brands for the hint
+  compare.py             For developers: compares the engines (--compare)
   preview.py             Live preview with Vosk
   cleanup.py             Text cleanup with Groq, Ollama or rules
   dictionary.py          Personal dictionary
@@ -318,6 +388,7 @@ kurakani/
   selftest.py            Checks that the built app is complete
   user_data.py           Deletes all settings and models, for the uninstaller
 tests/
+  test_accuracy.py       Speech engines, hint, model upgrade and speed check
   test_app.py            The app, log, tray and launcher
   test_cleanup.py        Text cleanup and config file
   test_dictionary.py     Personal dictionary
@@ -338,6 +409,7 @@ To run the tests, which need no microphone, internet or API key:
 
 ## Built with
 
+- Whisper large-v3-turbo on [Groq](https://groq.com), if you add a key
 - [faster-whisper](https://github.com/SYSTRAN/faster-whisper) and
   [CTranslate2](https://github.com/OpenNMT/CTranslate2), running OpenAI's
   [Whisper](https://github.com/openai/whisper) models

@@ -149,6 +149,11 @@ class Dictionary:
             log.exception("The dictionary failed, pasting without it")
         return text
 
+    def right_words(self) -> list[str]:
+        """What the entries correct to, for the hint of the speech model."""
+        self._reload_if_changed()
+        return [entry["right"] for entry in self._entries]
+
     def _reload_if_changed(self) -> None:
         try:
             try:

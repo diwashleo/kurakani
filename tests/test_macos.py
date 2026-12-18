@@ -283,7 +283,7 @@ class Programs(unittest.TestCase):
         app = mock.Mock()
         with mock.patch.object(permissions, "allowed", return_value=True):
             opener = settings_process.ProcessOpener(app, link)
-        remote.apply({"model": "tiny"})
+        remote.apply({"model": "medium"})
         remote.retry_model()
         remote.allow("microphone")
         remote.allow("../something")
@@ -291,7 +291,7 @@ class Programs(unittest.TestCase):
         with mock.patch.object(permissions, "ask") as ask:
             for line in output.getvalue().splitlines():
                 opener._handle(json.loads(line))
-        app.change_settings.assert_called_once_with({"model": "tiny"})
+        app.change_settings.assert_called_once_with({"model": "medium"})
         app.retry_model.assert_called_once()
         ask.assert_called_once_with("microphone")
         self.assertEqual(opener.shown, ["welcome"])

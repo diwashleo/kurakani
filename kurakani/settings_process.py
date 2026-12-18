@@ -47,8 +47,8 @@ class ProcessOpener:
             self.open_welcome()
         self._watcher.start()
 
-    def open(self) -> None:
-        self._show(SETTINGS)
+    def open(self, section: str | None = None) -> None:
+        self._show(SETTINGS, section)
 
     def open_welcome(self) -> None:
         self._show(WELCOME)
@@ -60,7 +60,7 @@ class ProcessOpener:
     def _is_open(self) -> bool:
         return self._process is not None and self._process.poll() is None
 
-    def _show(self, window: str) -> None:
+    def _show(self, window: str, section: str | None = None) -> None:
         if not self._is_open():
             self._closing = False
             data_dir = [] if DATA_DIR is None else ["--data-dir", str(DATA_DIR)]
@@ -73,7 +73,7 @@ class ProcessOpener:
             self._send({"state": self._state()})
             for work in (self._receive, self._send_state):
                 threading.Thread(target=work, args=(self._process,), daemon=True).start()
-        self._send({"show": window})
+        self._send({"show": window, "section": section})
 
     def before_quit(self, quit_app: Callable[[], None]) -> None:
         """Quit, unless the user wants to go back to unsaved changes."""
@@ -180,7 +180,7 @@ class _RemoteApp:
         self._output = output
         self._writing = threading.Lock()
         self.post_queue: queue.SimpleQueue = queue.SimpleQueue()
-        self.on_show: Callable[[str], None] = lambda window: None
+        self.on_show: Callable[[str, str | None], None] = lambda window, section: None
         self.on_close: Callable[[], None] = lambda: None
         self.on_app_gone: Callable[[], None] = lambda: None
         self._state: dict = {}
@@ -253,7 +253,10 @@ class _RemoteApp:
             elif "key" in message and self._on_key is not None:
                 self._on_key(message["key"])
             elif "show" in message:
-                self.post(lambda window=message["show"]: self.on_show(window))
+                self.post(
+                    lambda window=message["show"], section=message.get("section"):
+                    self.on_show(window, section)
+                )
             elif "close" in message:
                 self.post(self.on_close)
         self.post(self.on_app_gone)
@@ -281,12 +284,14 @@ class _Windows:
         self._app = app
         self._open: dict[str, object] = {}
 
-    def show(self, name: str) -> None:
+    def show(self, name: str, section: str | None = None) -> None:
         if name in self._open:
+            if section is not None and hasattr(self._open[name], "show_section"):
+                self._open[name].show_section(section)
             self._open[name].bring_to_front()
             return
         try:
-            window = self._create(name)
+            window = self._create(name, section)
         except Exception:
             log.exception("The %s window could not open", name)
             window = None
@@ -296,7 +301,7 @@ class _Windows:
             self._app.send({"shown": name})
         self._end_if_empty()
 
-    def _create(self, name: str):
+    def _create(self, name: str, section: str | None = None):
         if name == WELCOME:
             from .welcome_window import WelcomeWindow
 
@@ -316,7 +321,8 @@ class _Windows:
             messagebox.showerror(desktop.APP_TITLE, str(exc))
             return None
         return SettingsWindow(
-            self._root, self._app, form, on_close=lambda: self._closed(SETTINGS)
+            self._root, self._app, form, on_close=lambda: self._closed(SETTINGS),
+            section=section,
         )
 
     def _closed(self, name: str) -> None:

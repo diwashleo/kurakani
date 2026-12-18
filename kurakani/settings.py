@@ -9,13 +9,23 @@ from . import cleanup, desktop
 from .config import CONFIG_PATH, ConfigError, load_config, update_config
 from .dictionary import key_of, problem_with
 
-# Name, approximate download size.
-MODELS = {"tiny": "75 MB", "base": "140 MB", "small": "480 MB", "medium": "1.5 GB"}
+# Name, approximate download size, what it is for.
+MODELS = {
+    "large-v3-turbo": ("1.6 GB", "Recommended"),
+    "small": ("480 MB", "Only for very slow computers"),
+    "medium": ("1.5 GB", "Slower, and no more accurate"),
+}
+ENGINES = {
+    "auto": "Automatic (recommended)",
+    "groq": "Groq only",
+    "local": f"On this {desktop.COMPUTER} only",
+}
+GROQ_AUDIO_NOTE = "Your audio is sent to Groq for better accuracy."
 
 # Settings that live in the config file.
 IN_CONFIG = (
     "hotkey", "preroll_ms", "hud_enabled", "live_preview", "microphone", "model",
-    "cleanup_tier", "groq_model", "ollama_model", "dictionary",
+    "speech_engine", "groq_speech_model", "cleanup_tier", "groq_model", "ollama_model", "dictionary",
 )
 
 
@@ -152,7 +162,10 @@ def read_form(path: Path = CONFIG_PATH) -> Form:
 def problem_in(form: Form) -> str | None:
     """Why the form cannot be saved."""
     changes = form.changes()
-    for name, label in (("groq_model", "Groq"), ("ollama_model", "Ollama")):
+    for name, label in (
+        ("groq_model", "Groq"), ("groq_speech_model", "Groq speech"),
+        ("ollama_model", "Ollama"),
+    ):
         if name in changes and not changes[name].strip():
             return f"Please enter a model name for {label}."
     if changes.get("groq_key") and not cleanup.looks_like_key(changes["groq_key"]):

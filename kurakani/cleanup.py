@@ -18,7 +18,7 @@ from collections.abc import Callable
 import requests
 
 from .config import DATA_DIR
-from .desktop import COMPUTER, Notifier
+from .desktop import Notifier
 from .logs import CONSOLE_ONLY
 
 log = logging.getLogger(__name__)
@@ -41,7 +41,7 @@ KEYRING_USER = "groq-api-key"
 _KEY = re.compile(r"[!-~]{8,}")  # visible ASCII characters only
 
 MODEL_NOT_FOUND = "model not found: check the model name in config"
-PRIVACY_NOTE = f"Transcript text will be sent to Groq. Audio stays on this {COMPUTER}."
+PRIVACY_NOTE = "Transcript text will be sent to Groq for cleanup."
 
 SYSTEM_PROMPT = """\
 You are a dictation cleanup tool. You receive a raw speech-to-text transcript and return only the cleaned version of it.
@@ -320,9 +320,13 @@ class Groq:
             return self._key
 
     def _request(
-        self, method: str, path: str, body: dict | None = None
+        self, method: str, path: str, body: dict | None = None, *,
+        form: dict | None = None, files: dict | None = None,
+        seconds: float | None = None,
     ) -> requests.Response:
+        """body is sent as JSON, form and files as a multipart form."""
         key = self._load_key()
+        seconds = GROQ_SECONDS if seconds is None else seconds
 
         def authorize(request):
             # Passed as a plain header, requests may replace it from ~/.netrc.
@@ -331,10 +335,11 @@ class Groq:
 
         try:
             response = _within(
-                GROQ_SECONDS,
+                seconds,
                 lambda: self._session.request(
-                    method, GROQ_URL + path, json=body, auth=authorize,
-                    timeout=GROQ_SECONDS + 1,  # _within() stops waiting earlier
+                    method, GROQ_URL + path, json=body, data=form, files=files,
+                    auth=authorize,
+                    timeout=seconds + 1,  # _within() stops waiting earlier
                     allow_redirects=False,
                 ),
             )

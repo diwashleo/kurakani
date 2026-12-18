@@ -16,20 +16,26 @@ from collections import deque
 from collections.abc import Callable
 from typing import Any, NamedTuple
 
-from . import __version__, permissions, transcribe
+from . import __version__, permissions, transcribe, vocabulary
 from .audio import AudioError, Recorder, init_thread, microphone_names
-from .cleanup import Cleaner, remove_groq_key, set_groq_key
+from .cleanup import Cleaner, ProviderError, Skipped, remove_groq_key, set_groq_key
 from .config import (
     CONFIG_PATH,
     DATA_DIR,
+    DEFAULT_MODEL,
     LOG_PATH,
+    OLD_MODELS,
     Config,
     ConfigError,
     load_config,
+    read_state,
     update_config,
+    update_state,
 )
 from .desktop import (
+    COMPUTER,
     Notifier,
+    ask,
     claim_single_copy,
     is_misplaced,
     on_quit_request,
@@ -38,11 +44,12 @@ from .desktop import (
     update_login_start,
 )
 from .dictionary import Dictionary, add_word, list_words, remove_word
+from .groq_speech import GroqSpeech
 from .hotkey import HotkeyListener
 from .hud import HudLink, HudState, create_hud
 from .inject import Injector, PasteError
 from .logs import CONSOLE_ONLY, ensure_streams, hide_in_file, start_logging
-from .settings import describe_key
+from .settings import GROQ_AUDIO_NOTE, describe_key
 from .stats import WordCount
 from .tray import Look, Status
 
@@ -55,6 +62,13 @@ MICROPHONE_PAGE = (
     else "Settings > Privacy & security > Microphone"
 )
 EXIT_SECONDS = 10  # after Quit, how long the process may take to end
+SWITCHED = "Kurakani switched to a more accurate speech model."
+# Seconds for a clip of transcribe.SPEED_CLIP_SECONDS, above which a PC is slow.
+SLOW_SECONDS = 6
+SLOW = (
+    f"This {COMPUTER} is slow for the accurate model. Adding a free Groq key in "
+    "Settings makes Kurakani much faster."
+)
 
 
 class State(enum.Enum):
@@ -134,7 +148,11 @@ class App:
             config.cleanup_tier, config.groq_model, config.ollama_model,
             self._notifier,
         )
+        self._speech = GroqSpeech(config.groq_speech_model, config.language)
         self._dictionary = Dictionary(CONFIG_PATH)
+        self._hint: tuple[tuple, str] | None = None  # for which words, the hint
+        # Called once, on another thread, if this PC is slow for the local model.
+        self.on_slow: Callable[[], None] = lambda: None
         self._words = WordCount()
         self._preview = None  # a preview.Preview while live_preview works
         self._lock = threading.Lock()
@@ -181,8 +199,14 @@ class App:
                 self._recorder.open()
                 self._check_chosen_microphone()
             self._hotkey.start()  # ignored until ready, except in the settings
-            if not self._load_model():
-                return
+            self._leave_old_model()
+            if self._needs_local_model():
+                if not self._load_model():
+                    return
+            else:
+                log.info("Groq only: the model on this %s is loaded only if Groq fails",
+                         COMPUTER)
+            self._announce_engine()
             before = self._config
             if before.live_preview:
                 self._in_background(self._load_preview)
@@ -194,7 +218,9 @@ class App:
                 before.live_preview, before.hud_enabled
             ):
                 self._change_preview()
-            if self._config.model != self._model:
+            if self._model in OLD_MODELS:
+                self._change_model(DEFAULT_MODEL)
+            elif self._model is not None and self._config.model != self._model:
                 self._change_model()
             self._work_until(self._stop.is_set)
         finally:
@@ -278,6 +304,7 @@ class App:
                 transcribe.use(loaded)
                 self._model = name
                 self._notifier.solved("model")
+                self._check_speed(loaded)
                 return True
             retry.postpone()
             self._work_until(
@@ -492,6 +519,10 @@ class App:
             self._notifier.solved("chosen microphone")
             if not self._microphone_off:
                 self._connect_microphone(self._recorder.reopen)
+        if changes.keys() & {"speech_engine", "groq_speech_model", "groq_key"}:
+            self._notifier.solved("Groq speech")
+            self._speech = GroqSpeech(config.groq_speech_model, config.language)
+            self._announce_engine()
         if changes.keys() & {"cleanup_tier", "groq_model", "ollama_model", "groq_key"}:
             self._notifier.solved("Groq")
             self._notifier.solved("Ollama")
@@ -505,13 +536,16 @@ class App:
         if self._startup is None:
             if changes.keys() & {"hud_enabled", "live_preview"}:
                 self._change_preview()
-            if "model" in changes:
+            if "model" in changes or (
+                self._model is None and self._needs_local_model()
+            ):
                 self._change_model()
         self.on_status()
 
-    def _change_model(self) -> None:
+    def _change_model(self, upgrade_to: str | None = None) -> None:
+        """Load the chosen model, or with upgrade_to, move from an old one to it."""
         config, old = self._config, self._model
-        name = config.model
+        name = upgrade_to or config.model
         if name == old:
             self._forget_load("model")
             return
@@ -519,13 +553,25 @@ class App:
         def use(loaded: transcribe.Loaded) -> None:
             transcribe.use(loaded)
             self._model = name
-            self._tell(f"Now using the {name} model.")
+            if upgrade_to is not None:
+                self._finish_upgrade(old)
+            else:
+                self._tell(f"Now using the {name} model.")
+                if old in OLD_MODELS:
+                    self._delete_model(old)
+            self._check_speed(loaded)
 
         def failed(error: Exception) -> None:
-            self._undo(
-                "model", name, old,
-                f"The {name} model could not be loaded, so {old} is still used. {error}",
-            )
+            if upgrade_to is not None:
+                log.warning("Still using the %s model, will try again next time", old)
+            elif old is None:
+                self._tell(f"The {name} model could not be loaded. {error}")
+            else:
+                self._undo(
+                    "model", name, old,
+                    f"The {name} model could not be loaded, so {old} is still used. "
+                    f"{error}",
+                )
 
         self._load_later(
             "model", f"the {name} model",
@@ -534,6 +580,90 @@ class App:
             ),
             use, failed,
         )
+
+    def _leave_old_model(self) -> None:
+        """An old model that is not even there is not loaded just to be replaced."""
+        old = self._config.model
+        if old in OLD_MODELS and (
+            not transcribe.is_downloaded(old) or not self._needs_local_model()
+        ):
+            self._finish_upgrade(old)
+
+    def _finish_upgrade(self, old: str) -> None:
+        """Save the new model in the config, and delete the old one."""
+        self._config = dataclasses.replace(self._config, model=DEFAULT_MODEL)
+
+        def edit(data: dict) -> None:
+            if data.get("model") in OLD_MODELS:
+                data["model"] = DEFAULT_MODEL
+
+        try:
+            update_config(edit, CONFIG_PATH)
+        except (ConfigError, OSError, ValueError) as exc:
+            log.warning("Could not save the new model in the config: %s", exc)
+        self._delete_model(old)
+        self._tell(SWITCHED)
+        self._notifier.report("switched model", SWITCHED)
+
+    def _delete_model(self, name: str) -> None:
+        try:
+            transcribe.delete(name)
+        except OSError as exc:
+            log.warning("Could not delete the %s model: %s", name, exc)
+
+    def _needs_local_model(self) -> bool:
+        """Groq only needs no model here, unless it cannot be used."""
+        return self._config.speech_engine != "groq" or not self._speech.has_key()
+
+    def _announce_engine(self) -> None:
+        config = self._config
+        if config.speech_engine != "local" and self._speech.has_key():
+            log.info("Speech: Groq (%s). %s", config.groq_speech_model, GROQ_AUDIO_NOTE)
+        elif config.speech_engine == "local":
+            log.info("Speech: on this %s only. Audio is not sent anywhere", COMPUTER)
+        else:
+            log.info(
+                "Speech: on this %s. No Groq key saved, so no audio is sent anywhere",
+                COMPUTER,
+            )
+
+    def _check_speed(self, loaded: transcribe.Loaded) -> None:
+        """Measure once how fast a model is here, and say so if it is too slow."""
+        name = getattr(loaded, "name", "")
+        if not name or name in OLD_MODELS or name in read_state(_state_path()).get("speed_seconds", {}):
+            return
+        measure = transcribe.speed_check
+
+        def work() -> None:
+            try:
+                seconds = measure(loaded)
+            except Exception:
+                log.exception("The speed check failed")
+                return
+            log.info(
+                "Speed check: %.1f s for %d s of audio with the %s model",
+                seconds, transcribe.SPEED_CLIP_SECONDS, name,
+            )
+            slow = seconds > SLOW_SECONDS and not read_state(_state_path()).get("told_slow")
+            uses_groq = (
+                self._config.speech_engine != "local" and self._speech.has_key()
+            )
+
+            def edit(data: dict) -> None:
+                data.setdefault("speed_seconds", {})[name] = round(seconds, 1)
+                if slow and not uses_groq:
+                    data["told_slow"] = True
+
+            try:
+                update_state(edit, _state_path())
+            except (ConfigError, OSError, ValueError) as exc:
+                log.warning("Could not remember the speed check: %s", exc)
+                return  # or the message would come every time
+            if slow and not uses_groq:
+                log.warning("%s", SLOW)
+                self.on_slow()
+
+        threading.Thread(target=work, name="speed check", daemon=True).start()
 
     def _change_preview(self) -> None:
         if not self._config.live_preview or self._hud is None:
@@ -792,17 +922,25 @@ class App:
                 "The microphone only delivers silence. Is it muted, or blocked in "
                 f"{MICROPHONE_PAGE}?",
             )
+        if transcribe.speech_seconds(audio) == 0:
+            # Nothing to send to Groq, and Whisper would only invent something.
+            log.info("Audio %.1f s, nobody spoke", len(audio) / 16_000)
+            return "no speech found", False
         captured = time.perf_counter()
-        text = transcribe.transcribe(audio)
+        hint = self._current_hint()
+        heard = self._hear(audio, hint)
         transcribed = time.perf_counter()
         log.info(
             "Audio %.1f s, capture %s, transcription %s",
             len(audio) / 16_000, _ms(captured - started), _ms(transcribed - captured),
         )
+        text = heard.text
         if not text:
             return "no speech found", False
         hide_in_file(text)
         log.info("Text: %s", text, extra=CONSOLE_ONLY)
+        if vocabulary.is_echo(text, hint, heard.no_speech):
+            return "only words of the hint, which nobody said", False
         text, _ = self._cleaner.clean(text)
         if not text:
             return "only filler sounds", False
@@ -816,6 +954,64 @@ class App:
         sent_at = self._injector.paste(text)
         self._words.add(text)
         return f"pasted {_ms(sent_at - released_at)} after release", True
+
+    def _current_hint(self) -> str:
+        words = tuple(self._dictionary.right_words())
+        exact = transcribe.in_use() is not None  # counts with the real tokenizer
+        if self._hint is None or self._hint[0] != (words, exact):
+            hint = vocabulary.build_hint(words, transcribe.count_tokens)
+            self._hint = ((words, exact), hint)
+        return self._hint[1]
+
+    def _hear(self, audio, hint: str) -> transcribe.Heard:
+        """With Groq if it can, else here. Logs which one it was, and how long it took."""
+        config = self._config
+        why_not_groq = None
+        if config.speech_engine != "local":
+            started = time.perf_counter()
+            try:
+                heard = self._speech.hear(audio, hint)
+            except Skipped as exc:
+                if config.speech_engine == "groq" or self._speech.has_key():
+                    why_not_groq = str(exc)
+            except ProviderError as exc:
+                why_not_groq = f"Groq failed: {exc}"
+                if exc.needs_user:
+                    self._notifier.report("Groq speech", f"Groq: {exc}")
+            except Exception as exc:
+                why_not_groq = f"Groq failed: {type(exc).__name__}: {exc}"
+            else:
+                self._notifier.solved("Groq speech")
+                log.info(
+                    "Speech: Groq %s, %s", config.groq_speech_model,
+                    _ms(time.perf_counter() - started),
+                )
+                return heard
+        started = time.perf_counter()
+        loaded = self._local_model()
+        heard = transcribe.hear(audio, hint, loaded)
+        log.info(
+            "Speech: %s on this %s, %s%s", self._model, COMPUTER,
+            _ms(time.perf_counter() - started),
+            f" (instead of Groq: {why_not_groq})" if why_not_groq else "",
+        )
+        return heard
+
+    def _local_model(self) -> transcribe.Loaded:
+        """The model here. With Groq only, it is loaded when Groq fails the first time."""
+        loaded = transcribe.in_use()
+        if loaded is None:
+            config = self._config
+            log.warning("Loading the %s model, because Groq could not be used", config.model)
+            self._notifier.report(
+                "model", f"Groq could not be used, so the speech model on this {COMPUTER} "
+                "is being loaded. This dictation takes longer.",
+            )
+            loaded = transcribe.load(config.model, config.language, config.compute_type)
+            transcribe.use(loaded)
+            self._model = config.model
+            self._notifier.solved("model")
+        return loaded
 
     def _set_state(self, new: State, note: str = "", pasted: bool = False) -> None:
         """Change state and log it. The caller holds the lock."""
@@ -837,6 +1033,11 @@ class App:
         self.on_status()
 
 
+def _state_path():
+    """Next to the config file, wherever that is."""
+    return CONFIG_PATH.with_name("state.json")
+
+
 def _run_with_ui(config: Config, with_tray: bool, has_console: bool) -> None:
     """Run the UI on this thread, the main one, and dictation on another."""
     link = HudLink()
@@ -853,6 +1054,14 @@ def _run_with_ui(config: Config, with_tray: bool, has_console: bool) -> None:
     if with_tray:
         settings = _create_settings(app, link, hud)
         tray = _start_tray(app, link, notifier, settings, has_console)
+
+        def offer_groq() -> None:
+            if ask(SLOW, "Open the Groq settings"):
+                link.post_action(lambda: settings.open("Groq"))
+
+        app.on_slow = lambda: threading.Thread(
+            target=offer_groq, name="slow message", daemon=True
+        ).start()
         if sys.platform == "win32" and hud is not None:
             from .welcome_window import show_if_new
 
@@ -990,6 +1199,9 @@ def _parse_arguments() -> argparse.Namespace:
     )
     group.add_argument("--version", action="version", version=__version__)
     group.add_argument(
+        "--compare", action="store_true", help=argparse.SUPPRESS,  # for developers
+    )
+    group.add_argument(
         "--self-test", metavar="FILE",
         help="check that all parts are there, and write the result to a file",
     )
@@ -1033,7 +1245,9 @@ def main() -> int:
         from .user_data import delete_user_data
 
         return delete_user_data()
-    if not has_console and (arguments.set_groq_key or arguments.list_words):
+    if not has_console and (
+        arguments.set_groq_key or arguments.list_words or arguments.compare
+    ):
         show_message("This needs a console. You can do it in the settings instead.")
         return 1
     try:
@@ -1047,6 +1261,10 @@ def main() -> int:
             return remove_word(arguments.remove_word)
         if arguments.list_words:
             return list_words()
+        if arguments.compare:
+            from .compare import run
+
+            return run()
     except KeyboardInterrupt:
         print("\nCancelled")
         return 1

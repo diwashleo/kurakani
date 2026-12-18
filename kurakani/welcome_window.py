@@ -24,8 +24,9 @@ POLL_MS = 200
 
 ABOUT = "Hold a key, speak, and what you said is typed where your cursor is."
 PRIVACY = (
-    f"Your voice stays on this {COMPUTER}. The text goes to Groq, an online service that tidies "
-    "it up, only if you add your own Groq key. Groq is optional."
+    f"Without a Groq key, your voice stays on this {COMPUTER}. With your own free Groq "
+    "key, the audio goes to Groq, an online service that is more accurate and faster. "
+    "Groq is optional."
 )
 
 
@@ -46,7 +47,7 @@ def show_if_new(app, root: tk.Tk | None, open_settings: Callable[[], None]) -> N
 def describe(app) -> tuple[str, float | None, bool]:
     """The text on the state of the app, the downloaded share, whether it failed."""
     startup = app.startup
-    size = MODELS.get(app.model)
+    size = MODELS.get(app.model, ("",))[0]
     size = f" (about {size})" if size else ""
     if startup is None:
         status = app.status()
