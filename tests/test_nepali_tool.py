@@ -8,7 +8,7 @@ from pathlib import Path
 
 import numpy as np
 
-from tools.nepali import models, report, scoring, storage
+from tools.nepali import fleurs, models, report, scoring, storage
 from tools.nepali.importing import plan_import
 from tools.nepali.scoring import (
     DEVANAGARI, ENGLISH, WRONG, char_errors, choose_language, english_words, normalize,
@@ -428,6 +428,87 @@ class Reporting(unittest.TestCase):
             self.assertIn("900 MB", page)
             self.assertTrue(paths[1].read_text("utf-8-sig").startswith("model,speaker,id,group"))
             self.assertIn("baseline,mixed,1,", paths[2].read_text("utf-8-sig"))
+
+
+def fleurs_clip(sentence, file, text):
+    return storage.Recording("FLEURS", f"fleurs-{sentence}-{file}", "fleurs", "ne", text,
+                             Path(f"{file}.wav"), 5.0, "FLEURS")
+
+
+class Fleurs(unittest.TestCase):
+    LIST = (
+        "1904\t111.wav\tयद्यपि, 25 देखि 30 वर्ष।\tयद्यपि 25 देखि 30 वर्ष\tय द\t124800\tMALE\n"
+        "1904\t222.wav\tयद्यपि, 25 देखि 30 वर्ष।\tx\tx\t99000\tMALE\n"
+        "1905\t333.wav\tकाठमाडौं ठूलो छ।\tx\tx\t80000\tFEMALE\n"
+        "broken line\n"
+    )
+
+    def test_list_and_choice(self):
+        clips = fleurs.read_list(self.LIST)
+        self.assertEqual([c.file for c in clips], ["111.wav", "222.wav", "333.wav"])
+        self.assertEqual(clips[0].text, "यद्यपि, 25 देखि 30 वर्ष।")
+        self.assertEqual(clips[0].samples, 124800)
+        # different sentences come before a second reader of the same sentence
+        self.assertEqual([c.file for c in fleurs.choose(clips, 2)], ["111.wav", "333.wav"])
+        self.assertEqual(len(fleurs.choose(clips, 0)), 3)
+        self.assertEqual(fleurs.clip_id(clips[2]), "fleurs-1905-333")
+
+    def test_choice_is_spread(self):
+        clips = [fleurs.Clip(str(n), f"{n}.wav", "क", 1) for n in range(100)]
+        chosen = [int(c.sentence) for c in fleurs.choose(clips, 4)]
+        self.assertEqual(chosen, [0, 25, 50, 75])
+
+    @unittest.skipUnless(importlib.util.find_spec("faster_whisper"), "needs faster-whisper")
+    def test_clips_are_read_from_the_archive(self):
+        import tarfile
+        with tempfile.TemporaryDirectory() as temporary:
+            temporary = Path(temporary)
+            tone = temporary / "tone.wav"
+            storage.write_wav(tone, np.sin(np.arange(16000) / 5).astype(np.float32) * 0.3)
+            archive = temporary / "test.tar.gz"
+            with tarfile.open(archive, "w:gz") as tar:
+                tar.add(tone, "test/333.wav")
+                tar.add(tone, "test/../../evil.wav")  # must not be written anywhere
+            clips = fleurs.read_list(self.LIST)
+            data = temporary / "data"
+            self.assertEqual(fleurs.import_clips(data, archive, [clips[2]]), 1)
+            found = storage.list_recordings(data)
+            self.assertEqual([(r.speaker, r.id, r.group, r.language) for r in found],
+                             [("FLEURS", "fleurs-1905-333", "fleurs", "ne")])
+            self.assertEqual(found[0].seconds, 1.0)
+            self.assertFalse((temporary / "evil.wav").exists())
+
+    def test_report_keeps_fleurs_apart(self):
+        extra = [fleurs_clip("1", "a", "काठमाडौं ठूलो छ"), fleurs_clip("2", "b", "नदी लामो छ")]
+        rows = rows_for({
+            "baseline": [("भोलि कहाँ", "ne"), ("भोलि मिटिङ छ", "ne"), ("I will reach Thamel soon", "en")],
+            "ngo-v2": [("भोलि कति बजे निस्कने हो", "ne"), ("भोलि meeting छ", "ne"),
+                       ("I will reach Thamel soon", "en")],
+        })
+        rows += [report.score(extra[0], "baseline", heard("काठमाडौं ठूलो छ", "ne")),
+                 report.score(extra[1], "baseline", heard("नदी छ", "hi")),
+                 report.score(extra[0], "ngo-v2", heard("काठमाडौं ठूलो", "ne")),
+                 report.score(extra[1], "ngo-v2", heard("नदी लामो छ", "ne"))]
+        summary = report.summarize(rows)
+        self.assertEqual(summary["baseline"][report.ALL].recordings, 3)
+        self.assertEqual(summary["baseline"][report.SPOKEN_NEPALI].recordings, 2)
+        self.assertEqual(summary["baseline"]["fleurs"].recordings, 2)
+        advice = report.recommend(summary, "baseline", {}, speakers=1)
+        self.assertIn("Best for Nepali: ngo-v2", advice[0])
+        self.assertIn("On the 2 FLEURS clips (read Nepali, other voices) the best is baseline", advice[1])
+        with tempfile.TemporaryDirectory() as folder:
+            page = report.write_report(Path(folder), rows, ["baseline", "ngo-v2"], "baseline",
+                                       {}, {})[0].read_text("utf-8")
+        self.assertIn("FLEURS: read Nepali by other voices", page)
+        self.assertIn("1 speaker ·", page)  # FLEURS is not counted as your speaker
+
+    def test_only_fleurs(self):
+        clip = fleurs_clip("1", "a", "काठमाडौं ठूलो छ")
+        rows = [report.score(clip, "baseline", heard("काठमाडौं ठूलो छ", "ne")),
+                report.score(clip, "ngo-v2", heard("काठमाडौं", "ne"))]
+        advice = report.recommend(report.summarize(rows), "baseline", {}, speakers=0)
+        self.assertIn("FLEURS clips (none of your own yet)", advice[0])
+        self.assertIn("Keep the current model", " ".join(advice))
 
 
 if __name__ == "__main__":

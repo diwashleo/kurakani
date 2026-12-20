@@ -13,7 +13,10 @@ from .storage import Recording
 GROUP_NAMES = {
     "nepali": "Nepali", "mixed": "Nepali with English words", "english": "English",
     "names": "Names, places and brands",
+    "fleurs": "FLEURS: read Nepali by other voices (CC-BY-4.0)",
 }
+FLEURS = "fleurs"  # extra voices, scored apart from your own sentences
+FLEURS_EXAMPLES = 20
 NEPALI_GROUPS = ("nepali", "mixed", "names")
 ALL = "all"
 SPOKEN_NEPALI = "all Nepali"  # the three groups spoken in Nepali, together
@@ -90,11 +93,13 @@ class Stats:
 
 
 def summarize(rows: list[dict]) -> dict[str, dict[str, Stats]]:
-    """Stats per model, for each group, all Nepali groups together, and everything."""
+    """Stats per model, for each group, all Nepali groups together, and all your own
+    sentences (FLEURS is kept apart)."""
     summary: dict[str, dict[str, Stats]] = {}
     for row in rows:
         groups = summary.setdefault(row["model"], {})
-        names = [row["group"], ALL] + ([SPOKEN_NEPALI] if row["group"] in NEPALI_GROUPS else [])
+        names = [row["group"]] + ([ALL] if row["group"] != FLEURS else [])
+        names += [SPOKEN_NEPALI] if row["group"] in NEPALI_GROUPS else []
         for name in names:
             groups.setdefault(name, Stats()).add(row)
     return summary
@@ -109,17 +114,28 @@ def recommend(
     speakers: int,
 ) -> list[str]:
     """Plain sentences: the best model for Nepali, whether one model is enough, and advice."""
-    nepali = {m: g[SPOKEN_NEPALI] for m, g in summary.items() if SPOKEN_NEPALI in g}
+    own = any(SPOKEN_NEPALI in g for g in summary.values())
+    key = SPOKEN_NEPALI if own else FLEURS
+    nepali = {m: g[key] for m, g in summary.items() if key in g}
     english = {m: g["english"] for m, g in summary.items() if "english" in g}
     if not nepali:
         return ["There are no recordings in Nepali yet, so nothing can be recommended."]
     best = min(nepali, key=lambda m: nepali[m].wer)
     lines = [
         f"Best for Nepali: {best}, with {_percent(nepali[best].wer)} word errors on the "
-        "sentences spoken in Nepali"
+        + ("sentences spoken in Nepali" if own else "FLEURS clips (none of your own yet)")
         + (f", against {_percent(nepali[baseline].wer)} for {baseline}." if baseline in nepali
            and best != baseline else ".")
     ]
+    fleurs = {m: g[FLEURS] for m, g in summary.items() if FLEURS in g}
+    if own and fleurs:
+        top = min(fleurs, key=lambda m: fleurs[m].wer)
+        lines.append(
+            f"On the {fleurs[top].recordings} FLEURS clips (read Nepali, other voices) the best "
+            f"is {top}, with {_percent(fleurs[top].wer)} word errors"
+            + (f", against {_percent(fleurs[baseline].wer)} for {baseline}." if baseline in fleurs
+               and top != baseline else ".")
+        )
     mixed = summary[best].get("mixed")
     if mixed and mixed.english_words:
         share = mixed.english / mixed.english_words
@@ -147,7 +163,8 @@ def recommend(
                 f"({_percent(english[baseline].wer)} word errors)."
             )
 
-    detectors = {m: g[ALL].detection for m, g in summary.items()}
+    overall = ALL if own else FLEURS
+    detectors = {m: g[overall].detection for m, g in summary.items() if overall in g}
     detector = max(detectors, key=detectors.get)
     if best == baseline:
         advice = "Keep the current model: no Nepali model does better on these recordings."
@@ -166,12 +183,12 @@ def recommend(
         )
     lines.append("Recommendation: " + advice)
 
-    base_speed = summary.get(baseline, {}).get(ALL)
+    base_speed = summary.get(baseline, {}).get(overall)
     if best != baseline and base_speed and base_speed.per_dictation:
-        factor = summary[best][ALL].per_dictation / base_speed.per_dictation
+        factor = summary[best][overall].per_dictation / base_speed.per_dictation
         if factor > 1.3:
             lines.append(f"Note: {best} is {factor:.1f} times slower than {baseline} on this computer.")
-    count = summary[best][ALL].recordings
+    count = summary[best][overall].recordings
     if speakers < 3 or count < 100:
         lines.append(
             f"These results come from {count} recordings by {speakers} "
@@ -217,7 +234,7 @@ def write_report(
     memory: dict[str, int], details: dict[str, dict],
 ) -> tuple[Path, Path, Path]:
     summary = summarize(rows)
-    speakers = len({row["speaker"] for row in rows})
+    speakers = len({row["speaker"] for row in rows if row["group"] != FLEURS})
     advice = recommend(summary, baseline, memory, speakers)
     stamp = datetime.now().strftime("%Y-%m-%d-%H%M")
     reports = folder / "reports"
@@ -272,7 +289,7 @@ def _html(rows, summary, models, advice, memory, details, speakers) -> str:
         if not present:
             continue
         best = min(present, key=lambda m: summary[m][group].wer)
-        title = GROUP_NAMES.get(group, {"all": "All sentences"}.get(group, "All sentences spoken in Nepali"))
+        title = GROUP_NAMES.get(group, {"all": "All your sentences"}.get(group, "All sentences spoken in Nepali"))
         out += [
             f"<h2>{e(title)}</h2><table><tr><th>Model</th><th>Recordings</th>"
             "<th>Word errors</th><th>Character errors</th><th>English words: English letters</th>"
@@ -294,15 +311,21 @@ def _html(rows, summary, models, advice, memory, details, speakers) -> str:
 
     out += [
         "<h2>Example outputs</h2><p class='small'>Word error rate of each output in brackets."
-        " The language a model detected is shown when it was wrong.</p>",
+        " The language a model detected is shown when it was wrong."
+        f" Only the first {FLEURS_EXAMPLES} FLEURS clips are shown; the results CSV has all.</p>",
         "<table><tr><th>Recording</th><th>Said</th>",
         *(f"<th>{e(m)}</th>" for m in models), "</tr>",
     ]
     by_recording: dict[tuple, dict] = {}
     for row in rows:
         by_recording.setdefault((row["id"], row["speaker"]), {})[row["model"]] = row
+    shown_fleurs = 0
     for (sentence_id, speaker), heard in sorted(by_recording.items()):
         first = next(iter(heard.values()))
+        if first["group"] == FLEURS:
+            shown_fleurs += 1
+            if shown_fleurs > FLEURS_EXAMPLES:
+                continue
         cells = []
         for model in models:
             row = heard.get(model)

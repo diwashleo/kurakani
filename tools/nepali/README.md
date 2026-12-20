@@ -37,6 +37,18 @@ WAV, M4A, MP3, OGG and OPUS files work, such as WhatsApp voice messages. Each au
 
 Check the list it prints. Sentences that are not in `nepali_sentences.txt` are kept too, and their group is guessed from the letters they use.
 
+## Add voices from FLEURS
+
+```powershell
+.\.venv-nepali\Scripts\python.exe -m tools.nepali --import-fleurs
+```
+
+This adds clips from the Nepali test set of [FLEURS](https://huggingface.co/datasets/google/fleurs) by Google (Conneau et al., 2022), licensed CC-BY-4.0, which allows commercial use when the source is named. It checks the licence, shows the download size (about 440 MB) and asks before it starts. The clips are read straight from the archive and saved as recordings of the speaker `FLEURS`.
+
+By default it takes 150 of the 726 clips, spread over the sentences, because each clip takes a few seconds per model. Use `--count 300` for more, or `--count 0` for all. Running it again with a larger count adds only the new clips.
+
+FLEURS is people reading Wikipedia-style sentences, with almost no English words. The report shows it as a group of its own and keeps it out of the scores of your own sentences.
+
 ## Download and convert the models
 
 ```powershell

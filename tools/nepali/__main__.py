@@ -2,6 +2,7 @@
 
     python -m tools.nepali --record-nepali
     python -m tools.nepali --import-nepali FOLDER --speaker NAME
+    python -m tools.nepali --import-fleurs [--count 150]
     python -m tools.nepali --prepare-models
     python -m tools.nepali --compare-nepali
     python -m tools.nepali --status
@@ -24,6 +25,7 @@ def main() -> int:
     task = parser.add_mutually_exclusive_group(required=True)
     task.add_argument("--record-nepali", action="store_true", help="record the test sentences")
     task.add_argument("--import-nepali", metavar="FOLDER", help="import recordings friends sent")
+    task.add_argument("--import-fleurs", action="store_true", help="add voices from the FLEURS Nepali test set")
     task.add_argument("--prepare-models", action="store_true", help="download and convert the models")
     task.add_argument("--compare-nepali", action="store_true", help="hear all recordings and write the report")
     task.add_argument("--status", action="store_true", help="show the recordings and models so far")
@@ -31,6 +33,9 @@ def main() -> int:
     parser.add_argument("--again", action="store_true", help="record sentences that were recorded before")
     parser.add_argument("--models", help="only these models, separated by commas")
     parser.add_argument("--fresh", action="store_true", help="hear every recording again")
+    parser.add_argument(
+        "--count", type=int, default=None, help="how many FLEURS clips (default 150, 0 for all 726)"
+    )
     parser.add_argument("--yes", action="store_true", help="download without asking")
     parser.add_argument("--folder", help="where recordings, models and reports are kept")
     arguments = parser.parse_args()
@@ -54,6 +59,11 @@ def main() -> int:
                 parser.error(f"{source} is not a folder")
             speaker = safe_name(arguments.speaker or source.name)
             return import_folder(source, folder, speaker, read_sentences())
+        if arguments.import_fleurs:
+            from .fleurs import DEFAULT_COUNT, import_fleurs
+
+            count = DEFAULT_COUNT if arguments.count is None else arguments.count
+            return import_fleurs(folder, count, arguments.yes)
         if arguments.prepare_models:
             from .models import prepare
 
