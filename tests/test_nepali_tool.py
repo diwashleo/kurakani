@@ -1,0 +1,376 @@
+"""The Nepali test tool for developers (tools/nepali): scoring, sentences, import, report."""
+
+import importlib.util
+import tempfile
+import unittest
+import wave
+from pathlib import Path
+
+import numpy as np
+
+from tools.nepali import models, report, scoring, storage
+from tools.nepali.importing import plan_import
+from tools.nepali.scoring import (
+    DEVANAGARI, ENGLISH, WRONG, char_errors, choose_language, english_words, normalize,
+    word_errors,
+)
+from tools.nepali.sentences import (
+    GROUPS, Sentence, find_sentence, guess_group, read_sentences,
+)
+
+
+def results_of(reference, heard):
+    return [(w.word, w.result) for w in english_words(reference, heard)]
+
+
+class Normalizing(unittest.TestCase):
+    def test_punctuation_case_and_digits(self):
+        self.assertEqual(normalize("भोलि बिहान १० बजे Meeting छ, ढिलो नगर्नू।"),
+                         "भोलि बिहान 10 बजे meeting छ ढिलो नगर्नू")
+        self.assertEqual(normalize("टिकट ३,५०० रुपैयाँ?"), "टिकट 3500 रुपैयां")
+        self.assertEqual(normalize("Sita's Wi-Fi!"), "sitas wifi")
+
+    def test_invisible_joiners_are_dropped(self):
+        self.assertEqual(normalize("पर\u094d\u200dयो"), normalize("पर्यो"))
+
+    def test_vowel_signs_stay(self):
+        self.assertEqual(normalize("गर्नुपर्ला"), "गर्नुपर्ला")
+
+
+class Errors(unittest.TestCase):
+    def test_words(self):
+        reference = "भोलि बिहान meeting छ"
+        self.assertEqual(word_errors(reference, "भोलि बिहान meeting छ।"), (0, 4))
+        self.assertEqual(word_errors(reference, "भोलि बिहान मिटिङ छ"), (1, 4))  # substituted
+        self.assertEqual(word_errors(reference, "भोलि meeting छ"), (1, 4))  # missing
+        self.assertEqual(word_errors(reference, "भोलि बिहान बिहान meeting छ"), (1, 4))  # extra
+        self.assertEqual(word_errors(reference, ""), (4, 4))
+        self.assertAlmostEqual(word_errors(reference, "भोलि").rate, 0.75)
+
+    def test_characters(self):
+        self.assertEqual(char_errors("abc", "abd"), (1, 3))
+        self.assertEqual(char_errors("नगर्नू", "नगर्नु"), (1, 6))
+
+    def test_alignment(self):
+        self.assertEqual(
+            scoring.align(list("abc"), list("axcd")),
+            [("ok", 0, 0), ("sub", 1, 1), ("ok", 2, 2), ("ins", None, 3)],
+        )
+
+
+class EnglishWords(unittest.TestCase):
+    def test_kept_in_english_letters(self):
+        self.assertEqual(
+            results_of("आज office मा internet slow छ।", "आज office मा Internet slow छ"),
+            [("office", ENGLISH), ("internet", ENGLISH), ("slow", ENGLISH)],
+        )
+
+    def test_written_in_devanagari(self):
+        self.assertEqual(
+            results_of(
+                "मेरो laptop फेरि hang भयो, restart गर्नुपर्ला।",
+                "मेरो ल्यापटप फेरि ह्याङ भयो रिस्टार्ट गर्नुपर्ला",
+            ),
+            [("laptop", DEVANAGARI), ("hang", DEVANAGARI), ("restart", DEVANAGARI)],
+        )
+        self.assertEqual(
+            results_of("आज मलाई headache भइरहेको छ", "आज मलाई हेडेक भइरहेको छ"),
+            [("headache", DEVANAGARI)],
+        )
+
+    def test_missing_or_different_is_wrong(self):
+        self.assertEqual(
+            results_of("WiFi को password के हो?", "को पासवर्ड के हो"),
+            [("wifi", WRONG), ("password", DEVANAGARI)],
+        )
+        self.assertEqual(results_of("यो file पठाऊ", "यो किताब पठाऊ"), [("file", WRONG)])
+
+    def test_joined_or_split_with_a_nepali_word(self):
+        self.assertEqual(
+            results_of("WiFi को password के हो?", "वाइफाइको पासवर्ड के हो"),
+            [("wifi", DEVANAGARI), ("password", DEVANAGARI)],
+        )
+        found = english_words("यो video Facebook मा post गर", "यो भिडियो फेस बुकमा पोस्ट गर")
+        self.assertEqual(found[1], ("facebook", DEVANAGARI, "फेसबुकमा"))
+        self.assertEqual(
+            results_of("eSewa बाट पठाएँ, Khalti मा हेर", "इसेवाबाट पठाएँ खल्तीमा हेर"),
+            [("esewa", DEVANAGARI), ("khalti", DEVANAGARI)],
+        )
+
+    def test_names_in_english_sentences(self):
+        self.assertEqual(
+            results_of("I will reach Thamel soon.", "I will reach ठमेल soon"),
+            [("i", ENGLISH), ("will", ENGLISH), ("reach", ENGLISH), ("thamel", DEVANAGARI),
+             ("soon", ENGLISH)],
+        )
+
+    def test_scripts(self):
+        self.assertEqual(scoring.script("meeting"), "latin")
+        self.assertEqual(scoring.script("मिटिङ"), "devanagari")
+        self.assertEqual(scoring.script("10"), "other")
+
+
+class Detection(unittest.TestCase):
+    def test_only_english_or_nepali(self):
+        self.assertEqual(choose_language({"en": 0.9, "ne": 0.05}), "en")
+        self.assertEqual(choose_language({"hi": 0.6, "en": 0.3}), "ne")  # Hindi counts
+        self.assertEqual(choose_language({"en": 0.4, "hi": 0.25, "mr": 0.2, "ne": 0.1}), "ne")
+        self.assertEqual(choose_language({"en": 0.4, "ja": 0.35, "ne": 0.2}), "en")
+
+
+class Sentences(unittest.TestCase):
+    def setUp(self):
+        self.sentences = read_sentences()
+
+    def test_the_groups(self):
+        counts = {group: 0 for group in GROUPS}
+        for sentence in self.sentences:
+            counts[sentence.group] += 1
+        self.assertEqual(counts, {"nepali": 15, "mixed": 20, "english": 10, "names": 5})
+        self.assertEqual(len({s.id for s in self.sentences}), 50)
+        self.assertEqual(self.sentences[15].id, "mixed-01")
+
+    def test_scripts_fit_the_groups(self):
+        for sentence in self.sentences:
+            kinds = {scoring.script(w) for w in scoring.words(sentence.text)}
+            with self.subTest(sentence.id):
+                if sentence.group == "nepali":
+                    self.assertNotIn("latin", kinds)
+                elif sentence.group == "english":
+                    self.assertNotIn("devanagari", kinds)
+                elif sentence.group == "mixed":
+                    self.assertTrue({"latin", "devanagari"} <= kinds)
+                else:
+                    self.assertIn("devanagari", kinds)
+                self.assertEqual(sentence.language, "en" if sentence.group == "english" else "ne")
+
+    def test_find_and_guess(self):
+        self.assertEqual(find_sentence("wifi को PASSWORD के हो", self.sentences).id, "mixed-14")
+        self.assertIsNone(find_sentence("नयाँ वाक्य", self.sentences))
+        self.assertEqual(guess_group("नयाँ वाक्य"), "nepali")
+        self.assertEqual(guess_group("नयाँ phone"), "mixed")
+        self.assertEqual(guess_group("A new phone"), "english")
+
+    def test_mistakes_in_the_file_are_named(self):
+        with tempfile.TemporaryDirectory() as folder:
+            path = Path(folder, "list.txt")
+            path.write_text("[nepali]\nएक\n[hindi]\nदो\n", "utf-8")
+            with self.assertRaisesRegex(ValueError, "line 3: unknown group"):
+                read_sentences(path)
+
+
+def write_tone(path: Path, rate=16_000, channels=1, seconds=1.0):
+    samples = (np.sin(np.arange(int(rate * seconds)) / 10) * 8000).astype("<i2")
+    with wave.open(str(path), "wb") as file:
+        file.setnchannels(channels)
+        file.setsampwidth(2)
+        file.setframerate(rate)
+        file.writeframes(np.repeat(samples, channels).tobytes())
+
+
+class Importing(unittest.TestCase):
+    def setUp(self):
+        self.sentences = read_sentences()
+        temporary = tempfile.TemporaryDirectory()
+        self.addCleanup(temporary.cleanup)
+        self.source = Path(temporary.name)
+
+    def touch(self, *names):
+        for name in names:
+            (self.source / name).write_bytes(b"")
+
+    def test_text_beside_each_file(self):
+        self.touch("a.ogg", "b.m4a")
+        (self.source / "a.txt").write_text("WiFi को password के हो?", "utf-8")
+        (self.source / "b.txt").write_text("\ufeffएउटा नयाँ वाक्य", "utf-8")
+        planned, problems = plan_import(self.source, self.sentences)
+        self.assertEqual(problems, [])
+        self.assertEqual([p.sentence.id for p in planned], ["mixed-14", "imported-b"])
+        self.assertEqual(planned[1].sentence, Sentence("imported-b", "nepali", "ne", "एउटा नयाँ वाक्य"))
+
+    def test_sentence_id_as_name(self):
+        self.touch("names-02.mp3", "English-03.WAV")
+        planned, problems = plan_import(self.source, self.sentences)
+        self.assertEqual(problems, [])
+        self.assertEqual([p.sentence.id for p in planned], ["english-03", "names-02"])
+
+    def test_one_list_in_the_order_of_the_files(self):
+        self.touch("PTT-2.opus", "PTT-10.opus", "PTT-1.opus")
+        (self.source / "sentences.txt").write_text(
+            "# from Sita\n[mixed]\nWiFi को password के हो?\n\nनयाँ वाक्य\nI have a new phone\n",
+            "utf-8",
+        )
+        planned, problems = plan_import(self.source, self.sentences)
+        self.assertEqual(problems, [])
+        self.assertEqual(
+            [(p.audio.name, p.sentence.id, p.sentence.group) for p in planned],
+            [("PTT-1.opus", "mixed-14", "mixed"), ("PTT-2.opus", "imported-ptt-2", "nepali"),
+             ("PTT-10.opus", "imported-ptt-10", "english")],
+        )
+
+    def test_files_without_text_are_named(self):
+        self.touch("1.ogg", "2.ogg", "notes.pdf")
+        (self.source / "list.txt").write_text("एक वाक्य\n", "utf-8")
+        planned, problems = plan_import(self.source, self.sentences)
+        self.assertEqual(planned, [])
+        self.assertIn("list.txt has 1 sentences, but 2 audio files have no text of their own",
+                      problems)
+        self.assertIn("no text for 2.ogg", problems)
+
+    @unittest.skipUnless(importlib.util.find_spec("faster_whisper"), "needs faster-whisper")
+    def test_import_converts_to_16_khz_mono(self):
+        from tools.nepali.importing import import_folder
+
+        write_tone(self.source / "mixed-01.wav", rate=44_100, channels=2, seconds=2.0)
+        with tempfile.TemporaryDirectory() as data:
+            import_folder(self.source, Path(data), "sita", self.sentences)
+            [recording] = storage.list_recordings(Path(data))
+            self.assertEqual((recording.key, recording.group, recording.source),
+                             ("sita/mixed-01", "mixed", "mixed-01.wav"))
+            self.assertAlmostEqual(recording.seconds, 2.0, places=1)
+            self.assertEqual(len(storage.read_wav(recording.wav)), 32_000)
+
+
+class Storage(unittest.TestCase):
+    def test_wav_round_trip(self):
+        audio = np.linspace(-1, 1, 16_000, dtype=np.float32)
+        with tempfile.TemporaryDirectory() as folder:
+            path = Path(folder, "a.wav")
+            storage.write_wav(path, audio)
+            self.assertLess(np.abs(storage.read_wav(path) - audio).max(), 1e-3)
+            write_tone(path, rate=8_000)
+            with self.assertRaisesRegex(ValueError, "not 16 kHz"):
+                storage.read_wav(path)
+
+    def test_never_inside_the_project(self):
+        with self.assertRaisesRegex(ValueError, "inside the project"):
+            storage.data_folder(str(storage.PROJECT / "recordings"))
+        self.assertEqual(storage.DEFAULT_FOLDER.name, "kurakani-nepali")
+        self.assertNotIn(storage.PROJECT, storage.data_folder().parents)
+
+    def test_speaker_names(self):
+        self.assertEqual(storage.safe_name(" Sita Rai "), "Sita-Rai")
+        self.assertEqual(storage.safe_name("सीता"), "सीता")
+        with self.assertRaises(ValueError):
+            storage.safe_name("../")
+
+
+class Models(unittest.TestCase):
+    def test_licences(self):
+        self.assertTrue(models.licence_allows("MIT"))
+        self.assertTrue(models.licence_allows("apache-2.0"))
+        self.assertFalse(models.licence_allows("cc-by-nc-4.0"))
+        self.assertFalse(models.licence_allows(None))
+
+    def test_only_what_conversion_needs(self):
+        files = ["config.json", "model.safetensors", "ggml/x-f16.bin", "mlx-4bit/config.json",
+                 "mlx-4bit/weights.safetensors", "eval/summary.json", "tokenizer.json",
+                 "README.md", "preprocessor_config.json"]
+        self.assertEqual(
+            models.files_to_fetch(models.MODELS[2], files),
+            ["config.json", "model.safetensors", "tokenizer.json", "preprocessor_config.json"],
+        )
+        ready = ["config.json", "model.bin", "vocabulary.json", "README.md"]
+        self.assertEqual(models.files_to_fetch(models.MODELS[0], ready),
+                         ["config.json", "model.bin", "vocabulary.json"])
+
+
+def recording(sentence_id, group, text, speaker="sita"):
+    return storage.Recording(speaker, sentence_id, group, GROUPS[group], text,
+                             Path(f"{sentence_id}.wav"), 2.0, "recorded")
+
+
+RECORDINGS = [
+    recording("nepali-01", "nepali", "भोलि कति बजे निस्कने हो?"),
+    recording("mixed-01", "mixed", "भोलि meeting छ"),
+    recording("english-01", "english", "I will reach Thamel soon."),
+]
+
+
+def heard(text, detected, seconds=1.0):
+    return {"text": text, "detected": detected, "seconds": seconds}
+
+
+def rows_for(outputs):
+    """outputs: model -> three (text, detected) pairs, in the order of RECORDINGS."""
+    return [
+        report.score(r, model, heard(*answer))
+        for model, answers in outputs.items() for r, answer in zip(RECORDINGS, answers)
+    ]
+
+
+class Reporting(unittest.TestCase):
+    def test_scores_per_group(self):
+        rows = rows_for({"baseline": [
+            ("भोलि, कति बजे निस्कने हो", "ne"), ("भोलि मिटिङ छ", "en"),
+            ("I will reach Thamel soon", "en"),
+        ]})
+        summary = report.summarize(rows)["baseline"]
+        self.assertEqual(summary["nepali"].wer, 0.0)
+        self.assertAlmostEqual(summary["mixed"].wer, 1 / 3)
+        self.assertEqual((summary["mixed"].english, summary["mixed"].devanagari), (0, 1))
+        self.assertEqual(summary["mixed"].detection, 0.0)
+        self.assertEqual(summary[report.SPOKEN_NEPALI].recordings, 2)
+        self.assertAlmostEqual(summary[report.ALL].detection, 2 / 3)
+        self.assertEqual(rows[1]["english_words"], "meeting=मिटिङ")
+
+    def test_one_model_is_enough(self):
+        rows = rows_for({
+            "baseline": [("भोलि कहाँ", "ne"), ("भोलि मिटिङ छ", "ne"), ("I will reach Thamel soon", "en")],
+            "ngo-v2": [("भोलि कति बजे निस्कने हो", "ne"), ("भोलि meeting छ", "ne"),
+                       ("I will reach Thamel soon", "en")],
+        })
+        advice = report.recommend(report.summarize(rows), "baseline", {}, speakers=1)
+        self.assertIn("Best for Nepali: ngo-v2", advice[0])
+        self.assertIn("ngo-v2 wrote 100.0% of the English words", advice[1])
+        self.assertIn("about as well as the baseline", advice[2])
+        self.assertIn("Recommendation: Use only ngo-v2", advice[3])
+        self.assertIn("by 1 speaker.", advice[-1])
+
+    def test_two_models_and_slower(self):
+        rows = rows_for({
+            "baseline": [("भोलि कहाँ", "ne"), ("भोलि मिटिङ छ", "en"), ("I will reach Thamel soon", "en")],
+            "ngo-v3": [("भोलि कति बजे निस्कने हो", "ne"), ("भोलि meeting छ", "ne"),
+                       ("आई विल रिच ठमेल सुन", "en")],
+        })
+        for row in rows:
+            row["seconds"] = 3.0 if row["model"] == "ngo-v3" else 1.0
+        advice = report.recommend(
+            report.summarize(rows), "baseline", {"baseline": 1000, "ngo-v3": 2000}, speakers=3
+        )
+        self.assertIn("No Nepali model handles English sentences as well", advice[2])
+        self.assertIn(
+            "Use ngo-v3 for Nepali and keep baseline for English. Choose between them with "
+            "the language detection of ngo-v3", advice[3],
+        )
+        self.assertIn("about 3,000 MB", advice[3])
+        self.assertIn("3.0 times slower", advice[4])
+
+    def test_baseline_stays(self):
+        rows = rows_for({
+            "baseline": [("भोलि कति बजे निस्कने हो", "ne"), ("भोलि meeting छ", "ne"),
+                         ("I will reach Thamel soon", "en")],
+            "himalaya": [("भोलि कहाँ", "ne"), ("भोलि मिटिङ छ", "ne"), ("आई विल", "ne")],
+        })
+        advice = report.recommend(report.summarize(rows), "baseline", {}, speakers=1)
+        self.assertIn("Recommendation: Keep the current model", advice[3])
+
+    def test_files_are_written(self):
+        rows = rows_for({"baseline": [
+            ("भोलि <b>कति</b>", "ne"), ("भोलि मिटिङ छ", "ne"), ("I will reach Thamel soon", "en"),
+        ]})
+        with tempfile.TemporaryDirectory() as folder:
+            paths = report.write_report(
+                Path(folder), rows, ["baseline"], "baseline", {"baseline": 900},
+                {"baseline": {"repo": "x/y", "licence": "mit", "size_mb": 800}},
+            )
+            page = paths[0].read_text("utf-8")
+            self.assertIn("&lt;b&gt;कति&lt;/b&gt;", page)  # escaped
+            self.assertIn("Nepali with English words", page)
+            self.assertIn("900 MB", page)
+            self.assertTrue(paths[1].read_text("utf-8-sig").startswith("model,speaker,id,group"))
+            self.assertIn("baseline,mixed,1,", paths[2].read_text("utf-8-sig"))
+
+
+if __name__ == "__main__":
+    unittest.main()

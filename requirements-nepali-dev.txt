@@ -1,0 +1,9 @@
+# For the Nepali test tool only (tools/nepali). Not part of the app.
+# The packages that convert the models to CTranslate2, and measure memory.
+# Install them in an environment of their own, so that the app's stays as it is:
+#   uv venv .venv-nepali --python 3.11
+#   uv pip install --python .venv-nepali -r requirements-nepali-dev.txt
+-r requirements.txt
+psutil==7.2.2
+torch==2.16.0
+transformers==5.27.1

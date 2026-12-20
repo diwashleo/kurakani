@@ -1,0 +1,67 @@
+# Test sentences for the Nepali test tool. For developers only.
+#
+# Each group starts with a line like [nepali]. One sentence per line.
+# Lines that start with # are notes and are not read.
+# English words are written in English letters, the way Kurakani should write them.
+# Numbers are written as digits, the way most people type them.
+#
+# Groups: nepali (spoken in Nepali), mixed (Nepali with English words),
+# english (spoken in English), names (Nepali with names of people, places and brands).
+
+[nepali]
+भोलि बिहान कति बजे निस्कने हो?
+म अलि ढिलो आउँछु, तिमीहरू खाना खाइसक।
+आमालाई भनिदेऊ, म आइतबार घर आउँछु।
+यो महिनाको घरभाडा कहिलेसम्म तिर्नुपर्छ?
+बाटोमा एकदमै जाम छ, आधा घण्टा जति लाग्छ होला।
+हिजो राति पानी परेर बत्ती गएको थियो।
+मलाई २ किलो आलु र १ किलो प्याज ल्याइदेऊ न।
+उसको बिहे मंसिर १५ गते हो रे।
+तिम्रो बहिनी अहिले कति कक्षामा पढ्छे?
+खाना खायौ? म त भर्खर उठेँ।
+यो बस कलंकी हुँदै जान्छ कि जाँदैन?
+दसैँमा घर जाने टिकट ३,५०० रुपैयाँ पर्‍यो।
+ठिकै छ, म ५ मिनेटमा तल झर्छु।
+आज कति गते हो? मलाई त बिर्सिएछ।
+हजुरआमाको तबियत अहिले कस्तो छ?
+
+[mixed]
+भोलि बिहान १० बजे meeting छ, ढिलो नगर्नू।
+मेरो laptop फेरि hang भयो, restart गर्नुपर्ला।
+त्यो file मलाई email मा पठाइदेऊ न।
+आज office मा internet एकदमै slow छ।
+boss ले report शुक्रबारसम्म submit गर्नू भन्नुभएको छ।
+मेरो phone को battery छिट्टै सकिन्छ, charger ल्याएका छौ?
+यो video Facebook मा post गरिदेऊ न।
+TikTok मा त्यो trend एकदमै viral भएको छ।
+Instagram मा तिम्रो photo मा comment गरेको छु, हेर है।
+online order गरेको जुत्ता अझै deliver भएको छैन।
+यो shirt को size medium हो कि large?
+sale मा सबै सामानमा discount दिएको छ रे।
+password बिर्सिएँ, account नै खोल्न सकिनँ।
+WiFi को password के हो?
+app update गरेपछि login नै हुँदैन।
+आज मलाई headache भइरहेको छ, leave लिन्छु होला।
+client सँग call सकिएपछि म तिमीलाई message गर्छु।
+यो project को deadline अर्को हप्ता हो।
+bank जानुपर्दैन, mobile banking बाट transfer गरिदिन्छु।
+weekend मा friends सँग movie हेर्न जाने plan छ।
+
+[english]
+I will reach Thamel in about 20 minutes.
+Can you send me Sita's number before the meeting?
+We are planning a trip to Pokhara next weekend.
+Ramesh said the office in Lalitpur is closed tomorrow.
+The flight from Kathmandu to Bhairahawa got delayed again.
+Please book a table in Jhamsikhel for 7 people.
+My cousin Anisha just moved to Biratnagar for work.
+Let's meet at Durbar Marg after lunch.
+Did Bikash finish the design for the Chitwan client?
+The traffic near Koteshwor is really bad today.
+
+[names]
+eSewa बाट पैसा पठाएँ, Khalti मा आयो कि आएन हेर त।
+सुनिता दिदी पोखराबाट काठमाडौं आउँदै हुनुहुन्छ।
+Pathao बोलाएर बानेश्वर जाऊँ, ढिलो भइसक्यो।
+Daraz मा order गरेको सामान विराटनगर पुग्न ३ दिन लाग्छ रे।
+प्रकाशले Foodmandu बाट ललितपुरमा मम order गर्‍यो।

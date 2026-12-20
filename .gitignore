@@ -47,3 +47,6 @@ model.bin
 *.ogg
 *.opus
 *.webm
+
+# The Nepali test tool keeps its own environment
+.venv-nepali/
