@@ -5,20 +5,26 @@ Hold a key, speak, release, and clean text appears at your cursor.
 Kurakani works in any app where you can paste text. The speech recognition runs on your
 own computer, or on Groq if you add a free Groq key.
 
+It runs on **Windows** and on **Macs with Apple Silicon**. It understands **English only**
+for now.
+
 ## Download and install
 
-For Windows 11 on a 64-bit Intel or AMD PC. Windows 10 has not been tested. You need a
-microphone, but not Python.
+Open the [latest release](https://github.com/diwashleo/kurakani/releases/latest). It has one
+download for each system. You need a microphone, but not Python.
 
-1. Open the [latest release](https://github.com/diwashleo/kurakani/releases/latest) and
-   download `KurakaniSetup-<version>.exe`.
+### Windows
+
+For Windows 11 on a 64-bit Intel or AMD PC. Windows 10 has not been tested.
+
+1. Download `KurakaniSetup-<version>.exe`.
 2. Run it. It installs for your user only and does not need administrator rights.
 3. Keep **Launch Kurakani** ticked and click **Finish**.
 
 The first start downloads the speech model (about 1.6 GB). A small window shows the progress
 and tells you when Kurakani is ready.
 
-### "Windows protected your PC"
+#### "Windows protected your PC"
 
 Windows SmartScreen will probably show this warning. Kurakani is not code-signed yet, so
 Windows does not know who made it and cannot vouch for it.
@@ -36,20 +42,69 @@ Get-FileHash .\KurakaniSetup-*.exe
 Keep your antivirus on. If it blocks the file, please
 [report it](https://github.com/diwashleo/kurakani/issues) instead of turning it off.
 
-### Update or uninstall
+### Mac (Apple Silicon)
 
-- **Update:** Kurakani checks for a new version when it starts and once a day. When there is
-  one, it shows a notification and an **Update available** item in the tray menu, which opens
-  the download page. Nothing is downloaded or installed by itself. Run the installer of the new
-  version: your settings and Groq key are kept.
-- **Uninstall:** in Windows Settings > Apps > Installed apps. It asks whether to delete your
+For Macs with an M1 chip or newer, on macOS 13 or later. It does not run on Intel Macs.
+
+1. Download `Kurakani-<version>-mac.dmg` and open it.
+2. Drag **Kurakani** onto the **Applications** folder.
+3. Open Kurakani from your Applications folder.
+
+The first start downloads the speech model (about 1.6 GB). The welcome window shows the
+progress and tells you when Kurakani is ready.
+
+#### "Kurakani" cannot be opened, or Apple cannot check it
+
+Kurakani is not notarized by Apple yet, so macOS cannot check who made it. If you downloaded
+the file from the link above and trust this project:
+
+1. Click **Done** in the message.
+2. Open **System Settings > Privacy & Security** and scroll down.
+3. Click **Open Anyway** next to Kurakani, then confirm.
+
+You only need to do this once. To check your download, compare its SHA-256 with the one in
+the release notes:
+
+```sh
+shasum -a 256 ~/Downloads/Kurakani-*-mac.dmg
+```
+
+#### The three permissions
+
+The welcome window asks for these. Turn each one on in System Settings when it asks:
+
+- **Microphone**, to hear you while you hold the key.
+- **Input Monitoring**, to notice the key in every app.
+- **Accessibility**, to paste the text where your cursor is.
+
+If the window says so, click **Restart Kurakani**. You can open the window again from the
+menu bar icon: **Permissions and help**.
+
+### Update
+
+Kurakani checks for a new version when it starts and once a day, on Windows and on Mac. When
+there is one, it shows a notification and an **Update available** item in the tray or menu
+bar menu, which opens the download page. Nothing is downloaded or installed by itself.
+
+- **Windows:** run the installer of the new version.
+- **Mac:** quit Kurakani, open the new disk image and drag Kurakani onto Applications again.
+  Choose **Replace**.
+
+Your settings and Groq key are kept.
+
+### Uninstall
+
+- **Windows:** in Windows Settings > Apps > Installed apps. It asks whether to delete your
   settings, saved Groq key, logs and speech models too. They are kept if you choose **No**.
+- **Mac:** first click **Remove key** in the settings if you saved a Groq key, and turn off
+  **Start on login**. Quit Kurakani and drag it from Applications to the Trash. To delete
+  your settings, logs and models too, delete the folders listed under [Files](#files).
 
 ## Status
 
 - **Windows:** tested on Windows 11.
-- **macOS:** the code is there, but nobody has run it on a Mac yet.
-- **Language:** English only. Nepali is planned.
+- **Mac:** tested on Macs with Apple Silicon.
+- **Language:** English only for now. Nepali is planned.
 
 ## Features
 
@@ -70,17 +125,20 @@ Keep your antivirus on. If it blocks the file, please
 ## Use
 
 1. Click where you want the text.
-2. Hold **Right Ctrl** and speak.
+2. Hold **Right Ctrl** on Windows, or **Right Option** on a Mac, and speak.
 3. Release the key. The text is pasted a moment later.
 
 - A tap shorter than 0.3 seconds is ignored.
 - Pressing another key while you hold the hotkey cancels the recording. Shortcuts such as
   Right Ctrl+C still work.
-- To quit, right-click the tray icon and choose **Quit**.
+- To quit, right-click the tray icon on Windows, or click the menu bar icon on a Mac, and
+  choose **Quit**.
 
-### Tray icon
+### Tray and menu bar icon
 
-Windows may hide the icon behind the **^** arrow. Drag it to the taskbar to keep it visible.
+On Windows the icon is in the tray. Windows may hide it behind the **^** arrow. Drag it to the
+taskbar to keep it visible. On a Mac it is in the menu bar, and Kurakani has no Dock icon.
+While Kurakani is not muted, macOS shows that the microphone is in use.
 
 | Icon | Meaning |
 | --- | --- |
@@ -94,7 +152,8 @@ is out, the menu also shows **Update available**.
 
 ### Settings
 
-Double-click the tray icon. Click **Save** or press Ctrl+S to apply your changes.
+Double-click the tray icon on Windows. On a Mac, click the menu bar icon and choose **Open
+settings**. Click **Save** or press Ctrl+S (Cmd+S on a Mac) to apply your changes.
 
 - **General:** hotkey, pre-roll (sound from just before you press the key), HUD, live
   preview, start on login, and the check for updates.
@@ -168,7 +227,7 @@ The **Groq** page shows which models are used. If Groq retires one, Kurakani swi
 the best model Groq still has and remembers it. If there is none, it uses your computer
 for speech and the built-in rules for cleanup, and tells you once to update Kurakani.
 
-The key is stored in Windows Credential Manager, never in a file. **Remove key** deletes it.
+The key is stored in Windows Credential Manager or the macOS Keychain, never in a file. **Remove key** deletes it.
 Groq limits how much you can use it for free. When you reach the limit, Kurakani uses your
 computer for a while.
 
@@ -209,16 +268,13 @@ Only whole words are replaced, and capital letters do not matter: "flow" does no
 
 ## Files
 
-| What | Where |
-| --- | --- |
-| Settings | `%LOCALAPPDATA%\kurakani\config.json` |
-| Word count | `%LOCALAPPDATA%\kurakani\stats.json` |
-| Speed check and update notice | `%LOCALAPPDATA%\kurakani\state.json` |
-| Log | `%LOCALAPPDATA%\kurakani\Logs\kurakani.log` |
-| Downloaded models | `%LOCALAPPDATA%\kurakani\Cache\models` |
-
-On macOS, the settings and word count are in `~/Library/Application Support/kurakani`, the
-log is in `~/Library/Logs/kurakani`, and the models are in `~/Library/Caches/kurakani`.
+| What | Windows | Mac |
+| --- | --- | --- |
+| Settings | `%LOCALAPPDATA%\kurakani\config.json` | `~/Library/Application Support/kurakani/config.json` |
+| Word count | `%LOCALAPPDATA%\kurakani\stats.json` | `~/Library/Application Support/kurakani/stats.json` |
+| Speed check and update notice | `%LOCALAPPDATA%\kurakani\state.json` | `~/Library/Application Support/kurakani/state.json` |
+| Log | `%LOCALAPPDATA%\kurakani\Logs\kurakani.log` | `~/Library/Logs/kurakani/kurakani.log` |
+| Downloaded models | `%LOCALAPPDATA%\kurakani\Cache\models` | `~/Library/Caches/kurakani/models` |
 
 A few settings are only in `config.json`, such as the delays below and the Groq models
 (`groq_speech_model` for speech, `groq_model` for cleanup). Restart Kurakani after you edit
@@ -228,8 +284,9 @@ that file.
 
 **No microphone, or only silence**
 
-- In Windows Settings > Privacy & security > Microphone, turn on **Microphone access** and
-  **Let desktop apps access your microphone**.
+- Windows: in Windows Settings > Privacy & security > Microphone, turn on **Microphone
+  access** and **Let desktop apps access your microphone**.
+- Mac: in System Settings > Privacy & Security > Microphone, turn on Kurakani.
 - Choose another microphone in Kurakani's settings, under **Transcription**.
 
 **The text is not pasted**
@@ -238,14 +295,19 @@ that file.
 - If your old clipboard is pasted instead, set `restore_delay_ms` in `config.json` to `1000`.
 - If nothing appears, set `paste_delay_ms` to `150`.
 
+**On a Mac, the key does nothing or nothing is pasted**
+
+- Click the menu bar icon and choose **Permissions and help**. Turn on what it shows as
+  missing, then click **Restart Kurakani**.
+
 **It does not work in one app**
 
-- The app may be running as administrator. Windows then blocks Kurakani. Run that app
+- Windows: the app may be running as administrator. Windows then blocks Kurakani. Run that app
   normally, or start Kurakani as administrator too.
 
 **"Kurakani is already running"**
 
-- Look for its icon in the system tray, also behind the **^** arrow.
+- Look for its icon in the system tray, also behind the **^** arrow, or in the Mac menu bar.
 
 **Wrong words**
 
@@ -337,7 +399,13 @@ powershell -ExecutionPolicy Bypass -File .\build.ps1
 
 It runs the tests, builds and checks the app, and writes the installer to `dist`.
 
-## macOS (untested)
+### Build the Mac app
+
+GitHub Actions builds `Kurakani-<version>-mac.dmg` from `main` on Apple Silicon Macs (see
+`.github/workflows/mac.yml`). It runs the tests, builds and checks the app, and tries a
+dictation from the disk image. On a Mac you can run `bash build_mac.sh` yourself.
+
+### Run from source on a Mac
 
 You need Python 3.11 with Tk. In Terminal, in the project folder:
 
@@ -357,8 +425,11 @@ Terminal. A Groq key is stored in the macOS Keychain.
 start_kurakani.pyw       Starts Kurakani without a console window
 requirements.txt         The Python packages it needs
 requirements-build.txt   Exact versions of everything in the Windows app
+requirements-build-mac.txt  Exact versions of everything in the Mac app
 build.ps1                Builds the Windows installer
-installer/               What build.ps1 uses: PyInstaller and Inno Setup files, licences
+build_mac.sh             Builds the Mac disk image
+installer/               What the builds use: PyInstaller, Inno Setup and Mac files, licences
+.github/workflows/       Builds and checks the Mac app on GitHub
 kurakani/
   __init__.py            The version number
   main.py                Starts the app and controls each dictation
@@ -372,17 +443,25 @@ kurakani/
   cleanup.py             Text cleanup with Groq or rules
   dictionary.py          Personal dictionary
   inject.py              Pastes the text and restores the clipboard
+  paste_windows.py       Clipboard and paste shortcut on Windows
+  paste_macos.py         Clipboard and paste shortcut on macOS
   hotkey.py              Watches the hotkey
+  hotkey_rules.py        What the hotkey does, on both systems
+  hotkey_windows.py      The hotkey on Windows
+  hotkey_macos.py        The hotkey on macOS
+  keys_macos.py          Key codes of a Mac keyboard
+  permissions.py         The permissions macOS asks for
   hud.py                 HUD animation, shared by both systems
   hud_geometry.py        HUD sizes, colours and bar heights
   hud_windows.py         HUD window on Windows
-  hud_macos.py           HUD window on macOS (untested)
-  tray.py                Tray icon and its menu
+  hud_macos.py           HUD window on macOS
+  tray.py                Tray icon and its menu on Windows
+  tray_macos.py          Menu bar icon and its menu on macOS
   settings.py            Checks and saves settings
   settings_window.py     The settings window
   welcome_window.py      The window for new users, with the download progress
   ui.py                  Looks shared by these windows
-  settings_process.py    Runs the settings window separately on macOS (untested)
+  settings_process.py    Runs the settings window separately on macOS
   config.py              Reads and writes config.json
   stats.py               Counts pasted words
   desktop.py             Notifications, start on login, single copy
@@ -396,6 +475,7 @@ tests/
   test_cleanup.py        Text cleanup and config file
   test_dictionary.py     Personal dictionary
   test_installed.py      First run, test folder and start on login of the installed app
+  test_macos.py          The parts for macOS (most run on a Mac only)
   test_settings.py       Settings and live changes
   test_updates.py        The check for a new version
 ```

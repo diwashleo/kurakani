@@ -63,6 +63,19 @@ class NewerRelease(unittest.TestCase):
         )
         self.assertIsNone(updates.newer_release(release(assets=[]), current="1.1.0"))
 
+    def test_one_release_for_both_systems(self):
+        both = release(assets=[
+            {"name": "KurakaniSetup-1.2.0.exe"}, {"name": "Kurakani-1.2.0-mac.dmg"},
+        ])
+        for installer in (".exe", ".dmg"):
+            with self.subTest(installer), mock.patch.object(updates, "INSTALLER", installer):
+                self.assertEqual(
+                    updates.newer_release(both, current="1.1.3").version, "1.2.0"
+                )
+                self.assertEqual(
+                    updates.newer_release(both, current="1.1.3-beta.1").version, "1.2.0"
+                )
+
     def test_only_opens_kurakani_pages(self):
         found = updates.newer_release(
             release(html_url="https://example.com/download"), current="1.1.0"

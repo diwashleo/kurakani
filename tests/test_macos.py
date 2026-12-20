@@ -261,6 +261,21 @@ class MenuBar(unittest.TestCase):
         self.assertEqual(posted, actions)
         self.assertFalse(items[0].isEnabled())
 
+    def test_update_item(self):
+        from kurakani import tray_macos
+        from kurakani.tray_macos import MacTray
+
+        posted = []
+        status = Status(Look.IDLE, "Ready", False)
+        tray = MacTray(lambda: status, posted.append, *["x"] * 5)
+        self.assertTrue(tray._update.isHidden())
+        with mock.patch.object(tray_macos.AppHelper, "callAfter", lambda f: f()):
+            tray.show_update("Update available: version 1.2.0", "open page")
+        self.assertFalse(tray._update.isHidden())
+        self.assertEqual(tray._update.title(), "Update available: version 1.2.0")
+        tray._target.choose_(tray._update)
+        self.assertEqual(posted, ["open page"])  # carried out on the UI thread
+
 
 class Programs(unittest.TestCase):
     def test_helper_command(self):
