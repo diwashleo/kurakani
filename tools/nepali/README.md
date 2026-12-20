@@ -21,7 +21,7 @@ The environment is separate, so the app's own `.venv` stays as it is.
 .\.venv-nepali\Scripts\python.exe -m tools.nepali --record-nepali
 ```
 
-It asks for your name, then shows the 50 sentences from `tools/nepali_sentences.txt` one by one. Press Enter, read the sentence the way you would normally say it, and press Enter again. Type `s` to skip a sentence, `r` to redo the last one and `q` to stop. Run it again later to record the rest. `--again` records all sentences again. It uses the microphone chosen in Kurakani's settings.
+It asks for your name, then opens a window that shows the 50 sentences from `tools/nepali_sentences.txt` one by one, in a font that draws Devanagari properly. Press **Record** (or Space), read the sentence the way you would normally say it, and press **Stop** (or Space). **Back** (←) goes to the sentence before, to record it again, and **Skip** (→) leaves one out. The bar shows the microphone level. Close the window to stop. Run it again later to record the rest; `--again` records all sentences again. It uses the microphone chosen in Kurakani's settings.
 
 ## Import recordings from friends
 

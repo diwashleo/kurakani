@@ -231,6 +231,64 @@ class Importing(unittest.TestCase):
             self.assertEqual(len(storage.read_wav(recording.wav)), 32_000)
 
 
+class FakeMicrophone:
+    def __init__(self):
+        self.audio = np.zeros(0, np.float32)
+        self.started = self.cancelled = 0
+        self.on_level = None
+
+    def start(self):
+        self.started += 1
+
+    def stop(self):
+        return self.audio
+
+    def cancel(self):
+        self.cancelled += 1
+
+
+class Recording(unittest.TestCase):
+    def setUp(self):
+        from tools.nepali.recording import Session
+
+        temporary = tempfile.TemporaryDirectory()
+        self.addCleanup(temporary.cleanup)
+        self.folder = Path(temporary.name)
+        self.microphone = FakeMicrophone()
+        self.session = Session(self.folder, "sita", read_sentences()[:3], self.microphone)
+
+    def say(self, seconds, loudness=0.3):
+        self.session.start()
+        self.microphone.audio = np.full(int(seconds * 16_000), loudness, np.float32)
+        return self.session.stop()
+
+    def test_saved_and_next(self):
+        self.assertEqual(self.say(2.0), "Saved nepali-01, 2.0 s.")
+        self.assertEqual(self.session.current.id, "nepali-02")
+        [saved] = storage.list_recordings(self.folder)
+        self.assertEqual((saved.key, saved.source, saved.seconds), ("sita/nepali-01", "recorded", 2.0))
+
+    def test_too_short_or_silent_says_which(self):
+        self.assertIn("Too short (0.2 s)", self.say(0.2))
+        self.assertIn("Nothing was heard (loudest sound 0.5%)", self.say(2.0, loudness=0.005))
+        self.assertEqual(self.session.current.id, "nepali-01")
+        self.assertEqual(storage.list_recordings(self.folder), [])
+
+    def test_skip_back_and_end(self):
+        self.session.start()
+        self.session.skip()  # while recording: thrown away
+        self.assertEqual((self.microphone.cancelled, self.session.recording), (1, False))
+        self.assertEqual(self.session.current.id, "nepali-02")
+        self.session.back()
+        self.session.back()
+        self.assertEqual(self.session.current.id, "nepali-01")
+        for _ in range(4):
+            self.session.skip()
+        self.assertIsNone(self.session.current)
+        self.session.start()
+        self.assertEqual(self.microphone.started, 1)  # nothing left to record
+
+
 class Storage(unittest.TestCase):
     def test_wav_round_trip(self):
         audio = np.linspace(-1, 1, 16_000, dtype=np.float32)
