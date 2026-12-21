@@ -3,19 +3,25 @@
 Devanagari, and Kurakani should write them in English letters.
 
 Two ways are tested:
-- list: a word list on this computer (tools/nepali_english_words.txt). Offline and
-  instant, but it only knows the words on the list.
+- list: a word list on this computer (word_lists/english-words-v1.txt). Offline and
+  instant, but it only knows the words on the list. The list is frozen: its
+  fingerprint is checked, so a test can't be passed by quietly adding words.
 - groq: a Groq language model rewrites the text. Only the text is sent, never
   audio, and only with a key in KURAKANI_NEPALI_GROQ_KEY, never Kurakani's own.
 """
 
+import hashlib
 import os
 import re
 import time
 import unicodedata
 from pathlib import Path
 
-WORDS_PATH = Path(__file__).resolve().parent.parent / "nepali_english_words.txt"
+WORDS_PATH = Path(__file__).resolve().parent / "word_lists" / "english-words-v1.txt"
+# The fingerprint of each frozen list. A changed list needs a new version.
+FROZEN = {
+    "english-words-v1.txt": "1b8d582108592b7ea3406e54b0a7061fdaaa3ac608780dcf43e2dab926b73e31",
+}
 KEY_VARIABLE = "KURAKANI_NEPALI_GROQ_KEY"
 GROQ_URL = "https://api.groq.com/openai/v1"
 GROQ_MODEL = "openai/gpt-oss-20b"  # Kurakani's cleanup model
@@ -51,6 +57,9 @@ def fold(word: str) -> str:
 
 def read_words(path: Path = WORDS_PATH) -> dict[str, str]:
     """Folded Devanagari -> English, from lines like "email = इमेल, ईमेल"."""
+    frozen = FROZEN.get(path.name)
+    if frozen and hashlib.sha256(path.read_bytes()).hexdigest() != frozen:
+        raise ValueError(f"{path.name} was changed after it was frozen. Make a new version.")
     table: dict[str, str] = {}
     for number, line in enumerate(path.read_text("utf-8").splitlines(), 1):
         line = line.strip()

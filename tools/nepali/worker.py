@@ -53,7 +53,9 @@ def run(model_path: str, jobs: list[dict]) -> dict:
         started = time.perf_counter()
         heard = transcribe.hear(audio, "", transcribe.Loaded(model, "cpu", job["language"]))
         seconds = time.perf_counter() - started
+        started = time.perf_counter()
         language, _, probabilities = model.detect_language(audio, vad_filter=True)
+        detect_seconds = time.perf_counter() - started
         probabilities = dict(probabilities)
         results[job["key"]] = {
             "text": heard.text,
@@ -61,6 +63,9 @@ def run(model_path: str, jobs: list[dict]) -> dict:
             "detected": choose_language(probabilities),
             "top_language": language,
             "english": round(probabilities.get("en", 0.0), 3),
+            "detect_seconds": round(detect_seconds, 3),
+            "languages": {k: round(v, 4) for k, v in sorted(
+                probabilities.items(), key=lambda item: -item[1])[:8]},
             "stamp": job["stamp"],
         }
         print(f"  {number}/{len(jobs)} {job['key']}: {seconds:.1f} s  {heard.text}", flush=True)

@@ -1,6 +1,6 @@
 """The Nepali test tool, for developers. Not part of the app.
 
-    python -m tools.nepali --record-nepali
+    python -m tools.nepali --record-nepali [--set new] [--redo holdout-03]
     python -m tools.nepali --import-nepali FOLDER --speaker NAME
     python -m tools.nepali --import-fleurs [--count 150]
     python -m tools.nepali --prepare-models
@@ -31,6 +31,9 @@ def main() -> int:
     task.add_argument("--status", action="store_true", help="show the recordings and models so far")
     parser.add_argument("--speaker", help="the speaker's name")
     parser.add_argument("--again", action="store_true", help="record sentences that were recorded before")
+    parser.add_argument("--set", choices=["first", "new"], default="first",
+                        help="which sentences to record: the first 50 or the new 25")
+    parser.add_argument("--redo", help="record only these sentences again, separated by commas")
     parser.add_argument("--models", help="only these models, separated by commas")
     parser.add_argument(
         "--convert", default="list",
@@ -53,7 +56,8 @@ def main() -> int:
         if arguments.record_nepali:
             from .recording import record
 
-            return record(folder, arguments.speaker, arguments.again)
+            redo = [i.strip() for i in arguments.redo.split(",")] if arguments.redo else None
+            return record(folder, arguments.speaker, arguments.again, arguments.set, redo)
         if arguments.import_nepali:
             from .importing import import_folder
             from .sentences import read_sentences

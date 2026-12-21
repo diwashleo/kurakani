@@ -17,14 +17,16 @@ GROUP_NAMES = {
     "nepali": "Nepali", "mixed": "Nepali with English words", "english": "English",
     "names": "Names, places and brands",
     "fleurs": "FLEURS: read Nepali by other voices (CC-BY-4.0)",
+    "holdout": "New sentences (hold-out): Nepali with English words not seen before",
 }
 FLEURS = "fleurs"  # extra voices, scored apart from your own sentences
+HOLDOUT = "holdout"  # written after the word list was frozen
+APART = (FLEURS, HOLDOUT)  # not in "all" or "all Nepali": reported on their own
 FLEURS_EXAMPLES = 20
 NEPALI_GROUPS = ("nepali", "mixed", "names")
 ALL = "all"
 SPOKEN_NEPALI = "all Nepali"  # the three groups spoken in Nepali, together
 CLOSE_ENOUGH = 0.02  # this much worse word error rate still counts as "as well"
-DETECTION_GOOD = 0.95  # language detection this good can choose the model
 
 
 def score(recording: Recording, model: str, result: dict) -> dict:
@@ -52,6 +54,8 @@ def score(recording: Recording, model: str, result: dict) -> dict:
         WRONG: sum(w.result == WRONG for w in found),
         "english_words": "; ".join(f"{w.word}={w.heard or '-'}" for w in found),
         "detected": result["detected"],
+        "english_probability": result.get("english", ""),
+        "top_language": result.get("top_language", ""),
         "detection_right": int(result["detected"] == recording.language),
         "seconds": result["seconds"],
         "audio_seconds": recording.seconds,
@@ -109,7 +113,7 @@ def summarize(rows: list[dict]) -> dict[str, dict[str, Stats]]:
     summary: dict[str, dict[str, Stats]] = {}
     for row in rows:
         groups = summary.setdefault(row["model"], {})
-        names = [row["group"]] + ([ALL] if row["group"] != FLEURS else [])
+        names = [row["group"]] + ([ALL] if row["group"] not in APART else [])
         names += [SPOKEN_NEPALI] if row["group"] in NEPALI_GROUPS else []
         for name in names:
             groups.setdefault(name, Stats()).add(row)
@@ -118,6 +122,39 @@ def summarize(rows: list[dict]) -> dict[str, dict[str, Stats]]:
 
 def _percent(share: float) -> str:
     return f"{share * 100:.1f}%"
+
+
+DETECTION_GROUPS = (HOLDOUT, "nepali", "mixed", "names", "english", FLEURS)
+DETECTION_NAMES = {
+    HOLDOUT: "New sentences", "nepali": "Nepali", "mixed": "Mixed", "names": "Names",
+    "english": "English", FLEURS: "FLEURS",
+}
+
+
+def detection_methods(rows: list[dict], baseline: str) -> dict[str, dict[str, tuple[int, int]]]:
+    """Per method and group: (right, recordings), for ways of choosing English or Nepali
+    from the baseline's language scores."""
+    from .scoring import CLOSE_TO_NEPALI, ENGLISH_AT, auto_language
+
+    base = [r for r in rows if r["model"] == baseline and r["english_probability"] != ""]
+    methods = {
+        "Whisper's top language as it is (Hindi counts as wrong)":
+            lambda r: r["top_language"] if r["top_language"] in ("en", "ne") else "other",
+        "Top language, with Hindi, Marathi and other close ones as Nepali":
+            lambda r: "en" if r["top_language"] == "en" else (
+                "ne" if r["top_language"] in CLOSE_TO_NEPALI else "other"),
+        "English score above all close languages together": lambda r: r["detected"],
+        f"English only when its score is {ENGLISH_AT} or more": lambda r: auto_language(
+            float(r["english_probability"])),
+    }
+    out = {}
+    for name, choose in methods.items():
+        groups: dict[str, tuple[int, int]] = {}
+        for r in base:
+            right, total = groups.get(r["group"], (0, 0))
+            groups[r["group"]] = (right + (choose(r) == r["language"]), total + 1)
+        out[name] = groups
+    return out
 
 
 def detection_balance(groups: dict[str, Stats]) -> float | None:
@@ -134,6 +171,28 @@ def recommend(
     speakers: int,
 ) -> list[str]:
     """Plain sentences: the best model for Nepali, whether one model is enough, and advice."""
+    autos = {m: g for m, g in summary.items() if m.startswith("auto:")}
+    summary = {m: g for m, g in summary.items() if m not in autos}
+    lines = _recommend(summary, baseline, memory, speakers)
+    for name, groups in autos.items():
+        parts = []
+        for group, title in ((HOLDOUT, "new sentences"), (ALL, "first 50")):
+            if group in groups:
+                s = groups[group]
+                english = f", {_percent(s.english / s.english_words)} of English words in English letters" if s.english_words else ""
+                parts.append(
+                    f"{title}: {_percent(s.wer)} word errors{english}, language right "
+                    f"{_percent(s.detection)}, {s.per_dictation:.1f} s per dictation"
+                )
+        if parts:
+            lines.append(f"Kurakani with {name}: " + "; ".join(parts) + ".")
+    return lines
+
+
+def _recommend(
+    summary: dict[str, dict[str, Stats]], baseline: str, memory: dict[str, int],
+    speakers: int,
+) -> list[str]:
     own = any(SPOKEN_NEPALI in g for g in summary.values())
     key = SPOKEN_NEPALI if own else FLEURS
     overall = ALL if own else FLEURS
@@ -211,28 +270,9 @@ def recommend(
             f"{', '.join(deaf)} never detected English: {'it answers' if len(deaf) == 1 else 'they answer'}"
             " Nepali for everything, so their detection is no use."
         )
-    detector = max(balance, key=balance.get) if balance else None
-
-    def detection_words(m: str) -> str:
-        groups = summary[m]
-        return (
-            f"{_percent(balance[m])}: {_percent(groups['english'].detection)} of English and "
-            f"{_percent(groups[SPOKEN_NEPALI].detection)} of Nepali sentences"
-        )
-
-    if detector is None:
-        choosing = "There are no English recordings, so language detection was not measured."
-    elif balance[detector] >= DETECTION_GOOD:
-        choosing = (
-            f"Choose the language with the detection of {detector}, which was right "
-            f"{detection_words(detector)}."
-        )
-    else:
-        choosing = (
-            "No model tells English from Nepali reliably. The best is "
-            f"{detector}, right {detection_words(detector)}. Let the user choose the "
-            "language, with a setting or a shortcut, instead of detecting it."
-        )
+    # Kurakani detects the language of each dictation with the baseline's scores:
+    # see the auto-detect table for how often that is right.
+    choosing = f"Auto-detect chooses between them, with the language scores of {baseline}."
 
     if choice == baseline:
         advice = "Keep the current model: no Nepali model does better on these recordings."
@@ -300,6 +340,7 @@ def write_report(
 ) -> tuple[Path, Path, Path]:
     summary = summarize(rows)
     speakers = len({row["speaker"] for row in rows if row["group"] != FLEURS})
+    detection = detection_methods(rows, baseline)
     advice = recommend(summary, baseline, memory, speakers)
     stamp = datetime.now().strftime("%Y-%m-%d-%H%M")
     reports = folder / "reports"
@@ -310,7 +351,7 @@ def write_report(
     write_csv(rows_path, rows)
     write_csv(summary_path, _summary_rows(summary, memory))
     html_path.write_text(
-        _html(rows, summary, models, advice, memory, details, speakers, changes), "utf-8"
+        _html(rows, summary, models, advice, memory, details, speakers, changes, detection), "utf-8"
     )
     return html_path, rows_path, summary_path
 
@@ -324,7 +365,8 @@ vertical-align:top}th{background:#f3f3f3;text-align:left}td.n{text-align:right}
 """
 
 
-def _html(rows, summary, models, advice, memory, details, speakers, changes=None) -> str:
+def _html(rows, summary, models, advice, memory, details, speakers, changes=None,
+          detection=None) -> str:
     e = html.escape
     out = [
         "<!DOCTYPE html><html lang='en'><head><meta charset='utf-8'>",
@@ -349,13 +391,14 @@ def _html(rows, summary, models, advice, memory, details, speakers, changes=None
         )
     out.append("</table>")
 
-    groups = [ALL, SPOKEN_NEPALI, *GROUP_NAMES]
+    groups = [HOLDOUT, ALL, SPOKEN_NEPALI, *(g for g in GROUP_NAMES if g != HOLDOUT)]
     for group in groups:
         present = [m for m in models if group in summary.get(m, {})]
         if not present:
             continue
         best = min(present, key=lambda m: summary[m][group].wer)
-        title = GROUP_NAMES.get(group, {"all": "All your sentences"}.get(group, "All sentences spoken in Nepali"))
+        title = GROUP_NAMES.get(group, {"all": "Your first 50 sentences"}.get(
+            group, "The first 50: sentences spoken in Nepali"))
         out += [
             f"<h2>{e(title)}</h2><table><tr><th>Model</th><th>Recordings</th>"
             "<th>Word errors</th><th>Word errors, Devanagari English accepted</th>"
@@ -409,6 +452,21 @@ def _html(rows, summary, models, advice, memory, details, speakers, changes=None
             f"<td lang='ne'>{e(first['reference'])}</td>{''.join(cells)}</tr>"
         )
     out.append("</table>")
+    if detection:
+        names = [g for g in DETECTION_GROUPS if any(g in m for m in detection.values())]
+        out += [
+            "<h2>Auto-detect: English or Nepali, per dictation</h2><p class='small'>How often"
+            " each way of choosing the language was right, from the language scores of"
+            " the baseline. Kurakani uses the last one. Its threshold was chosen on the"
+            " first 50 sentences and FLEURS, never on the new sentences.</p>",
+            "<table><tr><th>Method</th>"
+            + "".join(f"<th>{e(DETECTION_NAMES[g])}</th>" for g in names) + "</tr>",
+        ]
+        for method, groups in detection.items():
+            out.append(f"<tr><td>{e(method)}</td>" + "".join(
+                f"<td class='n'>{groups[g][0]} of {groups[g][1]} ({_percent(groups[g][0] / groups[g][1])})</td>"
+                if g in groups else "<td></td>" for g in names) + "</tr>")
+        out.append("</table>")
     if changes is not None:
         out += [
             "<h2>What the word list changes in plain Nepali</h2><p class='small'>The word list"

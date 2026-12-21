@@ -6,9 +6,12 @@ from typing import NamedTuple
 from .scoring import normalize, script
 
 SENTENCES_PATH = Path(__file__).resolve().parent.parent / "nepali_sentences.txt"
+# The hold-out set: written after the word list was frozen, see the file.
+NEW_SENTENCES_PATH = SENTENCES_PATH.with_name("nepali_sentences_new.txt")
+SETS = {"first": SENTENCES_PATH, "new": NEW_SENTENCES_PATH}
 
 # Each group and the language it is spoken in.
-GROUPS = {"nepali": "ne", "mixed": "ne", "english": "en", "names": "ne"}
+GROUPS = {"nepali": "ne", "mixed": "ne", "english": "en", "names": "ne", "holdout": "ne"}
 
 
 class Sentence(NamedTuple):

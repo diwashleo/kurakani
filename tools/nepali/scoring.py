@@ -298,6 +298,18 @@ CLOSE_TO_NEPALI = frozenset(
 )
 
 
+# Auto-detect: English only when Whisper is this sure of it. Chosen on the first 50
+# sentences and the FLEURS clips, never the new set: the midpoint between the highest
+# English score of a sentence spoken in Nepali (0.771) and of the second-lowest
+# English sentence (0.984). Close languages (Hindi, Marathi...) all count as Nepali.
+ENGLISH_AT = 0.88
+
+
+def auto_language(english_probability: float) -> str:
+    """ "en" or "ne" for one dictation, from Whisper's probability of English."""
+    return "en" if english_probability >= ENGLISH_AT else "ne"
+
+
 def choose_language(probabilities: dict[str, float]) -> str:
     """ "en" or "ne", from Whisper's probability of each language."""
     english = probabilities.get("en", 0.0)

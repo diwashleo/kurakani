@@ -123,9 +123,9 @@ class Sentences(unittest.TestCase):
         self.sentences = read_sentences()
 
     def test_the_groups(self):
-        counts = {group: 0 for group in GROUPS}
+        counts = {}
         for sentence in self.sentences:
-            counts[sentence.group] += 1
+            counts[sentence.group] = counts.get(sentence.group, 0) + 1
         self.assertEqual(counts, {"nepali": 10, "mixed": 25, "english": 10, "names": 5})
         self.assertEqual(len({s.id for s in self.sentences}), 50)
         self.assertEqual(self.sentences[10].id, "mixed-01")
@@ -398,8 +398,8 @@ class Reporting(unittest.TestCase):
         )
         self.assertIn("No Nepali model handles English sentences as well", advice[2])
         self.assertIn(
-            "Use ngo-v3 for Nepali and keep baseline for English. Choose the language with "
-            "the detection of ngo-v3, which was right 100.0%", advice[3],
+            "Use ngo-v3 for Nepali and keep baseline for English. Auto-detect chooses between "
+            "them", advice[3],
         )
         self.assertIn("about 3,000 MB", advice[3])
         self.assertIn("3.0 times slower", advice[4])
@@ -566,9 +566,7 @@ class ReportFixes(unittest.TestCase):
         self.assertIn("ngo-v2 is nearly as good", text)
         self.assertIn("needs 2,300 MB less memory and is 2.0 times faster", text)
         self.assertIn("ngo-v3, ngo-v2 never detected English", text)
-        self.assertIn("Use ngo-v2 for Nepali and keep baseline for English. No model tells "
-                      "English from Nepali reliably. The best is baseline, right 75.0%", text)
-        self.assertIn("Let the user choose the language", text)
+        self.assertIn("Use ngo-v2 for Nepali and keep baseline for English. Auto-detect", text)
 
 
 class FakeResponse:
@@ -606,7 +604,8 @@ class EnglishLetters(unittest.TestCase):
                          "त्यो file मलाई email मा पठाइदेऊ न।")
         self.assertEqual(self.convert("वाइफाईको पासवर्ड के हो?"), "WiFi को password के हो?")
         self.assertEqual(self.convert("यो भिडियो फेस बुकमा पोस्ट गर"), "यो video Facebook मा post गर")
-        self.assertEqual(self.convert("फाइलहरूलाई रिस्टार्टगर्नु"), "file हरूलाई restart गर्नु")
+        self.assertEqual(self.convert("फोनहरूलाई रिस्टार्टगर्नु"), "phone हरूलाई restart गर्नु")
+        self.assertEqual(self.convert("फाइलहरूलाई"), "files लाई")  # the list has the plural
         self.assertEqual(self.convert("ईमेल, मिटिंग"), "email, meeting")  # other spellings
 
     def test_nepali_is_left_alone(self):
@@ -697,6 +696,92 @@ class EnglishLetters(unittest.TestCase):
 
 def heard_result(text):
     return {"text": text, "detected": "ne", "seconds": 1.0}
+
+
+class HonestTest(unittest.TestCase):
+    """The hold-out test: a frozen word list, new sentences, auto-detect."""
+
+    def test_the_word_list_is_frozen(self):
+        from tools.nepali import english_letters
+        path = english_letters.WORDS_PATH
+        self.assertEqual(path.name, "english-words-v1.txt")
+        table = english_letters.read_words()
+        self.assertGreater(len({v for v in table.values()}), 1000)
+        for nepali in ["केवल", "गुड", "जुन", "पेट", "सुन", "कम", "चिज", "बस", "पास", "फुल", "मोड"]:
+            self.assertNotIn(english_letters.fold(nepali), table, nepali)
+        with tempfile.TemporaryDirectory() as folder:
+            changed = Path(folder) / path.name
+            changed.write_bytes(path.read_bytes() + b"oops = \xe0\xa4\x89\n")
+            with self.assertRaises(ValueError):
+                english_letters.read_words(changed)
+
+    def test_the_new_sentences(self):
+        from tools.nepali.sentences import NEW_SENTENCES_PATH, SETS
+        new = read_sentences(NEW_SENTENCES_PATH)
+        self.assertEqual(len(new), 25)
+        self.assertEqual({s.group for s in new}, {"holdout"})
+        self.assertEqual(new[0].id, "holdout-01")
+        self.assertEqual(SETS["new"], NEW_SENTENCES_PATH)
+        first = {w for s in read_sentences() for w in scoring.words(s.text) if scoring.script(w) == "latin"}
+        for sentence in new:
+            kinds = {scoring.script(w) for w in scoring.words(sentence.text)}
+            self.assertTrue({"latin", "devanagari"} <= kinds, sentence.id)
+            latin = {w for w in scoring.words(sentence.text) if scoring.script(w) == "latin"}
+            self.assertFalse(latin & first, sentence.id)
+
+    def test_auto_language(self):
+        self.assertEqual(scoring.auto_language(0.99), "en")
+        self.assertEqual(scoring.auto_language(0.88), "en")
+        self.assertEqual(scoring.auto_language(0.77), "ne")  # a mixed sentence, often
+        self.assertEqual(scoring.auto_language(0.0), "ne")
+
+    def test_detection_methods(self):
+        rows = [
+            {"model": "baseline", "group": "mixed", "language": "ne", "english_probability": 0.7,
+             "top_language": "en", "detected": "en"},
+            {"model": "baseline", "group": "nepali", "language": "ne", "english_probability": 0.01,
+             "top_language": "hi", "detected": "ne"},
+            {"model": "baseline", "group": "english", "language": "en", "english_probability": 0.99,
+             "top_language": "en", "detected": "en"},
+            {"model": "ngo-v2", "group": "english", "language": "en", "english_probability": 0.0,
+             "top_language": "ne", "detected": "ne"},
+        ]
+        methods = report.detection_methods(rows, "baseline")
+        raw, close, current, threshold = methods.values()
+        self.assertEqual(raw["nepali"], (0, 1))  # Hindi is not Nepali, as it is
+        self.assertEqual(close["nepali"], (1, 1))
+        self.assertEqual(current["mixed"], (0, 1))
+        self.assertEqual(threshold["mixed"], (1, 1))
+        self.assertEqual(threshold["english"], (1, 1))  # the ngo-v2 row is not counted
+
+    def test_auto_detected_rows(self):
+        from tools.nepali import compare
+        mixed = recording("mixed-03", "mixed", "त्यो file मलाई email मा पठाइदेऊ न।")
+        english = recording("english-01", "english", "I will reach Thamel soon.")
+        nepali = recording("nepali-01", "nepali", "भोलि कति बजे निस्कने हो?")
+        heard = {
+            "baseline": {
+                mixed.key: {"text": "x", "english": 0.5, "seconds": 1.0, "detected": "ne"},
+                english.key: {"text": "I will reach Thamel soon.", "english": 0.99, "seconds": 1.0,
+                              "detected": "en", "detect_seconds": 2.0},
+                nepali.key: {"text": "भोलि कति बजे निस्कने हो", "english": 0.95, "seconds": 1.0,
+                             "detected": "en"},
+            },
+            "ngo-v2": {
+                mixed.key: {"text": "त्यो फाइल मलाई इमेलमा पठाइदेऊ न", "english": 0.0, "seconds": 3.0, "detected": "ne"},
+                english.key: {"text": "आई विल", "english": 0.0, "seconds": 3.0, "detected": "ne"},
+                nepali.key: {"text": "भोलि कति बजे निस्कने हो", "english": 0.0, "seconds": 3.0, "detected": "ne"},
+            },
+        }
+        rows, autos = compare._auto_detected([mixed, english, nepali], heard)
+        self.assertEqual(autos, {"auto: ngo-v2 + list": "ngo-v2"})
+        by_id = {row["id"]: row for row in rows}
+        self.assertEqual(by_id["mixed-03"]["word_errors"], 0)  # Nepali model + list
+        self.assertEqual(by_id["mixed-03"]["seconds"], compare.DETECT_SECONDS + 3.0)
+        self.assertEqual(by_id["english-01"]["word_errors"], 0)  # the baseline, in English
+        self.assertEqual(by_id["english-01"]["seconds"], 3.0)
+        self.assertEqual(by_id["nepali-01"]["word_errors"], by_id["nepali-01"]["words"])  # wrong model
+        self.assertEqual(by_id["nepali-01"]["detection_right"], 0)
 
 
 if __name__ == "__main__":

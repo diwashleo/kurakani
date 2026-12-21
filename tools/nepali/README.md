@@ -23,6 +23,12 @@ The environment is separate, so the app's own `.venv` stays as it is.
 
 It asks for your name, then opens a window that shows the 50 sentences from `tools/nepali_sentences.txt` one by one, in a font that draws Devanagari properly. Press **Record** (or Space), read the sentence the way you would normally say it, and press **Stop** (or Space). **Back** (←) goes to the sentence before, to record it again, and **Skip** (→) leaves one out. The bar shows the microphone level. Close the window to stop. Run it again later to record the rest; `--again` records all sentences again. It uses the microphone chosen in Kurakani's settings.
 
+`--set new` records the 25 new sentences in `tools/nepali_sentences_new.txt` instead: the hold-out set, written after the word list was frozen. `--redo holdout-03,holdout-07` records only those sentences again.
+
+## Auto-detect
+
+Kurakani chooses English or Nepali for each dictation by itself. The baseline's language scores decide: English only when its score for English is 0.88 or more, with Hindi, Marathi and other close languages counting as Nepali. The report shows how often this and simpler rules were right, per group, and scores the whole of Kurakani with auto-detect (`auto: ngo-v2 + list`). A dictation sent to the wrong model counts as all wrong.
+
 ## Import recordings from friends
 
 ```powershell
@@ -71,7 +77,7 @@ Each model runs in a process of its own, one after another, so its memory and sp
 
 Nepali speech models write English words in Devanagari: फाइल instead of file. Kurakani should write them in English letters, so the comparison also scores each Nepali model's output with English words put back, in two ways:
 
-- **`+ list`**: the word list in `tools/nepali_english_words.txt`, on this computer. It is offline and instant, but only knows the words on the list. Add words to it as they come up. The report lists what it changed in the plain Nepali FLEURS texts, so you can see any Nepali word it should leave alone.
+- **`+ list`**: the word list in `tools/nepali/word_lists/english-words-v1.txt`, on this computer: about 1,100 everyday English words, written without looking at the test sentences. It is offline and instant, but only knows the words on the list. The list is frozen, and the tests check its fingerprint; to change it, make a version 2 and score both. The report lists what it changed in the plain Nepali FLEURS texts, so you can see any Nepali word it should leave alone.
 - **`+ Groq`**: a Groq language model rewrites the text. Only the text the model wrote is sent, never audio. It uses only a key you set in the terminal, never the one saved in Kurakani.
 
 The word list runs by default. To add Groq, set the key in the same terminal first. It is asked without showing it, and it is gone when the terminal closes:

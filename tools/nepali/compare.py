@@ -80,6 +80,18 @@ def compare(
             memory[variant] = memory[base]
             details[variant] = {**details[base], "about": about}
             order.insert(order.index(base) + 1 + sum(v.startswith(base + " +") for v in order), variant)
+        if "list" in convert and BASELINE in heard:
+            extra, autos = _auto_detected(recordings, heard)
+            rows += extra
+            for name, base in autos.items():
+                memory[name] = memory[base] + memory[BASELINE]
+                details[name] = {
+                    **details[base], "about": (
+                        f"auto-detect: {BASELINE} chooses English or Nepali, then {BASELINE} "
+                        f"writes English, or {base} + the word list writes Nepali; seconds "
+                        "include the detection"),
+                }
+                order.append(name)
 
     if not rows:
         print("No model could hear the recordings, so there is no report.")
@@ -89,6 +101,43 @@ def compare(
     )
     print(f"\nReport:  {report}\nResults: {results}\nSummary: {summary}")
     return 0
+
+
+# Seconds Whisper's language detection takes on this computer, for results saved
+# before the worker measured it: the median of 10 recordings, on 2026-12-21.
+DETECT_SECONDS = 15.0
+
+
+def _auto_detected(recordings, heard: dict[str, dict]):
+    """Rows for Kurakani with auto-detect: the baseline chooses the language of each
+    dictation, then the baseline writes English or a Nepali model + the word list
+    writes Nepali. A dictation sent to the wrong model counts as all wrong when that
+    model's output in the wrong language was never made."""
+    from .english_letters import read_words, to_english_letters
+    from .scoring import auto_language
+
+    table = read_words()
+    base = heard[BASELINE]
+    rows, autos = [], {}
+    for name in [n for n in heard if n != BASELINE]:
+        variant = f"auto: {name} + list"
+        for r in recordings:
+            if r.group == FLEURS:
+                continue
+            judged = base[r.key]
+            language = auto_language(judged["english"])
+            detect = judged.get("detect_seconds", DETECT_SECONDS)
+            if language == "en":
+                text = base[r.key]["text"] if r.language == "en" else ""
+                seconds = base[r.key]["seconds"]
+            else:  # the Nepali model always writes Nepali, so its output is the real one
+                text = to_english_letters(heard[name][r.key]["text"], table)
+                seconds = heard[name][r.key]["seconds"]
+            rows.append(score(r, variant, {
+                **judged, "text": text, "detected": language, "seconds": detect + seconds,
+            }))
+        autos[variant] = name
+    return rows, autos
 
 
 def _converted(folder: Path, recordings, heard: dict[str, dict], ways, fresh: bool):

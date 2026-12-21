@@ -8,7 +8,7 @@ from pathlib import Path
 
 import numpy as np
 
-from .sentences import Sentence, read_sentences
+from .sentences import SETS, Sentence, read_sentences
 from .storage import RATE, recordings_folder, safe_name, save_recording
 
 SHORTEST_SECONDS = 0.5
@@ -19,6 +19,7 @@ GROUP_HINTS = {
     "mixed": "Nepali with English words",
     "english": "English with Nepali names",
     "names": "Names, places and brands",
+    "holdout": "New set: Nepali with English words",
 }
 
 
@@ -201,11 +202,19 @@ class Window:
         self.root.mainloop()
 
 
-def record(folder: Path, speaker: str | None, again: bool) -> int:
+def record(
+    folder: Path, speaker: str | None, again: bool, set_name: str = "first",
+    redo: list[str] | None = None,
+) -> int:
     from kurakani.audio import AudioError, Recorder
     from kurakani.config import load_config
 
-    sentences = read_sentences()
+    sentences = read_sentences(SETS[set_name])
+    if redo:
+        unknown = [i for i in redo if i not in {s.id for s in sentences}]
+        if unknown:
+            print(f"Not in this set: {', '.join(unknown)}")
+            return 1
     while True:
         try:
             speaker = safe_name(speaker or input("Your name (saved with the recordings): "))
@@ -214,7 +223,10 @@ def record(folder: Path, speaker: str | None, again: bool) -> int:
             print(exc)
             speaker = None
     place = recordings_folder(folder, speaker)
-    todo = [s for s in sentences if again or not (place / f"{s.id}.wav").exists()]
+    if redo:
+        todo = [s for s in sentences if s.id in redo]
+    else:
+        todo = [s for s in sentences if again or not (place / f"{s.id}.wav").exists()]
     if not todo:
         print(f"{speaker} has recorded all {len(sentences)} sentences. Use --again to redo them.")
         return 0

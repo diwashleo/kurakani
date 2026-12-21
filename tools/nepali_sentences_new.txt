@@ -1,0 +1,36 @@
+# New test sentences for the Nepali test tool: the hold-out set. For developers only.
+#
+# Written on 2026-12-21, after the word list (word_lists/english-words-v1.txt) was
+# frozen, and not checked against it. Their English words are not in the first 50
+# sentences. Do not change the word list to fit them: they measure how it does on
+# words it was not made for.
+#
+# English words are written in English letters. Numbers as digits. Places stay
+# in Devanagari.
+
+[holdout]
+आज साँझ Zoom मा interview छ, म अलि nervous छु।
+मेरो screen फुटेछ, repair गर्न कति पैसा लाग्छ होला?
+भाइको exam को result आयो, distinction आएछ।
+hostel को mess मा आज chicken बनाएको छ रे।
+printer मा paper अड्कियो, अलि हेरिदिनु न।
+यो sweater अलि tight भयो, exchange गर्न मिल्छ?
+hospital को emergency मा धेरै भीड छ, appointment लिएर आउनू।
+आज gym जान मन छैन, body पूरै pain भइरहेको छ।
+मेरो scooter को service गर्न workshop लगेको छु।
+salary आएपछि नयाँ headphone किन्छु।
+मलाई तिम्रो location पठाइदेऊ, म Google Maps हेरेर आउँछु।
+electricity को bill तिर्न बिर्सिएछु, line काट्ला जस्तो छ।
+सबैजना group selfie को लागि ready हुनुस् है।
+दिदीको wedding को card छपाउन दिएको छु।
+hotel को room मा AC चल्दैन, reception मा complain गर्नुपर्छ।
+यो semester मा assignment धेरै भयो, sleep नै पुग्दैन।
+मेरो uncle को pharmacy मा medicine सस्तोमा पाइन्छ।
+कुकुरलाई vaccine लगाउनुपर्ने date आयो।
+आजको match मा नेपालले जित्यो, score एकदमै close थियो।
+fridge मा राखेको cake कसले खायो?
+router बन्द गरेर खोल्दा पनि signal आएन।
+मेरो driving license renew गर्न यातायात कार्यालय जानुपर्छ।
+airport बाट pickup गर्न कोही आउँछ कि taxi लिऊँ?
+यो month को rent अलि ढिलो दिन्छु भनेर owner लाई भनिदेऊ।
+Netflix को subscription सकियो, अब series हेर्न पाइँदैन।
