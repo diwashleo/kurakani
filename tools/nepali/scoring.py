@@ -129,10 +129,14 @@ _SOUNDS = {
 
 def _sounds_of_latin(word: str) -> str:
     word = word.lower()
-    for spelling, sound in (("ph", "p"), ("ch", "C"), ("sh", "s"), ("ck", "k")):
+    word = re.sub(r"ache$", "ek", word)  # headache
+    for spelling, sound in (
+        ("ph", "p"), ("ch", "C"), ("sh", "s"), ("ck", "k"), ("gn", "n"), ("ng", "n"),
+    ):
         word = word.replace(spelling, sound)
     word = re.sub(r"([kgjtdpb])h", r"\1", word)  # Khalti, Thamel, Bhairahawa
     word = re.sub(r"c(?=[eiy])", "s", word)  # face, city
+    word = re.sub(r"g(?=[eiy])", "j", word)  # message, large
     for spelling, sound in (
         ("c", "k"), ("C", "c"), ("q", "k"), ("x", "ks"), ("z", "j"),
         ("f", "p"), ("v", "b"), ("w", "b"),
@@ -148,7 +152,9 @@ def _skeleton(word: str) -> str:
         if script(word) == "devanagari"
         else _sounds_of_latin(word)
     )
-    consonants = re.sub(r"[^a-z]|[aeiou]", "", sounds)
+    # y is left out, like a vowel: "ब्याङ्क" for bank. s, z and j are one sound,
+    # as English often says s as z: "प्लिज" for please, "क्लोज" for closed.
+    consonants = re.sub(r"[^a-z]|[aeiouy]", "", sounds).replace("z", "s").replace("j", "s")
     return re.sub(r"(.)\1+", r"\1", consonants)
 
 
@@ -157,13 +163,18 @@ def likeness(english: str, other: str) -> float:
     a, b = _skeleton(english), _skeleton(other)
     if not a or not b:
         return float(english == other)
-    if min(len(a), len(b)) == 1:
+    if max(len(a), len(b)) <= 2 and min(len(a), len(b)) == 1:
         return float(a[0] == b[0])
+    if script(other) == "devanagari" and len(a) >= 2 and 0 < len(b) - len(a) <= 3:
+        # A short Nepali ending written onto the word: "इमेलमा", "क्लाइन्टसंग".
+        return max(
+            SequenceMatcher(None, a, b[:end]).ratio() for end in range(len(a) - 1, len(b) + 1)
+        )
     return SequenceMatcher(None, a, b).ratio()
 
 
 def sounds_alike(english: str, other: str) -> bool:
-    return likeness(english, other) >= 0.5
+    return likeness(english, other) >= 0.75
 
 
 def english_result(english: str, candidates: list[str]) -> str:
@@ -184,6 +195,9 @@ class EnglishWord(NamedTuple):
     word: str
     result: str
     heard: str  # what it was written as, or ""
+    index: int = 0  # its place among the words of the reference
+    heard_at: tuple = ()  # the places of the heard words it was written as
+    joined: tuple = ()  # reference words written in the same heard word, such as को in "वाइफाइको"
 
 
 def english_words(reference: str, heard: str) -> list[EnglishWord]:
@@ -191,37 +205,84 @@ def english_words(reference: str, heard: str) -> list[EnglishWord]:
     ref, hyp = words(reference), words(heard)
     steps = align(ref, hyp)
     paired = {i: j for kind, i, j in steps if kind in ("ok", "sub")}
+    # A Nepali word of the sentence, heard right, is never an English word,
+    # even where the alignment puts it next to one.
+    nepali = {word for word in ref if script(word) != "latin"}
     found = []
     for position, (_, i, j) in enumerate(steps):
         if i is None or script(ref[i]) != "latin":
             continue
-        aligned = hyp[j] if j is not None else ""
-        after = _extra_words(steps[position + 1:], hyp)
-        before = _extra_words(steps[:position][::-1], hyp)[::-1]
-        candidates = [
-            aligned, aligned + "".join(after), "".join(before) + aligned,
-            *after[:1], *before[-1:],
-        ]
-        if j is None:
+        after = _extra_words(steps[position + 1:])
+        before = _extra_words(steps[:position][::-1])[::-1]
+        places: list[tuple[tuple, tuple]] = []  # (heard places, joined reference words)
+        if j is not None:
+            places += [((j,), ()), ((j, *after), ()), ((*before, j), ())]
+            # Where words were left out or added, it can sit one place over.
+            places += [((k,), ()) for k in (j - 1, j + 1) if 0 <= k < len(hyp)]
+            if i + 1 in paired:
+                # Split, with the Nepali word after it: "Facebook मा" as "फेस बुकमा".
+                places.append(((j, paired[i + 1]), _joined(ref, hyp, i + 1, paired[i + 1])))
+        else:
             # Often joined to the Nepali word next to it: "WiFi को" as "वाइफाइको".
-            candidates += [hyp[paired[n]] for n in (i + 1, i - 1) if n in paired]
-        elif i + 1 in paired:
-            # Or split, with the Nepali word after it: "Facebook मा" as "फेस बुकमा".
-            candidates.append(aligned + hyp[paired[i + 1]])
-        result = english_result(ref[i], candidates)
-        same = [c for c in candidates if c and english_result(ref[i], [c]) == result]
-        shown = max(same, key=lambda c: likeness(ref[i], c), default="")
-        found.append(EnglishWord(ref[i], result, shown if result != WRONG else aligned))
+            places += [
+                ((paired[n],), _joined(ref, hyp, n, paired[n]))
+                for n in (i + 1, i - 1) if n in paired
+            ]
+        places += [((k,), ()) for k in (*after[:1], *before[-1:])]
+        candidates = [
+            (at, joined) for at, joined in places
+            if not (len(at) == 1 and hyp[at[0]] in nepali)
+        ]
+        texts = ["".join(hyp[k] for k in at) for at, _ in candidates]
+        result = english_result(ref[i], texts)
+        best, best_likeness = None, -1.0
+        for (at, joined), text in zip(candidates, texts):
+            if result != WRONG and english_result(ref[i], [text]) == result:
+                if likeness(ref[i], text) > best_likeness:
+                    best, best_likeness = (at, joined, text), likeness(ref[i], text)
+        if best is None:
+            aligned = hyp[j] if j is not None else ""
+            found.append(EnglishWord(ref[i], WRONG, aligned, i))
+        else:
+            at, joined, text = best
+            found.append(EnglishWord(ref[i], result, text, i, at, joined))
     return found
 
 
-def _extra_words(steps, hyp: list[str]) -> list[str]:
+def _joined(ref: list[str], hyp: list[str], n: int, k: int) -> tuple:
+    """The Nepali word ref[n], if the heard word hyp[k] carries it: "को" in "वाइफाइको"."""
+    carries = hyp[k] != ref[n] and (hyp[k].endswith(ref[n]) or hyp[k].startswith(ref[n]))
+    return (n,) if carries else ()
+
+
+def _extra_words(steps) -> list[int]:
+    """The places of the words that were added, at the start of these steps."""
     extra = []
     for kind, _, j in steps:
         if kind != "ins":
             break
-        extra.append(hyp[j])
+        extra.append(j)
     return extra
+
+
+def word_errors_devanagari_ok(reference: str, heard: str) -> Errors:
+    """Word errors when an English word written in Devanagari counts as right:
+    "फाइल" for "file". Each such word in the reference is changed into how it was
+    heard, and the rest is scored as usual."""
+    ref, hyp = words(reference), words(heard)
+    replaced: dict[int, list[str]] = {}
+    left_out: set[int] = set()
+    for word in english_words(reference, heard):
+        if word.result == DEVANAGARI:
+            replaced[word.index] = [hyp[k] for k in word.heard_at]
+            left_out.update(word.joined)
+    changed = []
+    for i, word in enumerate(ref):
+        if i in replaced:
+            changed += replaced[i]
+        elif i not in left_out:
+            changed.append(word)
+    return Errors(_distance(changed, hyp), len(ref))
 
 
 def count_english(reference: str, heard: str) -> Counter:

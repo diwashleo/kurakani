@@ -91,7 +91,7 @@ class EnglishWords(unittest.TestCase):
             [("wifi", DEVANAGARI), ("password", DEVANAGARI)],
         )
         found = english_words("यो video Facebook मा post गर", "यो भिडियो फेस बुकमा पोस्ट गर")
-        self.assertEqual(found[1], ("facebook", DEVANAGARI, "फेसबुकमा"))
+        self.assertEqual(found[1][:3], ("facebook", DEVANAGARI, "फेसबुकमा"))
         self.assertEqual(
             results_of("eSewa बाट पठाएँ, Khalti मा हेर", "इसेवाबाट पठाएँ खल्तीमा हेर"),
             [("esewa", DEVANAGARI), ("khalti", DEVANAGARI)],
@@ -398,8 +398,8 @@ class Reporting(unittest.TestCase):
         )
         self.assertIn("No Nepali model handles English sentences as well", advice[2])
         self.assertIn(
-            "Use ngo-v3 for Nepali and keep baseline for English. Choose between them with "
-            "the language detection of ngo-v3", advice[3],
+            "Use ngo-v3 for Nepali and keep baseline for English. Choose the language with "
+            "the detection of ngo-v3, which was right 100.0%", advice[3],
         )
         self.assertIn("about 3,000 MB", advice[3])
         self.assertIn("3.0 times slower", advice[4])
@@ -411,7 +411,8 @@ class Reporting(unittest.TestCase):
             "himalaya": [("भोलि कहाँ", "ne"), ("भोलि मिटिङ छ", "ne"), ("आई विल", "ne")],
         })
         advice = report.recommend(report.summarize(rows), "baseline", {}, speakers=1)
-        self.assertIn("Recommendation: Keep the current model", advice[3])
+        self.assertIn("himalaya never detected English", advice[3])
+        self.assertIn("Recommendation: Keep the current model", advice[4])
 
     def test_files_are_written(self):
         rows = rows_for({"baseline": [
@@ -509,6 +510,65 @@ class Fleurs(unittest.TestCase):
         advice = report.recommend(report.summarize(rows), "baseline", {}, speakers=0)
         self.assertIn("FLEURS clips (none of your own yet)", advice[0])
         self.assertIn("Keep the current model", " ".join(advice))
+
+
+class ReportFixes(unittest.TestCase):
+    """Cases from the first real run, on 2026-12-21."""
+
+    def test_a_nepali_word_of_the_sentence_is_not_an_english_word(self):
+        found = english_words("त्यो file मलाई email मा पठाइदेऊ न।", "त्यो फाइल मलाई इमेलमा पठाइदेऊ न")
+        self.assertEqual([w[:3] for w in found],
+                         [("file", DEVANAGARI, "फाइल"), ("email", DEVANAGARI, "इमेलमा")])
+        found = english_words("WiFi को password के हो?", "वाइफाईको पासपोर्ट को के हो")
+        self.assertEqual(found[1][:3], ("password", WRONG, "को"))
+
+    def test_sounding_alike_is_stricter(self):
+        self.assertTrue(scoring.sounds_alike("password", "पासवर्ड"))
+        self.assertFalse(scoring.sounds_alike("password", "पासपोर्ट"))  # passport
+        self.assertFalse(scoring.sounds_alike("file", "तुफहीमोलाइ"))
+        self.assertFalse(scoring.sounds_alike("account", "एक"))
+        self.assertFalse(scoring.sounds_alike("the", "ट्राफिक"))
+        for english, written in [("please", "प्लिज"), ("design", "डिजाइन"), ("closed", "क्लोज"),
+                                 ("message", "म्यासेज"), ("large", "लार्ज"), ("really", "रियल्ली"),
+                                 ("client", "क्लाइन्टसंग"), ("hang", "ह्याङ"), ("bank", "ब्याङ्क")]:
+            self.assertTrue(scoring.sounds_alike(english, written), english)
+
+    def test_devanagari_english_accepted(self):
+        lenient = scoring.word_errors_devanagari_ok
+        self.assertEqual(lenient("त्यो file मलाई email मा पठाइदेऊ न।", "त्यो फाइल मलाई इमेलमा पठाइदेऊ न"),
+                         scoring.Errors(0, 7))
+        self.assertEqual(lenient("WiFi को password के हो?", "वाइफाइको पासवर्ड के हो"), scoring.Errors(0, 5))
+        self.assertEqual(lenient("यो video Facebook मा post गर", "यो भिडियो फेस बुकमा पोस्ट गर"),
+                         scoring.Errors(0, 6))
+        self.assertEqual(lenient("भोलि meeting छ", "भोलि meeting छ"), scoring.Errors(0, 3))
+        self.assertEqual(lenient("भोलि meeting छ", "भोलि मिटिङ"), scoring.Errors(1, 3))
+        rows = rows_for({"baseline": [("भोलि कति बजे निस्कने हो", "ne"), ("भोलि मिटिङ छ", "ne"),
+                                      ("I will reach Thamel soon", "en")]})
+        mixed = report.summarize(rows)["baseline"]["mixed"]
+        self.assertAlmostEqual(mixed.wer, 1 / 3)
+        self.assertEqual(mixed.wer_devanagari_ok, 0.0)
+
+    def test_lighter_model_and_detection_that_always_says_nepali(self):
+        rows = rows_for({
+            "baseline": [("भोलि कहाँ", "ne"), ("भोलि मिटिङ छ", "en"), ("I will reach Thamel soon", "en")],
+            "ngo-v3": [("भोलि कति बजे निस्कने हो", "ne"), ("भोलि मिटिङ छ", "ne"),
+                       ("आई विल रिच ठमेल सुन", "ne")],
+            "ngo-v2": [("भोलि कति बजे निस्कने हो", "ne"), ("भोलि मिटिङ छ", "ne"),
+                       ("आई विल रिच ठमेल सुन", "ne")],
+        })
+        for row in rows:
+            row["seconds"] = 2.0 if row["model"] == "ngo-v3" else 1.0
+        memory = {"baseline": 1600, "ngo-v2": 1600, "ngo-v3": 3900}
+        summary = report.summarize(rows)
+        self.assertEqual(report.detection_balance(summary["ngo-v2"]), 0.5)  # not 2 / 3
+        self.assertEqual(report.detection_balance(summary["baseline"]), 0.75)
+        text = " ".join(report.recommend(summary, "baseline", memory, speakers=3))
+        self.assertIn("ngo-v2 is nearly as good", text)
+        self.assertIn("needs 2,300 MB less memory and is 2.0 times faster", text)
+        self.assertIn("ngo-v3, ngo-v2 never detected English", text)
+        self.assertIn("Use ngo-v2 for Nepali and keep baseline for English. No model tells "
+                      "English from Nepali reliably. The best is baseline, right 75.0%", text)
+        self.assertIn("Let the user choose the language", text)
 
 
 if __name__ == "__main__":

@@ -7,7 +7,10 @@ from dataclasses import dataclass, fields
 from datetime import datetime
 from pathlib import Path
 
-from .scoring import DEVANAGARI, ENGLISH, WRONG, char_errors, english_words, word_errors
+from .scoring import (
+    DEVANAGARI, ENGLISH, WRONG, char_errors, english_words, word_errors,
+    word_errors_devanagari_ok,
+)
 from .storage import Recording
 
 GROUP_NAMES = {
@@ -21,12 +24,14 @@ NEPALI_GROUPS = ("nepali", "mixed", "names")
 ALL = "all"
 SPOKEN_NEPALI = "all Nepali"  # the three groups spoken in Nepali, together
 CLOSE_ENOUGH = 0.02  # this much worse word error rate still counts as "as well"
+DETECTION_GOOD = 0.95  # language detection this good can choose the model
 
 
 def score(recording: Recording, model: str, result: dict) -> dict:
     """One row: one recording, heard by one model."""
     heard = result["text"]
     wer = word_errors(recording.text, heard)
+    lenient = word_errors_devanagari_ok(recording.text, heard)
     cer = char_errors(recording.text, heard)
     found = english_words(recording.text, heard)
     return {
@@ -39,6 +44,7 @@ def score(recording: Recording, model: str, result: dict) -> dict:
         "heard": heard,
         "words": wer.total,
         "word_errors": wer.errors,
+        "word_errors_devanagari_ok": lenient.errors,
         "chars": cer.total,
         "char_errors": cer.errors,
         ENGLISH: sum(w.result == ENGLISH for w in found),
@@ -57,6 +63,7 @@ class Stats:
     recordings: int = 0
     words: int = 0
     word_errors: int = 0
+    word_errors_devanagari_ok: int = 0
     chars: int = 0
     char_errors: int = 0
     english: int = 0
@@ -74,6 +81,10 @@ class Stats:
     @property
     def wer(self) -> float:
         return self.word_errors / self.words if self.words else 0.0
+
+    @property
+    def wer_devanagari_ok(self) -> float:
+        return self.word_errors_devanagari_ok / self.words if self.words else 0.0
 
     @property
     def cer(self) -> float:
@@ -109,6 +120,15 @@ def _percent(share: float) -> str:
     return f"{share * 100:.1f}%"
 
 
+def detection_balance(groups: dict[str, Stats]) -> float | None:
+    """How well a model tells English from Nepali: the average of how often it was
+    right on English sentences and on Nepali ones. A model that answers Nepali for
+    everything gets 50%, however few English sentences there are."""
+    if "english" not in groups or SPOKEN_NEPALI not in groups:
+        return None
+    return (groups["english"].detection + groups[SPOKEN_NEPALI].detection) / 2
+
+
 def recommend(
     summary: dict[str, dict[str, Stats]], baseline: str, memory: dict[str, int],
     speakers: int,
@@ -116,6 +136,7 @@ def recommend(
     """Plain sentences: the best model for Nepali, whether one model is enough, and advice."""
     own = any(SPOKEN_NEPALI in g for g in summary.values())
     key = SPOKEN_NEPALI if own else FLEURS
+    overall = ALL if own else FLEURS
     nepali = {m: g[key] for m, g in summary.items() if key in g}
     english = {m: g["english"] for m, g in summary.items() if "english" in g}
     if not nepali:
@@ -124,9 +145,29 @@ def recommend(
     lines = [
         f"Best for Nepali: {best}, with {_percent(nepali[best].wer)} word errors on the "
         + ("sentences spoken in Nepali" if own else "FLEURS clips (none of your own yet)")
+        + f" ({_percent(nepali[best].wer_devanagari_ok)} when English words written in "
+        "Devanagari count as right)"
         + (f", against {_percent(nepali[baseline].wer)} for {baseline}." if baseline in nepali
            and best != baseline else ".")
     ]
+
+    # Nearly as good, with less memory or more speed, is the better choice.
+    speed = {m: summary[m][overall].per_dictation for m in nepali if overall in summary[m]}
+    close = [m for m in nepali if nepali[m].wer <= nepali[best].wer + CLOSE_ENOUGH]
+    choice = min(close, key=lambda m: (memory.get(m, 0), speed.get(m, 0.0), nepali[m].wer))
+    if choice != best:
+        gains = []
+        if memory.get(best, 0) > memory.get(choice, 0):
+            gains.append(f"needs {memory[best] - memory.get(choice, 0):,} MB less memory")
+        if speed.get(choice) and speed.get(best, 0) > speed[choice] * 1.1:
+            gains.append(f"is {speed[best] / speed[choice]:.1f} times faster")
+        lines.append(
+            f"{choice} is nearly as good ({_percent(nepali[choice].wer)} word errors, within "
+            f"{CLOSE_ENOUGH * 100:.0f} points of {best})"
+            + (" and " + " and ".join(gains) if gains else "")
+            + ", so the advice below uses it."
+        )
+
     fleurs = {m: g[FLEURS] for m, g in summary.items() if FLEURS in g}
     if own and fleurs:
         top = min(fleurs, key=lambda m: fleurs[m].wer)
@@ -136,11 +177,11 @@ def recommend(
             + (f", against {_percent(fleurs[baseline].wer)} for {baseline}." if baseline in fleurs
                and top != baseline else ".")
         )
-    mixed = summary[best].get("mixed")
+    mixed = summary[choice].get("mixed")
     if mixed and mixed.english_words:
         share = mixed.english / mixed.english_words
         lines.append(
-            f"{best} wrote {_percent(share)} of the English words in Nepali sentences in "
+            f"{choice} wrote {_percent(share)} of the English words in Nepali sentences in "
             f"English letters, {_percent(mixed.devanagari / mixed.english_words)} in "
             "Devanagari."
         )
@@ -163,32 +204,54 @@ def recommend(
                 f"({_percent(english[baseline].wer)} word errors)."
             )
 
-    overall = ALL if own else FLEURS
-    detectors = {m: g[overall].detection for m, g in summary.items() if overall in g}
-    detector = max(detectors, key=detectors.get)
-    if best == baseline:
-        advice = "Keep the current model: no Nepali model does better on these recordings."
-    elif best in alike:
-        advice = (
-            f"Use only {best}, for English and Nepali. Its language detection was right "
-            f"{_percent(detectors[best])} of the time."
+    balance = {m: b for m, g in summary.items() if (b := detection_balance(g)) is not None}
+    deaf = [m for m in balance if summary[m]["english"].detection == 0]
+    if deaf:
+        lines.append(
+            f"{', '.join(deaf)} never detected English: {'it answers' if len(deaf) == 1 else 'they answer'}"
+            " Nepali for everything, so their detection is no use."
+        )
+    detector = max(balance, key=balance.get) if balance else None
+
+    def detection_words(m: str) -> str:
+        groups = summary[m]
+        return (
+            f"{_percent(balance[m])}: {_percent(groups['english'].detection)} of English and "
+            f"{_percent(groups[SPOKEN_NEPALI].detection)} of Nepali sentences"
+        )
+
+    if detector is None:
+        choosing = "There are no English recordings, so language detection was not measured."
+    elif balance[detector] >= DETECTION_GOOD:
+        choosing = (
+            f"Choose the language with the detection of {detector}, which was right "
+            f"{detection_words(detector)}."
         )
     else:
-        both = memory.get(best, 0) + memory.get(baseline, 0)
+        choosing = (
+            "No model tells English from Nepali reliably. The best is "
+            f"{detector}, right {detection_words(detector)}. Let the user choose the "
+            "language, with a setting or a shortcut, instead of detecting it."
+        )
+
+    if choice == baseline:
+        advice = "Keep the current model: no Nepali model does better on these recordings."
+    elif choice in alike:
+        advice = f"Use only {choice}, for English and Nepali. " + choosing
+    else:
+        both = memory.get(choice, 0) + memory.get(baseline, 0)
         advice = (
-            f"Use {best} for Nepali and keep {baseline} for English. Choose between them "
-            f"with the language detection of {detector}, which was right "
-            f"{_percent(detectors[detector])} of the time."
+            f"Use {choice} for Nepali and keep {baseline} for English. " + choosing
             + (f" Both models together need about {both:,} MB of memory." if both else "")
         )
     lines.append("Recommendation: " + advice)
 
     base_speed = summary.get(baseline, {}).get(overall)
-    if best != baseline and base_speed and base_speed.per_dictation:
-        factor = summary[best][overall].per_dictation / base_speed.per_dictation
+    if choice != baseline and base_speed and base_speed.per_dictation:
+        factor = summary[choice][overall].per_dictation / base_speed.per_dictation
         if factor > 1.3:
-            lines.append(f"Note: {best} is {factor:.1f} times slower than {baseline} on this computer.")
-    count = summary[best][overall].recordings
+            lines.append(f"Note: {choice} is {factor:.1f} times slower than {baseline} on this computer.")
+    count = summary[choice][overall].recordings
     if speakers < 3 or count < 100:
         lines.append(
             f"These results come from {count} recordings by {speakers} "
@@ -217,6 +280,7 @@ def _summary_rows(summary, memory) -> list[dict]:
                 "group": group,
                 "recordings": stats.recordings,
                 "wer": round(stats.wer, 4),
+                "wer_devanagari_ok": round(stats.wer_devanagari_ok, 4),
                 "cer": round(stats.cer, 4),
                 "english_words": stats.english_words,
                 "in_english_letters": stats.english,
@@ -292,7 +356,8 @@ def _html(rows, summary, models, advice, memory, details, speakers) -> str:
         title = GROUP_NAMES.get(group, {"all": "All your sentences"}.get(group, "All sentences spoken in Nepali"))
         out += [
             f"<h2>{e(title)}</h2><table><tr><th>Model</th><th>Recordings</th>"
-            "<th>Word errors</th><th>Character errors</th><th>English words: English letters</th>"
+            "<th>Word errors</th><th>Word errors, Devanagari English accepted</th>"
+            "<th>Character errors</th><th>English words: English letters</th>"
             "<th>Devanagari</th><th>Wrong or missing</th><th>Language detection right</th>"
             "<th>Seconds per dictation</th></tr>"
         ]
@@ -302,6 +367,8 @@ def _html(rows, summary, models, advice, memory, details, speakers) -> str:
             out.append(
                 f"<tr{' class=best' if model == best else ''}><td>{e(model)}</td>"
                 f"<td class='n'>{s.recordings}</td><td class='n'>{_percent(s.wer)}</td>"
+                # In English sentences, English in Devanagari is not right.
+                f"<td class='n'>{'-' if group == 'english' else _percent(s.wer_devanagari_ok)}</td>"
                 f"<td class='n'>{_percent(s.cer)}</td><td class='n'>{share(s.english)}</td>"
                 f"<td class='n'>{share(s.devanagari)}</td><td class='n'>{share(s.wrong)}</td>"
                 f"<td class='n'>{_percent(s.detection)}</td>"
@@ -346,9 +413,13 @@ def _html(rows, summary, models, advice, memory, details, speakers) -> str:
         " wrong.</li>",
         "<li>English words are the words in English letters in what was said. One counts as"
         " Devanagari if it was written in Devanagari and sounds the same, and as wrong if it"
-        " is missing or different.</li>",
+        " is missing or different. Sounding the same is judged roughly, by the consonants,"
+        " so a few wrong words still pass.</li>",
+        "<li>Word errors, Devanagari English accepted: the same, but an English word written"
+        " in Devanagari that sounds the same counts as right, such as फाइल for file.</li>",
         "<li>Language detection only chooses between English and Nepali. Hindi, Marathi and"
-        " other close languages count as Nepali.</li>",
+        " other close languages count as Nepali. The advice judges detection by the average"
+        " of English and Nepali sentences, so a model that always says Nepali gets 50%.</li>",
         "<li>Each recording is transcribed in the language it was spoken in, with the same"
         " settings as Kurakani, without the hint of names. Seconds are measured on this"
         " computer, one model at a time.</li>",
