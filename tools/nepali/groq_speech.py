@@ -32,7 +32,7 @@ ABOUT = {
     None: "Groq cloud, detects the language itself; FLEURS clips only",
     "ne": "Groq cloud, told the language is Nepali; FLEURS clips only",
 }
-LONGEST_WAIT = 300  # seconds; Groq's audio limit per hour can need minutes
+LONGEST_WAIT = 3600  # seconds; Groq's audio limit per hour can need many minutes
 
 
 def results_folder(folder: Path) -> Path:
@@ -68,8 +68,10 @@ class GroqSpeech:
         import requests
 
         self._key = key
-        self._session = session or requests.Session()
+        self._new_session = (lambda: session) if session else requests.Session
+        self._session = self._new_session()
         self._wait = wait
+        self._told = ""
 
     @classmethod
     def from_environment(cls) -> "GroqSpeech | None":
@@ -83,16 +85,33 @@ class GroqSpeech:
         if language:
             data["language"] = language
         audio = wav_bytes(read_wav(recording.wav))
-        for attempt in range(20):
+        import requests
+
+        dropped = 0
+        for attempt in range(40):
             started = time.perf_counter()
-            response = self._session.post(
-                f"{GROQ_URL}/audio/transcriptions", data=data, timeout=120,
-                files={"file": ("clip.wav", audio, "audio/wav")},
-                headers={"Authorization": f"Bearer {self._key}"},
-            )
+            try:
+                response = self._session.post(
+                    f"{GROQ_URL}/audio/transcriptions", data=data, timeout=120,
+                    files={"file": ("clip.wav", audio, "audio/wav")},
+                    headers={"Authorization": f"Bearer {self._key}"},
+                )
+            except (requests.ConnectionError, requests.Timeout):
+                # Groq closes idle connections during long waits: start a new one.
+                dropped += 1
+                if dropped > 5:
+                    raise RuntimeError("The connection to Groq kept dropping.") from None
+                print("  The connection dropped: trying again in 10 s", flush=True)
+                self._session = self._new_session()
+                self._wait(10)
+                continue
             seconds = time.perf_counter() - started
-            if response.status_code == 429 and attempt < 19:  # the free limit: wait
+            if response.status_code == 429 and attempt < 39:  # the free limit: wait
                 wait = min(float(response.headers.get("retry-after") or 20), LONGEST_WAIT)
+                reason = _limit_reason(response)
+                if wait > 60 and reason != self._told:  # say once which limit it is
+                    print(f"  Groq says: {reason}", flush=True)
+                    self._told = reason
                 print(f"  Groq's free limit: waiting {wait:.0f} s", flush=True)
                 self._wait(wait)
                 continue
@@ -109,6 +128,14 @@ class GroqSpeech:
                 "detected": language_code(said) if language is None else "",
             }
         raise RuntimeError("Groq's free limit was still reached after many waits.")
+
+
+def _limit_reason(response) -> str:
+    """Groq's own words about which limit was reached (they hold no key)."""
+    try:
+        return str(response.json()["error"]["message"])[:300]
+    except Exception:
+        return ""
 
 
 def groq_speech(folder: Path, fresh: bool = False, client: GroqSpeech | None = None) -> int:

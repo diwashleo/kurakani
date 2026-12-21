@@ -795,6 +795,18 @@ class GroqSpeechTest(unittest.TestCase):
         def json(self):
             return self._answer
 
+    class Dropping:
+        """Closes the connection once, as Groq does after a long wait."""
+        def __init__(self, then):
+            self.then, self.dropped = then, False
+
+        def post(self, *args, **kwargs):
+            if not self.dropped:
+                import requests
+                self.dropped = True
+                raise requests.ConnectionError("Remote end closed connection")
+            return self.then
+
     class Session:
         def __init__(self, answers):
             self.answers, self.sent = list(answers), []
@@ -822,6 +834,23 @@ class GroqSpeechTest(unittest.TestCase):
         with tempfile.TemporaryDirectory() as folder:
             clips = self.clips(folder)
             self.assertEqual(fleurs_only([own, *clips]), clips)
+
+    def test_dropped_connection_and_long_limit(self):
+        from tools.nepali.groq_speech import GroqSpeech
+        with tempfile.TemporaryDirectory() as folder:
+            clip = self.clips(folder)[0]
+            waits = []
+            ok = self.Response(200, {"text": "x", "language": "nepali"})
+            client = GroqSpeech("k", session=self.Dropping(ok), wait=waits.append)
+            self.assertEqual(client.hear(clip, "whisper-large-v3", None)["text"], "x")
+            self.assertEqual(waits, [10])
+            limit = self.Response(429, {"error": {"message": "audio seconds per hour"}},
+                                  {"retry-after": "900"})
+            client = GroqSpeech("k", session=self.Session([limit, ok]), wait=waits.append)
+            with mock.patch("builtins.print") as said:
+                client.hear(clip, "whisper-large-v3", "ne")
+            self.assertEqual(waits[-1], 900.0)  # the whole wait, not cut short
+            self.assertIn("audio seconds per hour", str(said.call_args_list))
 
     def test_no_key_sends_nothing(self):
         from tools.nepali import groq_speech
