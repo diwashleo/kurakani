@@ -1,9 +1,11 @@
 """The Nepali test tool for developers (tools/nepali): scoring, sentences, import, report."""
 
 import importlib.util
+import os
 import tempfile
 import unittest
 import wave
+from unittest import mock
 from pathlib import Path
 
 import numpy as np
@@ -644,14 +646,12 @@ class EnglishLetters(unittest.TestCase):
             groq.convert("फाइल")
 
     def test_groq_needs_its_own_key(self):
-        from unittest import mock
         with mock.patch.dict("os.environ", {}, clear=True):
             self.assertIsNone(self.letters.GroqLetters.from_environment())
         with mock.patch.dict("os.environ", {"KURAKANI_NEPALI_GROQ_KEY": " k "}):
             self.assertEqual(self.letters.GroqLetters.from_environment()._key, "k")
 
     def test_compare_scores_the_conversions(self):
-        from unittest import mock
         from tools.nepali import compare
         own = recording("mixed-03", "mixed", "त्यो file मलाई email मा पठाइदेऊ न।")
         extra = fleurs_clip("1", "a", "यो फोन राम्रो छ")
@@ -782,6 +782,94 @@ class HonestTest(unittest.TestCase):
         self.assertEqual(by_id["english-01"]["seconds"], 3.0)
         self.assertEqual(by_id["nepali-01"]["word_errors"], by_id["nepali-01"]["words"])  # wrong model
         self.assertEqual(by_id["nepali-01"]["detection_right"], 0)
+
+
+class GroqSpeechTest(unittest.TestCase):
+    """--groq-speech: FLEURS clips only, the tool's own key only, answers kept."""
+
+    class Response:
+        def __init__(self, status, answer=None, headers=None):
+            self.status_code, self.headers = status, headers or {}
+            self._answer, self.text = answer or {}, ""
+
+        def json(self):
+            return self._answer
+
+    class Session:
+        def __init__(self, answers):
+            self.answers, self.sent = list(answers), []
+
+        def post(self, url, data, timeout, files, headers):
+            self.sent.append((url, data, files))
+            return self.answers.pop(0)
+
+    def clips(self, folder):
+        made = []
+        for n, text in enumerate(["काठमाडौं ठूलो छ।", "भोलि पानी पर्छ।"]):
+            wav = Path(folder) / f"{n}.wav"
+            storage.write_wav(wav, np.zeros(8000, np.float32))
+            made.append(storage.Recording("FLEURS", f"fleurs-{n}-{n}", "fleurs", "ne", text,
+                                          wav, 0.5, "FLEURS"))
+        return made
+
+    def test_only_fleurs_is_sent(self):
+        from tools.nepali.groq_speech import GroqSpeech, fleurs_only
+        own = recording("mixed-01", "mixed", "भोलि meeting छ", speaker="Diwash")
+        session = self.Session([])
+        with self.assertRaises(ValueError):
+            GroqSpeech("k", session=session).hear(own, "whisper-large-v3", "ne")
+        self.assertEqual(session.sent, [])
+        with tempfile.TemporaryDirectory() as folder:
+            clips = self.clips(folder)
+            self.assertEqual(fleurs_only([own, *clips]), clips)
+
+    def test_no_key_sends_nothing(self):
+        from tools.nepali import groq_speech
+        with mock.patch.dict(os.environ, {"KURAKANI_NEPALI_GROQ_KEY": ""}), \
+                mock.patch("requests.Session") as session:
+            self.assertEqual(groq_speech.groq_speech(Path("nowhere")), 1)
+        session.assert_not_called()
+
+    def test_runs_are_saved_and_reported(self):
+        from tools.nepali import compare, groq_speech
+        with tempfile.TemporaryDirectory() as folder:
+            clips = self.clips(folder)
+            answers = []
+            for run, (model, language) in groq_speech.RUNS.items():
+                for clip in clips:
+                    said = "english" if (language is None and clip is clips[1]) else "nepali"
+                    answers.append(self.Response(200, {"text": clip.text, "language": said}))
+            answers.insert(1, self.Response(429, headers={"retry-after": "1"}))
+            session = self.Session(answers)
+            waits = []
+            client = groq_speech.GroqSpeech("k", session=session, wait=waits.append)
+            with mock.patch.object(groq_speech, "list_recordings", return_value=clips):
+                self.assertEqual(groq_speech.groq_speech(Path(folder), client=client), 0)
+            self.assertEqual(waits, [1.0])
+            self.assertEqual(len(session.sent), 9)
+            url, data, files = session.sent[-1]
+            self.assertTrue(url.endswith("/audio/transcriptions"))
+            self.assertEqual(data["language"], "ne")
+            self.assertNotIn("language", session.sent[0][1])
+            self.assertTrue(files["file"][1].startswith(b"RIFF"))
+
+            # A second run sends nothing: every answer is saved.
+            again = self.Session([])
+            with mock.patch.object(groq_speech, "list_recordings", return_value=clips):
+                groq_speech.groq_speech(Path(folder), client=groq_speech.GroqSpeech("k", session=again))
+            self.assertEqual(again.sent, [])
+
+            order, memory, details = [], {}, {}
+            rows = compare._groq_rows(Path(folder), clips, order, memory, details)
+            self.assertEqual(order, list(groq_speech.RUNS))
+            by = {(r["model"], r["id"]): r for r in rows}
+            self.assertEqual(by[("Groq large-v3 auto", "fleurs-1-1")]["detection_right"], 0)
+            # The Nepali run takes the auto run's detection, as Kurakani would.
+            self.assertEqual(by[("Groq large-v3 Nepali", "fleurs-1-1")]["detection_right"], 0)
+            self.assertEqual(by[("Groq large-v3 Nepali", "fleurs-0-0")]["detection_right"], 1)
+            self.assertEqual(by[("Groq turbo Nepali", "fleurs-0-0")]["word_errors"], 0)
+            advice = report.recommend(report.summarize(rows), "baseline", memory, speakers=0)
+            self.assertTrue(any(line.startswith("Groq turbo Nepali, on 2 FLEURS clips") for line in advice))
 
 
 if __name__ == "__main__":

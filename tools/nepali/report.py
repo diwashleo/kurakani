@@ -172,8 +172,16 @@ def recommend(
 ) -> list[str]:
     """Plain sentences: the best model for Nepali, whether one model is enough, and advice."""
     autos = {m: g for m, g in summary.items() if m.startswith("auto:")}
-    summary = {m: g for m, g in summary.items() if m not in autos}
+    clouds = {m: g for m, g in summary.items() if m.startswith("Groq ")}
+    summary = {m: g for m, g in summary.items() if m not in autos and m not in clouds}
     lines = _recommend(summary, baseline, memory, speakers)
+    for name, groups in clouds.items():
+        if FLEURS in groups:
+            s = groups[FLEURS]
+            lines.append(
+                f"{name}, on {s.recordings} FLEURS clips: {_percent(s.wer)} word errors, "
+                f"language right {_percent(s.detection)}, {s.per_dictation:.1f} s per dictation."
+            )
     for name, groups in autos.items():
         parts = []
         for group, title in ((HOLDOUT, "new sentences"), (ALL, "first 50")):

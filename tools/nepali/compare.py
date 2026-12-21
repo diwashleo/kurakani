@@ -93,6 +93,7 @@ def compare(
                 }
                 order.append(name)
 
+    rows += _groq_rows(folder, recordings, order, memory, details)
     if not rows:
         print("No model could hear the recordings, so there is no report.")
         return 1
@@ -101,6 +102,24 @@ def compare(
     )
     print(f"\nReport:  {report}\nResults: {results}\nSummary: {summary}")
     return 0
+
+
+def _groq_rows(folder: Path, recordings, order: list, memory: dict, details: dict) -> list:
+    """Saved answers of Groq's cloud Whisper for the FLEURS clips (--groq-speech).
+    Reads files only: nothing is sent from here."""
+    from .groq_speech import saved_runs
+
+    rows = []
+    for run, saved in saved_runs(folder).items():
+        heard = [score(r, run, saved["results"][r.key]) for r in recordings
+                 if r.key in saved["results"]]
+        if heard:
+            rows += heard
+            memory[run] = 0
+            details[run] = {"repo": f"Groq {saved['model']}", "licence": "cloud",
+                            "about": saved["about"], "load_seconds": 0, "size_mb": 0}
+            order.append(run)
+    return rows
 
 
 # Seconds Whisper's language detection takes on this computer, for results saved

@@ -29,6 +29,8 @@ def main() -> int:
     task.add_argument("--prepare-models", action="store_true", help="download and convert the models")
     task.add_argument("--compare-nepali", action="store_true", help="hear all recordings and write the report")
     task.add_argument("--status", action="store_true", help="show the recordings and models so far")
+    task.add_argument("--groq-speech", action="store_true",
+                      help="send the FLEURS clips (only those) to Groq's cloud Whisper")
     parser.add_argument("--speaker", help="the speaker's name")
     parser.add_argument("--again", action="store_true", help="record sentences that were recorded before")
     parser.add_argument("--set", choices=["first", "new"], default="first",
@@ -84,6 +86,10 @@ def main() -> int:
             if unknown:
                 parser.error(f"--convert: unknown {', '.join(unknown)}. Use list, groq or none.")
             return compare(folder, only, arguments.fresh, tuple(w for w in ways if w != "none"))
+        if arguments.groq_speech:
+            from .groq_speech import groq_speech
+
+            return groq_speech(folder, arguments.fresh)
         return status(folder)
     except KeyboardInterrupt:
         print("\nStopped.")

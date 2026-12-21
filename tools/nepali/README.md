@@ -106,3 +106,11 @@ It also shows example outputs side by side, says whether a Nepali model handles 
 ```powershell
 .\.venv-nepali\Scripts\python.exe -m unittest tests.test_nepali_tool
 ```
+
+## Cloud speech on FLEURS (Groq)
+
+```powershell
+.\.venv-nepali\Scripts\python.exe -m tools.nepali --groq-speech
+```
+
+Sends the FLEURS clips to Groq's cloud Whisper, four times: `whisper-large-v3` and `whisper-large-v3-turbo`, each once detecting the language itself and once told it is Nepali. It sends **only the FLEURS clips**, never anyone's own recordings, and only with the key in `KURAKANI_NEPALI_GROQ_KEY` (set it as in "English words in English letters"); without that key it sends nothing. That is 600 requests and about 2 hours of audio, within Groq's free daily limits; when it reaches the hourly limit it waits and carries on. Answers are kept in `results\groq`, so a stopped run continues where it left off, and `--compare-nepali` adds them to the report as the `Groq ...` rows.
