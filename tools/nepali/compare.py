@@ -122,12 +122,14 @@ def _converted(folder: Path, recordings, heard: dict[str, dict], ways, fresh: bo
     if "groq" in ways:
         groq = GroqLetters.from_environment()
         if groq is None:
-            print(f"\nGroq left out: set {KEY_VARIABLE} in this terminal first (see the README).")
-        for name in nepali_models if groq else []:
+            print(f"\nGroq: no key in {KEY_VARIABLE}, so only answers saved before are used.")
+        for name in nepali_models:
             variant = f"{name} + Groq"
             path = folder / "results" / f"{name}+groq.json"
             cache = json.loads(path.read_text("utf-8")) if path.exists() and not fresh else {}
             todo = [r for r in own if cache.get(r.key, {}).get("source") != heard[name][r.key]["text"]]
+            if groq is None:
+                todo = []
             if todo:
                 print(f"\n{variant}: sending {len(todo)} texts to Groq ({groq.model})")
             try:
@@ -141,7 +143,7 @@ def _converted(folder: Path, recordings, heard: dict[str, dict], ways, fresh: bo
                 print(f"Groq stopped: {exc}")
             finally:
                 path.write_text(json.dumps(cache, ensure_ascii=False, indent=1), "utf-8")
-            if any(r.key not in cache for r in own):
+            if any(cache.get(r.key, {}).get("source") != heard[name][r.key]["text"] for r in own):
                 print(f"{variant} left out: not every text has an answer yet. Run it again.")
                 continue
             for r in own:
@@ -150,8 +152,9 @@ def _converted(folder: Path, recordings, heard: dict[str, dict], ways, fresh: bo
                     **result, "text": cache[r.key]["text"],
                     "seconds": result["seconds"] + cache[r.key]["seconds"],
                 }))
+            model = next(iter(cache.values()))["model"] if cache else "?"
             variants[variant] = (name, f"the output of {name}, then English words put back in "
-                                 f"English letters by Groq ({groq.model}); seconds include Groq's answer")
+                                 f"English letters by Groq ({model}); seconds include Groq's answer")
     return rows, variants, changes
 
 

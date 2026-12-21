@@ -2,7 +2,8 @@
 #
 # Each group starts with a line like [nepali]. One sentence per line.
 # Lines that start with # are notes and are not read.
-# English words are written in English letters, the way Kurakani should write them.
+# English words are written in English letters, the way Kurakani should write them,
+# also the ones Nepali uses every day, such as bus, ticket and minute.
 # Numbers are written as digits, the way most people type them.
 #
 # Groups: nepali (spoken in Nepali), mixed (Nepali with English words),
@@ -13,15 +14,10 @@
 म अलि ढिलो आउँछु, तिमीहरू खाना खाइसक।
 आमालाई भनिदेऊ, म आइतबार घर आउँछु।
 यो महिनाको घरभाडा कहिलेसम्म तिर्नुपर्छ?
-बाटोमा एकदमै जाम छ, आधा घण्टा जति लाग्छ होला।
 हिजो राति पानी परेर बत्ती गएको थियो।
-मलाई २ किलो आलु र १ किलो प्याज ल्याइदेऊ न।
 उसको बिहे मंसिर १५ गते हो रे।
 तिम्रो बहिनी अहिले कति कक्षामा पढ्छे?
 खाना खायौ? म त भर्खर उठेँ।
-यो बस कलंकी हुँदै जान्छ कि जाँदैन?
-दसैँमा घर जाने टिकट ३,५०० रुपैयाँ पर्‍यो।
-ठिकै छ, म ५ मिनेटमा तल झर्छु।
 आज कति गते हो? मलाई त बिर्सिएछ।
 हजुरआमाको तबियत अहिले कस्तो छ?
 
@@ -46,6 +42,11 @@ client सँग call सकिएपछि म तिमीलाई message �
 यो project को deadline अर्को हप्ता हो।
 bank जानुपर्दैन, mobile banking बाट transfer गरिदिन्छु।
 weekend मा friends सँग movie हेर्न जाने plan छ।
+बाटोमा एकदमै jam छ, आधा घण्टा जति लाग्छ होला।
+मलाई २ kilo आलु र १ kilo प्याज ल्याइदेऊ न।
+यो bus कलंकी हुँदै जान्छ कि जाँदैन?
+दसैँमा घर जाने ticket ३,५०० रुपैयाँ पर्‍यो।
+ठिकै छ, म ५ minute मा तल झर्छु।
 
 [english]
 I will reach Thamel in about 20 minutes.

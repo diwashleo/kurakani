@@ -126,9 +126,9 @@ class Sentences(unittest.TestCase):
         counts = {group: 0 for group in GROUPS}
         for sentence in self.sentences:
             counts[sentence.group] += 1
-        self.assertEqual(counts, {"nepali": 15, "mixed": 20, "english": 10, "names": 5})
+        self.assertEqual(counts, {"nepali": 10, "mixed": 25, "english": 10, "names": 5})
         self.assertEqual(len({s.id for s in self.sentences}), 50)
-        self.assertEqual(self.sentences[15].id, "mixed-01")
+        self.assertEqual(self.sentences[10].id, "mixed-01")
 
     def test_scripts_fit_the_groups(self):
         for sentence in self.sentences:
@@ -611,13 +611,13 @@ class EnglishLetters(unittest.TestCase):
 
     def test_nepali_is_left_alone(self):
         for text in ["म बस चढेर घर जान्छु।", "उ मेरो पास बस्छ।", "जब म आउँछु, की तिमी?",
-                     "कलम र मल ल्याउ", "बाटोमा एकदमै जाम छ"]:
+                     "कलम र मल ल्याउ"]:
             self.assertEqual(self.convert(text), text)
 
     def test_the_list_file(self):
         table = self.TABLE
         self.assertGreater(len(table), 250)
-        for nepali in ["बस", "पास", "की", "जब", "मल", "सुअर", "अस्पताल", "जाम", "कलम"]:
+        for nepali in ["बस", "पास", "की", "जब", "मल", "सुअर", "अस्पताल", "कलम"]:
             self.assertNotIn(self.letters.fold(nepali), table, nepali)
         with tempfile.TemporaryDirectory() as folder:
             path = Path(folder) / "words.txt"
@@ -680,6 +680,14 @@ class EnglishLetters(unittest.TestCase):
             self.assertEqual(by_model["ngo-v2 + Groq"]["english"], 1)
             self.assertEqual(by_model["ngo-v2 + Groq"]["seconds"], 1.5)
             self.assertEqual(changes, {("फोन", "phone"): 1})
+            # Without a key, the saved answers are used and nothing is sent.
+            with mock.patch("tools.nepali.english_letters.GroqLetters.from_environment",
+                            return_value=None):
+                rows, variants, _ = compare._converted(
+                    Path(folder), [own, extra], heard, ("groq",), fresh=False)
+            self.assertEqual(list(variants), ["ngo-v2 + Groq"])
+            self.assertEqual(rows[0]["english"], 1)
+            heard["ngo-v2"][own.key] = heard_result("नयाँ फाइल")  # a text Groq has not seen
             with mock.patch("tools.nepali.english_letters.GroqLetters.from_environment",
                             return_value=None):
                 rows, variants, _ = compare._converted(

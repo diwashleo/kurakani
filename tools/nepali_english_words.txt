@@ -208,6 +208,8 @@ IME Pay = आइएमई पे
 
 [daily life]
 traffic = ट्राफिक
+jam = जाम
+kilo = किलो
 taxi = ट्याक्सी
 bike = बाइक
 scooter = स्कुटर
