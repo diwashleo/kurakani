@@ -205,7 +205,7 @@ def recommend(
             )
 
     balance = {m: b for m, g in summary.items() if (b := detection_balance(g)) is not None}
-    deaf = [m for m in balance if summary[m]["english"].detection == 0]
+    deaf = [m for m in balance if summary[m]["english"].detection == 0 and " + " not in m]
     if deaf:
         lines.append(
             f"{', '.join(deaf)} never detected English: {'it answers' if len(deaf) == 1 else 'they answer'}"
@@ -296,6 +296,7 @@ def _summary_rows(summary, memory) -> list[dict]:
 def write_report(
     folder: Path, rows: list[dict], models: list[str], baseline: str,
     memory: dict[str, int], details: dict[str, dict],
+    changes: dict[tuple[str, str], int] | None = None,
 ) -> tuple[Path, Path, Path]:
     summary = summarize(rows)
     speakers = len({row["speaker"] for row in rows if row["group"] != FLEURS})
@@ -309,7 +310,7 @@ def write_report(
     write_csv(rows_path, rows)
     write_csv(summary_path, _summary_rows(summary, memory))
     html_path.write_text(
-        _html(rows, summary, models, advice, memory, details, speakers), "utf-8"
+        _html(rows, summary, models, advice, memory, details, speakers, changes), "utf-8"
     )
     return html_path, rows_path, summary_path
 
@@ -323,13 +324,14 @@ vertical-align:top}th{background:#f3f3f3;text-align:left}td.n{text-align:right}
 """
 
 
-def _html(rows, summary, models, advice, memory, details, speakers) -> str:
+def _html(rows, summary, models, advice, memory, details, speakers, changes=None) -> str:
     e = html.escape
     out = [
         "<!DOCTYPE html><html lang='en'><head><meta charset='utf-8'>",
         "<title>Kurakani Nepali test</title>", f"<style>{_STYLE}</style></head><body>",
         "<h1>Kurakani Nepali test</h1>",
-        f"<p class='small'>{datetime.now():%Y-%m-%d %H:%M} · {len(rows) // max(len(models), 1)}"
+        f"<p class='small'>{datetime.now():%Y-%m-%d %H:%M} · "
+        f"{len({(row['speaker'], row['id']) for row in rows})}"
         f" recordings · {speakers} speaker{'s' if speakers != 1 else ''} · "
         f"{e(platform.processor() or platform.machine())} · CPU, int8</p>",
         "<div class='advice'>", *(f"<p>{e(line)}</p>" for line in advice), "</div>",
@@ -406,8 +408,19 @@ def _html(rows, summary, models, advice, memory, details, speakers) -> str:
             f"<tr><td>{e(sentence_id)}<br><span class='small'>{e(speaker)}</span></td>"
             f"<td lang='ne'>{e(first['reference'])}</td>{''.join(cells)}</tr>"
         )
+    out.append("</table>")
+    if changes is not None:
+        out += [
+            "<h2>What the word list changes in plain Nepali</h2><p class='small'>The word list"
+            " run over the texts of the FLEURS clips, which are plain Nepali. Each change"
+            " should be an English word; any Nepali word here should be taken off the list.</p>",
+            "<p lang='ne'>" + (", ".join(
+                f"{e(word)} → {e(changed)}" + (f" ({count}×)" if count > 1 else "")
+                for (word, changed), count in sorted(changes.items(), key=lambda c: -c[1])
+            ) or "Nothing was changed.") + "</p>",
+        ]
     out += [
-        "</table><h2>How it is scored</h2><ul class='small'>",
+        "<h2>How it is scored</h2><ul class='small'>",
         "<li>Punctuation and case are ignored. Devanagari digits count as 0-9, chandrabindu as"
         " anusvara, and 3,500 as 3500. A number written in words instead of digits counts as"
         " wrong.</li>",
@@ -417,6 +430,9 @@ def _html(rows, summary, models, advice, memory, details, speakers) -> str:
         " so a few wrong words still pass.</li>",
         "<li>Word errors, Devanagari English accepted: the same, but an English word written"
         " in Devanagari that sounds the same counts as right, such as फाइल for file.</li>",
+        "<li>Models named “+ list” or “+ Groq” are the same model, with English words put back"
+        " in English letters afterwards, by the word list or by Groq. They are scored on your"
+        " own recordings only, as FLEURS writes English words in Devanagari.</li>",
         "<li>Language detection only chooses between English and Nepali. Hindi, Marathi and"
         " other close languages count as Nepali. The advice judges detection by the average"
         " of English and Nepali sentences, so a model that always says Nepali gets 50%.</li>",

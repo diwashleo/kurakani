@@ -571,5 +571,125 @@ class ReportFixes(unittest.TestCase):
         self.assertIn("Let the user choose the language", text)
 
 
+class FakeResponse:
+    def __init__(self, status, answer="", headers=None):
+        self.status_code, self.headers, self.text = status, headers or {}, answer
+        self._answer = answer
+
+    def json(self):
+        return {"choices": [{"message": {"content": self._answer}, "finish_reason": "stop"}]}
+
+
+class FakeSession:
+    def __init__(self, responses):
+        self.responses, self.sent = list(responses), []
+
+    def post(self, url, json, timeout, headers):
+        self.sent.append((url, json, headers))
+        return self.responses.pop(0)
+
+
+class EnglishLetters(unittest.TestCase):
+    TABLE = {}
+
+    @classmethod
+    def setUpClass(cls):
+        from tools.nepali import english_letters
+        cls.letters = english_letters
+        cls.TABLE = english_letters.read_words()
+
+    def convert(self, text):
+        return self.letters.to_english_letters(text, self.TABLE)
+
+    def test_words_endings_and_punctuation(self):
+        self.assertEqual(self.convert("त्यो फाइल मलाई इमेलमा पठाइदेऊ न।"),
+                         "त्यो file मलाई email मा पठाइदेऊ न।")
+        self.assertEqual(self.convert("वाइफाईको पासवर्ड के हो?"), "WiFi को password के हो?")
+        self.assertEqual(self.convert("यो भिडियो फेस बुकमा पोस्ट गर"), "यो video Facebook मा post गर")
+        self.assertEqual(self.convert("फाइलहरूलाई रिस्टार्टगर्नु"), "file हरूलाई restart गर्नु")
+        self.assertEqual(self.convert("ईमेल, मिटिंग"), "email, meeting")  # other spellings
+
+    def test_nepali_is_left_alone(self):
+        for text in ["म बस चढेर घर जान्छु।", "उ मेरो पास बस्छ।", "जब म आउँछु, की तिमी?",
+                     "कलम र मल ल्याउ", "बाटोमा एकदमै जाम छ"]:
+            self.assertEqual(self.convert(text), text)
+
+    def test_the_list_file(self):
+        table = self.TABLE
+        self.assertGreater(len(table), 250)
+        for nepali in ["बस", "पास", "की", "जब", "मल", "सुअर", "अस्पताल", "जाम", "कलम"]:
+            self.assertNotIn(self.letters.fold(nepali), table, nepali)
+        with tempfile.TemporaryDirectory() as folder:
+            path = Path(folder) / "words.txt"
+            path.write_text("# a comment\n[group]\nemail = इमेल, ईमेल\n", "utf-8")
+            self.assertEqual(self.letters.read_words(path), {"इमेल": "email"})
+            path.write_text("email\n", "utf-8")
+            with self.assertRaises(ValueError):
+                self.letters.read_words(path)
+
+    def test_groq_waits_at_the_limit_and_sends_only_text(self):
+        waits = []
+        session = FakeSession([FakeResponse(429, headers={"retry-after": "2"}),
+                               FakeResponse(200, "त्यो file <think>x</think>")])
+        groq = self.letters.GroqLetters("test-key", session=session, wait=waits.append)
+        text, _ = groq.convert("त्यो फाइल")
+        self.assertEqual(text, "त्यो file")
+        self.assertEqual(waits, [2.0])
+        url, body, headers = session.sent[0]
+        self.assertTrue(url.endswith("/chat/completions"))
+        self.assertEqual(body["messages"][1]["content"], "त्यो फाइल")
+        self.assertNotIn("test-key", repr(body))
+        self.assertEqual(headers["Authorization"], "Bearer test-key")
+        groq = self.letters.GroqLetters("bad", session=FakeSession([FakeResponse(401)]))
+        with self.assertRaises(RuntimeError):
+            groq.convert("फाइल")
+
+    def test_groq_needs_its_own_key(self):
+        from unittest import mock
+        with mock.patch.dict("os.environ", {}, clear=True):
+            self.assertIsNone(self.letters.GroqLetters.from_environment())
+        with mock.patch.dict("os.environ", {"KURAKANI_NEPALI_GROQ_KEY": " k "}):
+            self.assertEqual(self.letters.GroqLetters.from_environment()._key, "k")
+
+    def test_compare_scores_the_conversions(self):
+        from unittest import mock
+        from tools.nepali import compare
+        own = recording("mixed-03", "mixed", "त्यो file मलाई email मा पठाइदेऊ न।")
+        extra = fleurs_clip("1", "a", "यो फोन राम्रो छ")
+        heard = {name: {own.key: heard_result("त्यो फाइल मलाई इमेलमा पठाइदेऊ न"),
+                        extra.key: heard_result("यो फोन राम्रो छ")}
+                 for name in ("baseline", "ngo-v2")}
+
+        class FakeGroq:
+            model = "fake"
+
+            def convert(self, text):
+                return text.replace("फाइल", "file"), 0.5
+
+        with tempfile.TemporaryDirectory() as folder:
+            (Path(folder) / "results").mkdir()
+            with mock.patch("tools.nepali.english_letters.GroqLetters.from_environment",
+                            return_value=FakeGroq()):
+                rows, variants, changes = compare._converted(
+                    Path(folder), [own, extra], heard, ("list", "groq"), fresh=False)
+            self.assertEqual(sorted(variants), ["ngo-v2 + Groq", "ngo-v2 + list"])
+            by_model = {row["model"]: row for row in rows}
+            self.assertEqual(len(rows), 2)  # your own recording only, not FLEURS
+            self.assertEqual(by_model["ngo-v2 + list"]["word_errors"], 0)
+            self.assertEqual(by_model["ngo-v2 + list"]["english"], 2)
+            self.assertEqual(by_model["ngo-v2 + Groq"]["english"], 1)
+            self.assertEqual(by_model["ngo-v2 + Groq"]["seconds"], 1.5)
+            self.assertEqual(changes, {("फोन", "phone"): 1})
+            with mock.patch("tools.nepali.english_letters.GroqLetters.from_environment",
+                            return_value=None):
+                rows, variants, _ = compare._converted(
+                    Path(folder), [own, extra], heard, ("groq",), fresh=False)
+            self.assertEqual((rows, variants), ([], {}))
+
+
+def heard_result(text):
+    return {"text": text, "detected": "ne", "seconds": 1.0}
+
+
 if __name__ == "__main__":
     unittest.main()

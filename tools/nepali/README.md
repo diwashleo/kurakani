@@ -67,6 +67,23 @@ Each model runs in a process of its own, one after another, so its memory and sp
 
 `--status` shows the recordings and models so far.
 
+## English words in English letters
+
+Nepali speech models write English words in Devanagari: फाइल instead of file. Kurakani should write them in English letters, so the comparison also scores each Nepali model's output with English words put back, in two ways:
+
+- **`+ list`**: the word list in `tools/nepali_english_words.txt`, on this computer. It is offline and instant, but only knows the words on the list. Add words to it as they come up. The report lists what it changed in the plain Nepali FLEURS texts, so you can see any Nepali word it should leave alone.
+- **`+ Groq`**: a Groq language model rewrites the text. Only the text the model wrote is sent, never audio. It uses only a key you set in the terminal, never the one saved in Kurakani.
+
+The word list runs by default. To add Groq, set the key in the same terminal first. It is asked without showing it, and it is gone when the terminal closes:
+
+```powershell
+$secure = Read-Host "Groq API key" -AsSecureString
+$env:KURAKANI_NEPALI_GROQ_KEY = [Runtime.InteropServices.Marshal]::PtrToStringBSTR([Runtime.InteropServices.Marshal]::SecureStringToBSTR($secure))
+.\.venv-nepali\Scripts\python.exe -m tools.nepali --compare-nepali --convert list,groq
+```
+
+Groq's answers are saved in `results`, so running it again sends only texts that changed. Use `--convert none` for neither.
+
 ## What the report shows
 
 Per model and sentence group:

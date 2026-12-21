@@ -32,6 +32,10 @@ def main() -> int:
     parser.add_argument("--speaker", help="the speaker's name")
     parser.add_argument("--again", action="store_true", help="record sentences that were recorded before")
     parser.add_argument("--models", help="only these models, separated by commas")
+    parser.add_argument(
+        "--convert", default="list",
+        help="put English words back in English letters: list, groq, list,groq or none",
+    )
     parser.add_argument("--fresh", action="store_true", help="hear every recording again")
     parser.add_argument(
         "--count", type=int, default=None, help="how many FLEURS clips (default 150, 0 for all 726)"
@@ -71,7 +75,11 @@ def main() -> int:
         if arguments.compare_nepali:
             from .compare import compare
 
-            return compare(folder, only, arguments.fresh)
+            ways = tuple(w.strip().lower() for w in arguments.convert.split(",") if w.strip())
+            unknown = [w for w in ways if w not in ("list", "groq", "none")]
+            if unknown:
+                parser.error(f"--convert: unknown {', '.join(unknown)}. Use list, groq or none.")
+            return compare(folder, only, arguments.fresh, tuple(w for w in ways if w != "none"))
         return status(folder)
     except KeyboardInterrupt:
         print("\nStopped.")

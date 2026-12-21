@@ -8,7 +8,7 @@ import tempfile
 from pathlib import Path
 
 from .models import BASELINE, MODELS, folder_size, model_info, ready_models
-from .report import score, write_report
+from .report import FLEURS, score, write_report
 from .storage import PROJECT, list_recordings
 
 
@@ -18,7 +18,9 @@ def _stamp(wav: Path) -> str:
     return f"{status.st_size}-{status.st_mtime_ns}"
 
 
-def compare(folder: Path, only: list[str] | None, fresh: bool) -> int:
+def compare(
+    folder: Path, only: list[str] | None, fresh: bool, convert: tuple[str, ...] = ("list",),
+) -> int:
     if importlib.util.find_spec("psutil") is None:
         print("The developer packages are missing. Install requirements-nepali-dev.txt first.")
         return 1
@@ -37,7 +39,7 @@ def compare(folder: Path, only: list[str] | None, fresh: bool) -> int:
 
     results_dir = folder / "results"
     results_dir.mkdir(parents=True, exist_ok=True)
-    rows, memory, details = [], {}, {}
+    rows, memory, details, heard = [], {}, {}, {}
     for name in models:
         cache_path = results_dir / f"{name}.json"
         cache = (
@@ -67,15 +69,90 @@ def compare(folder: Path, only: list[str] | None, fresh: bool) -> int:
             "size_mb": round(folder_size(ready[name]) / 2**20),
         }
         rows += [score(r, name, cache["results"][r.key]) for r in recordings]
+        heard[name] = cache["results"]
+
+    order = [m for m in models if m in memory]
+    changes = None
+    if heard and convert:
+        extra, variants, changes = _converted(folder, recordings, heard, convert, fresh)
+        rows += extra
+        for variant, (base, about) in variants.items():
+            memory[variant] = memory[base]
+            details[variant] = {**details[base], "about": about}
+            order.insert(order.index(base) + 1 + sum(v.startswith(base + " +") for v in order), variant)
 
     if not rows:
         print("No model could hear the recordings, so there is no report.")
         return 1
     report, results, summary = write_report(
-        folder, rows, [m for m in models if m in memory], BASELINE, memory, details
+        folder, rows, order, BASELINE, memory, details, changes
     )
     print(f"\nReport:  {report}\nResults: {results}\nSummary: {summary}")
     return 0
+
+
+def _converted(folder: Path, recordings, heard: dict[str, dict], ways, fresh: bool):
+    """Rows for each Nepali model's output with English words put back in English
+    letters, by the word list and by Groq. Only your own recordings: FLEURS writes
+    English words in Devanagari on purpose."""
+    from .english_letters import KEY_VARIABLE, GroqLetters, read_words, to_english_letters
+
+    own = [r for r in recordings if r.group != FLEURS]
+    nepali_models = [name for name in heard if name != BASELINE]
+    rows: list[dict] = []
+    variants: dict[str, tuple[str, str]] = {}
+    changes = None
+    if "list" in ways:
+        table = read_words()
+        for name in nepali_models:
+            variant = f"{name} + list"
+            for r in own:
+                result = heard[name][r.key]
+                rows.append(score(r, variant, {**result, "text": to_english_letters(result["text"], table)}))
+            variants[variant] = (name, "the output of " + name + ", then English words put back in "
+                                 "English letters by the word list")
+        # What it changes in plain Nepali, to find Nepali words that it should leave.
+        changes = {}
+        for r in recordings:
+            if r.group == FLEURS:
+                for word in r.text.split():
+                    changed = to_english_letters(word, table)
+                    if changed != word:
+                        changes[(word, changed)] = changes.get((word, changed), 0) + 1
+    if "groq" in ways:
+        groq = GroqLetters.from_environment()
+        if groq is None:
+            print(f"\nGroq left out: set {KEY_VARIABLE} in this terminal first (see the README).")
+        for name in nepali_models if groq else []:
+            variant = f"{name} + Groq"
+            path = folder / "results" / f"{name}+groq.json"
+            cache = json.loads(path.read_text("utf-8")) if path.exists() and not fresh else {}
+            todo = [r for r in own if cache.get(r.key, {}).get("source") != heard[name][r.key]["text"]]
+            if todo:
+                print(f"\n{variant}: sending {len(todo)} texts to Groq ({groq.model})")
+            try:
+                for number, r in enumerate(todo, 1):
+                    source = heard[name][r.key]["text"]
+                    text, seconds = groq.convert(source)
+                    cache[r.key] = {"source": source, "text": text, "seconds": round(seconds, 3),
+                                    "model": groq.model}
+                    print(f"  {number}/{len(todo)} {r.key}: {text}", flush=True)
+            except Exception as exc:
+                print(f"Groq stopped: {exc}")
+            finally:
+                path.write_text(json.dumps(cache, ensure_ascii=False, indent=1), "utf-8")
+            if any(r.key not in cache for r in own):
+                print(f"{variant} left out: not every text has an answer yet. Run it again.")
+                continue
+            for r in own:
+                result = heard[name][r.key]
+                rows.append(score(r, variant, {
+                    **result, "text": cache[r.key]["text"],
+                    "seconds": result["seconds"] + cache[r.key]["seconds"],
+                }))
+            variants[variant] = (name, f"the output of {name}, then English words put back in "
+                                 f"English letters by Groq ({groq.model}); seconds include Groq's answer")
+    return rows, variants, changes
 
 
 def _run_worker(model_path: Path, jobs: list[dict]) -> dict | None:
