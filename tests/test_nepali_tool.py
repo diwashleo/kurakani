@@ -913,5 +913,117 @@ class GroqSpeechTest(unittest.TestCase):
             self.assertTrue(any(line.startswith("Groq turbo Nepali, on 2 FLEURS clips") for line in advice))
 
 
+class ScribeTest(unittest.TestCase):
+    """--scribe: the keychain key only, 16 kHz PCM, both settings, answers kept."""
+
+    class Response:
+        def __init__(self, status, answer=None, headers=None):
+            self.status_code, self.headers = status, headers or {}
+            self._answer, self.text = answer or {}, ""
+
+        def json(self):
+            return self._answer
+
+    class Session:
+        def __init__(self, answer):
+            self.answer, self.sent = answer, []
+
+        def post(self, url, data, timeout, files, headers):
+            self.sent.append((url, data, files, headers))
+            return self.answer(data) if callable(self.answer) else self.answer
+
+    def recordings(self, folder):
+        made = []
+        for sentence_id, group, text in [("mixed-01", "mixed", "भोलि meeting छ"),
+                                         ("english-01", "english", "I will reach Thamel soon.")]:
+            wav = Path(folder) / f"{sentence_id}.wav"
+            storage.write_wav(wav, np.full(8000, 0.25, np.float32))
+            made.append(storage.Recording("sita", sentence_id, group, GROUPS[group], text,
+                                          wav, 0.5, "recorded"))
+        return made
+
+    def test_key_only_from_the_keychain(self):
+        from tools.nepali import scribe
+        with mock.patch("keyring.get_password", return_value=None) as get, \
+                mock.patch.dict(os.environ, {"ELEVENLABS_API_KEY": "from-env"}), \
+                mock.patch("requests.Session") as session:
+            self.assertEqual(scribe.scribe(Path("nowhere")), 1)
+        get.assert_called_once_with("elevenlabs", "api-key")
+        session.assert_not_called()
+
+    def test_save_key_hides_typing(self):
+        from tools.nepali import scribe
+        with mock.patch("getpass.getpass", return_value=" secret ") as asked, \
+                mock.patch("keyring.set_password") as saved, \
+                mock.patch("builtins.print") as said:
+            self.assertEqual(scribe.save_key(), 0)
+        asked.assert_called_once()
+        saved.assert_called_once_with("elevenlabs", "api-key", "secret")
+        self.assertNotIn("secret", str(said.call_args_list))
+
+    def test_request_and_both_settings(self):
+        from tools.nepali import compare, scribe
+
+        def answer(data):
+            fields = dict(data)
+            if "language_code" in fields:
+                return self.Response(200, {"text": "भोलि मिटिङ छ", "language_code": "nep",
+                                           "language_probability": 0.9})
+            return self.Response(200, {"text": "I will reach Thamel soon.",
+                                       "language_code": "eng", "language_probability": 0.97})
+
+        with tempfile.TemporaryDirectory() as folder:
+            recordings = self.recordings(folder)
+            session = self.Session(answer)
+            client = scribe.Scribe("k", session=session, wait=lambda s: None)
+            with mock.patch.object(scribe, "list_recordings", return_value=recordings):
+                self.assertEqual(scribe.scribe(Path(folder), client=client), 0)
+            self.assertEqual(len(session.sent), 4)
+            url, data, files, headers = session.sent[0]
+            self.assertEqual(url, "https://api.elevenlabs.io/v1/speech-to-text")
+            self.assertEqual(headers, {"xi-api-key": "k"})
+            self.assertIn(("model_id", "scribe_v3"), data)
+            self.assertIn(("file_format", "pcm_s16le_16"), data)
+            self.assertNotIn("language_code", dict(data))
+            body = files["file"][1]
+            self.assertEqual(len(body), 16000)  # 8000 samples, 16 bits each
+            self.assertLessEqual(abs(int(np.frombuffer(body, "<i2")[0]) - 8192), 2)
+            second = session.sent[2][1]
+            self.assertIn(("language_code", "ne"), second)
+            self.assertIn(("secondary_language_codes", "en"), second)
+
+            # A second run sends nothing: every answer is kept.
+            again = self.Session(answer)
+            with mock.patch.object(scribe, "list_recordings", return_value=recordings):
+                scribe.scribe(Path(folder), client=scribe.Scribe("k", session=again))
+            self.assertEqual(again.sent, [])
+
+            order, memory, details = [], {}, {}
+            rows = compare._scribe_rows(Path(folder), recordings, order, memory, details)
+            self.assertEqual(order, ["Scribe auto", "Scribe auto + list",
+                                     "Scribe ne+en", "Scribe ne+en + list"])
+            by = {(r["model"], r["id"]): r for r in rows}
+            self.assertEqual(by[("Scribe auto", "english-01")]["detection_right"], 1)
+            self.assertEqual(by[("Scribe auto", "english-01")]["word_errors"], 0)
+            self.assertEqual(by[("Scribe ne+en", "mixed-01")]["detection_right"], 1)
+            self.assertEqual(by[("Scribe ne+en + list", "mixed-01")]["heard"], "भोलि meeting छ")
+            advice = report.recommend(report.summarize(rows), "baseline", memory, speakers=1)
+            self.assertTrue(any(line.startswith("Scribe ne+en + list: first 50") for line in advice))
+
+    def test_a_replaced_recording_is_sent_again(self):
+        from tools.nepali import scribe
+        with tempfile.TemporaryDirectory() as folder:
+            recordings = self.recordings(folder)[:1]
+            ok = self.Response(200, {"text": "x", "language_code": "nep"})
+            with mock.patch.object(scribe, "list_recordings", return_value=recordings):
+                scribe.scribe(Path(folder), client=scribe.Scribe("k", session=self.Session(ok)),
+                              runs=("Scribe auto",))
+                storage.write_wav(recordings[0].wav, np.zeros(9000, np.float32))
+                session = self.Session(ok)
+                scribe.scribe(Path(folder), client=scribe.Scribe("k", session=session),
+                              runs=("Scribe auto",))
+            self.assertEqual(len(session.sent), 1)
+
+
 if __name__ == "__main__":
     unittest.main()

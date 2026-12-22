@@ -94,6 +94,7 @@ def compare(
                 order.append(name)
 
     rows += _groq_rows(folder, recordings, order, memory, details)
+    rows += _scribe_rows(folder, recordings, order, memory, details)
     if not rows:
         print("No model could hear the recordings, so there is no report.")
         return 1
@@ -119,6 +120,34 @@ def _groq_rows(folder: Path, recordings, order: list, memory: dict, details: dic
             details[run] = {"repo": f"Groq {saved['model']}", "licence": "cloud",
                             "about": saved["about"], "load_seconds": 0, "size_mb": 0}
             order.append(run)
+    return rows
+
+
+def _scribe_rows(folder: Path, recordings, order: list, memory: dict, details: dict) -> list:
+    """Saved answers of ElevenLabs Scribe (--scribe), as they came and with the word
+    list after them. Reads files only: nothing is sent from here."""
+    from .english_letters import read_words, to_english_letters
+    from .scribe import _stamp, saved_runs
+
+    table = read_words()
+    rows = []
+    for run, saved in saved_runs(folder).items():
+        fresh = {r.key: saved["results"][r.key] for r in recordings
+                 if saved["results"].get(r.key, {}).get("stamp") == _stamp(r)}
+        if not fresh:
+            continue
+        for name, convert in ((run, False), (f"{run} + list", True)):
+            for r in recordings:
+                if r.key in fresh:
+                    result = fresh[r.key]
+                    if convert:
+                        result = {**result, "text": to_english_letters(result["text"], table)}
+                    rows.append(score(r, name, result))
+            memory[name] = 0
+            details[name] = {"repo": f"ElevenLabs {saved['model']}", "licence": "cloud",
+                             "about": saved["about"] + (", then the word list" if convert else ""),
+                             "load_seconds": 0, "size_mb": 0}
+            order.append(name)
     return rows
 
 

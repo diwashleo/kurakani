@@ -172,10 +172,23 @@ def recommend(
 ) -> list[str]:
     """Plain sentences: the best model for Nepali, whether one model is enough, and advice."""
     autos = {m: g for m, g in summary.items() if m.startswith("auto:")}
-    clouds = {m: g for m, g in summary.items() if m.startswith("Groq ")}
+    clouds = {m: g for m, g in summary.items() if m.startswith(("Groq ", "Scribe "))}
     summary = {m: g for m, g in summary.items() if m not in autos and m not in clouds}
     lines = _recommend(summary, baseline, memory, speakers)
     for name, groups in clouds.items():
+        if name.startswith("Scribe "):
+            parts = []
+            for group, title in ((HOLDOUT, "new sentences"), (ALL, "first 50"),
+                                 ("english", "English sentences"), (FLEURS, "FLEURS")):
+                if group in groups:
+                    s = groups[group]
+                    english = (f", {_percent(s.english / s.english_words)} of English words in "
+                               "English letters") if s.english_words and group != "english" else ""
+                    parts.append(f"{title}: {_percent(s.wer)} word errors{english}, language "
+                                 f"right {_percent(s.detection)}, {s.per_dictation:.1f} s")
+            if parts:
+                lines.append(f"{name}: " + "; ".join(parts) + ".")
+            continue
         if FLEURS in groups:
             s = groups[FLEURS]
             lines.append(

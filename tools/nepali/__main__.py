@@ -29,6 +29,10 @@ def main() -> int:
     task.add_argument("--prepare-models", action="store_true", help="download and convert the models")
     task.add_argument("--compare-nepali", action="store_true", help="hear all recordings and write the report")
     task.add_argument("--status", action="store_true", help="show the recordings and models so far")
+    task.add_argument("--save-elevenlabs-key", action="store_true",
+                      help="keep an ElevenLabs API key in the OS keychain (typing hidden)")
+    task.add_argument("--scribe", action="store_true",
+                      help="send every recording to ElevenLabs Scribe, in two settings")
     task.add_argument("--groq-speech", action="store_true",
                       help="send the FLEURS clips (only those) to Groq's cloud Whisper")
     parser.add_argument("--speaker", help="the speaker's name")
@@ -86,6 +90,14 @@ def main() -> int:
             if unknown:
                 parser.error(f"--convert: unknown {', '.join(unknown)}. Use list, groq or none.")
             return compare(folder, only, arguments.fresh, tuple(w for w in ways if w != "none"))
+        if arguments.save_elevenlabs_key:
+            from .scribe import save_key
+
+            return save_key()
+        if arguments.scribe:
+            from .scribe import scribe
+
+            return scribe(folder, arguments.fresh)
         if arguments.groq_speech:
             from .groq_speech import groq_speech
 

@@ -114,3 +114,12 @@ It also shows example outputs side by side, says whether a Nepali model handles 
 ```
 
 Sends the FLEURS clips to Groq's cloud Whisper `whisper-large-v3`, letting it detect the language, as Kurakani would. It sends **only the FLEURS clips**, never anyone's own recordings, and only with the key in `KURAKANI_NEPALI_GROQ_KEY` (set it as in "English words in English letters"); without that key it sends nothing. Groq's free plan allows only 100 audio requests a day per model, so 150 clips take two days: when the limit is reached it says so and waits, and you can close it and run it again later. It leaves `whisper-large-v3-turbo` alone, because Kurakani's own dictation uses that model's daily allowance. Answers are kept in `results\groq`, so a stopped run continues where it left off, and `--compare-nepali` adds them to the report as the `Groq ...` rows.
+
+## ElevenLabs Scribe
+
+```powershell
+.\.venv-nepali\Scripts\python.exe -m tools.nepali --save-elevenlabs-key
+.\.venv-nepali\Scripts\python.exe -m tools.nepali --scribe
+```
+
+The first command asks for an ElevenLabs API key, with the typing hidden, and keeps it in the Windows Credential Manager as `elevenlabs`; the tool never reads a key from a file or the environment. The second sends every recording, your own and FLEURS, to ElevenLabs Scribe (`scribe_v3`) as 16 kHz mono PCM, twice: once letting Scribe detect the language, once told Nepali with English as a second language. Answers are kept in `results\scribe`, so a stopped run carries on, and a re-recorded sentence is sent again. `--compare-nepali` reports both settings, with and without the word list after them, as the `Scribe ...` rows.
