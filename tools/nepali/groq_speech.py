@@ -28,6 +28,10 @@ RUNS = {
     "Groq turbo auto": ("whisper-large-v3-turbo", None),
     "Groq turbo Nepali": ("whisper-large-v3-turbo", "ne"),
 }
+# What --groq-speech sends. Groq's free plan allows 100 audio requests a day per
+# model, and Kurakani's own dictation uses whisper-large-v3-turbo on the same account,
+# so the test leaves turbo alone and sends only the run Kurakani would use.
+DEFAULT_RUNS = ("Groq large-v3 auto",)
 ABOUT = {
     None: "Groq cloud, detects the language itself; FLEURS clips only",
     "ne": "Groq cloud, told the language is Nepali; FLEURS clips only",
@@ -111,6 +115,10 @@ class GroqSpeech:
                 reason = _limit_reason(response)
                 if wait > 60 and reason != self._told:  # say once which limit it is
                     print(f"  Groq says: {reason}", flush=True)
+                    if "per day" in reason:
+                        print("  This is Groq's daily limit: about one clip is allowed every "
+                              f"{wait / 60:.0f} minutes. Leave this window open, or close it "
+                              "and run the same command tomorrow: nothing is lost.", flush=True)
                     self._told = reason
                 print(f"  Groq's free limit: waiting {wait:.0f} s", flush=True)
                 self._wait(wait)
@@ -138,7 +146,8 @@ def _limit_reason(response) -> str:
         return ""
 
 
-def groq_speech(folder: Path, fresh: bool = False, client: GroqSpeech | None = None) -> int:
+def groq_speech(folder: Path, fresh: bool = False, client: GroqSpeech | None = None,
+                runs: tuple[str, ...] = DEFAULT_RUNS) -> int:
     client = client or GroqSpeech.from_environment()
     if client is None:
         print(f"No key in {KEY_VARIABLE}, so nothing was sent. See the README.")
@@ -148,7 +157,8 @@ def groq_speech(folder: Path, fresh: bool = False, client: GroqSpeech | None = N
         print("No FLEURS clips yet. Use --import-fleurs first.")
         return 1
     results_folder(folder).mkdir(parents=True, exist_ok=True)
-    for run, (model, language) in RUNS.items():
+    for run in runs:
+        model, language = RUNS[run]
         path = cache_path(folder, run)
         cache = json.loads(path.read_text("utf-8")) if path.exists() and not fresh else {}
         cache.update({"model": model, "language": language, "about": ABOUT[language]})

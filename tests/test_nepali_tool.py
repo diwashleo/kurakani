@@ -852,6 +852,16 @@ class GroqSpeechTest(unittest.TestCase):
             self.assertEqual(waits[-1], 900.0)  # the whole wait, not cut short
             self.assertIn("audio seconds per hour", str(said.call_args_list))
 
+    def test_turbo_is_left_alone(self):
+        from tools.nepali import groq_speech
+        self.assertEqual(groq_speech.DEFAULT_RUNS, ("Groq large-v3 auto",))
+        with tempfile.TemporaryDirectory() as folder:
+            clips = self.clips(folder)
+            session = self.Session([self.Response(200, {"text": "x", "language": "nepali"})] * 2)
+            with mock.patch.object(groq_speech, "list_recordings", return_value=clips):
+                groq_speech.groq_speech(Path(folder), client=groq_speech.GroqSpeech("k", session=session))
+            self.assertEqual({data["model"] for _, data, _ in session.sent}, {"whisper-large-v3"})
+
     def test_no_key_sends_nothing(self):
         from tools.nepali import groq_speech
         with mock.patch.dict(os.environ, {"KURAKANI_NEPALI_GROQ_KEY": ""}), \
@@ -873,7 +883,8 @@ class GroqSpeechTest(unittest.TestCase):
             waits = []
             client = groq_speech.GroqSpeech("k", session=session, wait=waits.append)
             with mock.patch.object(groq_speech, "list_recordings", return_value=clips):
-                self.assertEqual(groq_speech.groq_speech(Path(folder), client=client), 0)
+                self.assertEqual(groq_speech.groq_speech(
+                    Path(folder), client=client, runs=tuple(groq_speech.RUNS)), 0)
             self.assertEqual(waits, [1.0])
             self.assertEqual(len(session.sent), 9)
             url, data, files = session.sent[-1]
@@ -885,7 +896,8 @@ class GroqSpeechTest(unittest.TestCase):
             # A second run sends nothing: every answer is saved.
             again = self.Session([])
             with mock.patch.object(groq_speech, "list_recordings", return_value=clips):
-                groq_speech.groq_speech(Path(folder), client=groq_speech.GroqSpeech("k", session=again))
+                groq_speech.groq_speech(Path(folder), client=groq_speech.GroqSpeech("k", session=again),
+                                        runs=tuple(groq_speech.RUNS))
             self.assertEqual(again.sent, [])
 
             order, memory, details = [], {}, {}
