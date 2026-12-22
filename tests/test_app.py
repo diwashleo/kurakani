@@ -20,7 +20,7 @@ from unittest import mock
 
 import numpy as np
 
-from kurakani import cleanup, logs, main, transcribe, tray
+from kurakani import cleanup, logs, main, scribe, transcribe, tray
 from kurakani.audio import AudioError
 from kurakani.config import Config
 from kurakani.desktop import Notifier
@@ -241,6 +241,9 @@ class AppHarness(WithLog):
         self.patch(cleanup, "load_groq_key", lambda: None)
         # Nothing here may reach the real Groq: a closed port on this computer.
         self.patch(cleanup, "GROQ_URL", "http://127.0.0.1:9")
+        # The same for ElevenLabs.
+        self.patch(scribe, "load_key", lambda: None)
+        self.patch(scribe, "URL", "http://127.0.0.1:9")
         self.load = self.patch(transcribe, "load", mock.Mock())
         self.loaded = None
         self.use = self.patch(

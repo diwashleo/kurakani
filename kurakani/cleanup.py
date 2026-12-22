@@ -19,6 +19,7 @@ import requests
 
 from .config import DATA_DIR
 from .desktop import Notifier
+from .english_letters import has_devanagari
 from .logs import CONSOLE_ONLY
 
 log = logging.getLogger(__name__)
@@ -142,6 +143,10 @@ class Cleaner:
     def _clean(self, raw: str) -> tuple[str, str]:
         if not self._enabled:
             return raw, "off"
+        if has_devanagari(raw):
+            # Both ways below are made for English. The rules would even remove
+            # words that Nepali repeats on purpose.
+            return raw, "none, for Nepali"
         by_rules = clean_by_rules(raw)
         if not by_rules:
             return "", "rules"  # only filler sounds: nothing to ask a model

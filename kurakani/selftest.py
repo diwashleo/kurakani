@@ -86,6 +86,15 @@ def check_hint_and_groq_audio():
     return f"hint of {len(hint.split(', '))} words, WAV built in memory"
 
 
+def check_english_letters():
+    from .english_letters import read_words, to_english_letters
+
+    words = read_words()
+    text = to_english_letters("त्यो फाइल इमेलमा पठाउ", words)
+    assert text == "त्यो file email मा पठाउ", ascii(text)
+    return f"{len(words)} spellings of English words"
+
+
 def check_downloads():
     import ssl
 
@@ -306,7 +315,7 @@ def check_vosk_model():
 
 CHECKS = (
     check_version, check_numbers, check_audio, check_speech_library,
-    check_voice_detection, check_hint_and_groq_audio, check_downloads, check_live_preview_library, check_permissions,
+    check_voice_detection, check_hint_and_groq_audio, check_english_letters, check_downloads, check_live_preview_library, check_permissions,
     check_hotkey, check_clipboard, check_tray, check_key_storage, check_windows, check_data_files,
     check_whisper_model, check_vosk_model,
 )

@@ -51,6 +51,9 @@ from .hotkey import HotkeyListener
 from .hud import HudLink, HudState, create_hud
 from .inject import Injector, PasteError
 from .logs import CONSOLE_ONLY, ensure_streams, hide_in_file, start_logging
+from .scribe import AUDIO_NOTE as SCRIBE_AUDIO_NOTE
+from .scribe import MODEL as SCRIBE_MODEL
+from .scribe import Scribe, failure_message
 from .settings import GROQ_AUDIO_NOTE, describe_key
 from .stats import WordCount
 from .tray import Look, Status
@@ -154,6 +157,7 @@ class App:
             config.groq_speech_model, config.language,
             on_replaced=self._save_groq_model,
         )
+        self._scribe = Scribe()
         self._dictionary = Dictionary(CONFIG_PATH)
         self._hint: tuple[tuple, str] | None = None  # for which words, the hint
         # Called once, on another thread, if this PC is slow for the local model.
@@ -539,6 +543,12 @@ class App:
                 config.groq_speech_model, config.language,
                 on_replaced=self._save_groq_model,
             )
+        if changes.keys() & {"speech_engine", "elevenlabs_key"}:
+            self._notifier.solved("ElevenLabs")
+            self._scribe = Scribe()
+        if changes.keys() & {
+            "speech_engine", "groq_speech_model", "groq_key", "elevenlabs_key",
+        }:
             self._announce_engine()
         if changes.keys() & {"clean_up_text", "groq_model", "groq_key"}:
             self._notifier.solved("Groq")
@@ -642,8 +652,16 @@ class App:
         """Groq only needs no model here, unless it cannot be used."""
         return self._config.speech_engine != "groq" or not self._speech.has_key()
 
+    def _uses_scribe(self) -> bool:
+        return self._config.speech_engine != "local" and self._scribe.has_key()
+
     def _announce_engine(self) -> None:
         config = self._config
+        if self._uses_scribe():
+            log.info(
+                "Speech: ElevenLabs (%s), for Nepali and English. %s If it fails:",
+                SCRIBE_MODEL, SCRIBE_AUDIO_NOTE,
+            )
         if config.speech_engine != "local" and self._speech.has_key():
             log.info("Speech: Groq (%s). %s", config.groq_speech_model, GROQ_AUDIO_NOTE)
         elif config.speech_engine == "local":
@@ -672,13 +690,13 @@ class App:
                 seconds, transcribe.SPEED_CLIP_SECONDS, name,
             )
             slow = seconds > SLOW_SECONDS and not read_state(_state_path()).get("told_slow")
-            uses_groq = (
+            uses_online = self._uses_scribe() or (
                 self._config.speech_engine != "local" and self._speech.has_key()
             )
 
             def edit(data: dict) -> None:
                 data.setdefault("speed_seconds", {})[name] = round(seconds, 1)
-                if slow and not uses_groq:
+                if slow and not uses_online:
                     data["told_slow"] = True
 
             try:
@@ -686,7 +704,7 @@ class App:
             except (ConfigError, OSError, ValueError) as exc:
                 log.warning("Could not remember the speed check: %s", exc)
                 return  # or the message would come every time
-            if slow and not uses_groq:
+            if slow and not uses_online:
                 log.warning("%s", SLOW)
                 self.on_slow()
 
@@ -954,8 +972,11 @@ class App:
             log.info("Audio %.1f s, nobody spoke", len(audio) / 16_000)
             return "no speech found", False
         captured = time.perf_counter()
-        hint = self._current_hint()
-        heard = self._hear(audio, hint)
+        hint = ""  # Scribe gets none
+        heard = self._hear_with_scribe(audio)
+        if heard is None:
+            hint = self._current_hint()
+            heard = self._hear(audio, hint)
         transcribed = time.perf_counter()
         log.info(
             "Audio %.1f s, capture %s, transcription %s",
@@ -990,8 +1011,35 @@ class App:
             self._hint = ((words, exact), hint)
         return self._hint[1]
 
+    def _hear_with_scribe(self, audio) -> transcribe.Heard | None:
+        """None if there is no ElevenLabs key, or if it fails. Then English is left."""
+        if self._config.speech_engine == "local":
+            return None
+        started = time.perf_counter()
+        try:
+            heard = self._scribe.hear(audio)
+        except Skipped as exc:
+            if self._scribe.has_key():
+                log.info("ElevenLabs skipped: %s", exc)
+            return None
+        except ProviderError as exc:
+            log.warning("ElevenLabs failed: %s", exc)
+            self._notifier.report("ElevenLabs", failure_message(exc))
+            return None
+        except Exception as exc:
+            log.warning("ElevenLabs failed: %s", type(exc).__name__)
+            self._notifier.report(
+                "ElevenLabs", failure_message(ProviderError("unexpected error"))
+            )
+            return None
+        self._notifier.solved("ElevenLabs")
+        log.info(
+            "Speech: ElevenLabs %s, %s", SCRIBE_MODEL, _ms(time.perf_counter() - started)
+        )
+        return heard
+
     def _hear(self, audio, hint: str) -> transcribe.Heard:
-        """With Groq if it can, else here. Logs which one it was, and how long it took."""
+        """English only. With Groq if it can, else here. Logs which one it was, and how long it took."""
         config = self._config
         why_not_groq = None
         if config.speech_engine != "local":

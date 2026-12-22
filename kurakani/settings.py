@@ -5,7 +5,7 @@ import sys
 from collections.abc import Iterable
 from pathlib import Path
 
-from . import cleanup, desktop
+from . import cleanup, desktop, scribe
 from .config import CONFIG_PATH, ConfigError, load_config, update_config
 from .dictionary import key_of, problem_with
 
@@ -19,6 +19,7 @@ ENGINES = {
     "groq": "Groq only",
     "local": f"On this {desktop.COMPUTER} only",
 }
+ELEVENLABS_PAGE = "https://elevenlabs.io/app/developers/api-keys"
 GROQ_AUDIO_NOTE = "Your audio is sent to Groq for better accuracy."
 
 # Settings that live in the config file.
@@ -112,10 +113,12 @@ def merge_rows(entries: list, before: Iterable[Row], after: Iterable[Row]) -> li
 class Form:
     """The values in the window, next to the ones that are saved."""
 
-    def __init__(self, saved: dict, has_key: bool):
+    def __init__(self, saved: dict, has_key: bool, has_elevenlabs_key: bool = False):
         self._saved = dict(saved)
         self._values = dict(saved)
-        self.has_key = has_key  # whether a Groq key is in the keychain
+        # Whether a key is in the keychain.
+        self.has_key = has_key  # for Groq
+        self.has_elevenlabs_key = has_elevenlabs_key
 
     def __getitem__(self, name: str):
         return self._values[name]
@@ -154,8 +157,10 @@ def read_form(path: Path = CONFIG_PATH) -> Form:
         "login_start": desktop.starts_on_login(),
         "groq_key": "",  # a new key. The saved one never gets in here
         "remove_key": False,
+        "elevenlabs_key": "",  # the same
+        "remove_elevenlabs_key": False,
     }
-    return Form(values, cleanup.has_groq_key())
+    return Form(values, cleanup.has_groq_key(), scribe.has_key())
 
 
 def problem_in(form: Form) -> str | None:
@@ -163,6 +168,11 @@ def problem_in(form: Form) -> str | None:
     changes = form.changes()
     if changes.get("groq_key") and not cleanup.looks_like_key(changes["groq_key"]):
         return "That does not look like an API key."
+    if changes.get("elevenlabs_key") and not scribe.is_key(changes["elevenlabs_key"]):
+        return (
+            "That is not an ElevenLabs API key: they start with sk_. Copy the key that "
+            "is shown when you create it, not its ID."
+        )
     return None
 
 
@@ -196,17 +206,24 @@ def save(form: Form, path: Path = CONFIG_PATH) -> tuple[dict, list[str]]:
                 form.was_saved(name)
             done |= in_config
 
-    key, remove = changes.get("groq_key"), changes.get("remove_key")
-    if key or remove:
+    for name, remove_name, flag, store, delete in (
+        ("groq_key", "remove_key", "has_key",
+         cleanup.save_groq_key, cleanup.delete_groq_key),
+        ("elevenlabs_key", "remove_elevenlabs_key", "has_elevenlabs_key",
+         scribe.save_key, scribe.delete_key),
+    ):
+        key = changes.get(name)
+        if not key and not changes.get(remove_name):
+            continue
         try:
-            cleanup.save_groq_key(key) if key else cleanup.delete_groq_key()
+            store(key) if key else delete()
         except Exception as exc:
             detail = str(exc).replace(key, "[API key]") if key else str(exc)
             errors.append(f"The API key was not changed. {detail}")
         else:
-            form.has_key = bool(key)
-            form["groq_key"], form["remove_key"] = "", False
-            done["groq_key"] = True
+            setattr(form, flag, bool(key))
+            form[name], form[remove_name] = "", False
+            done[name] = True
 
     if "login_start" in changes:
         try:

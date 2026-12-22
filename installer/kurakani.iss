@@ -143,7 +143,7 @@ begin
   CloseKurakani;
   RemoveLoginEntry;
   if SuppressibleMsgBox(
-    'Do you also want to delete your Kurakani settings, the saved Groq key, the logs ' +
+    'Do you also want to delete your Kurakani settings, the saved keys, the logs ' +
     'and the downloaded speech models?' + #13#10#13#10 +
     'Choose No to keep them for a later installation.',
     mbConfirmation, MB_YESNO or MB_DEFBUTTON2, IDNO) = IDYES then

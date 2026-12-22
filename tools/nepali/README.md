@@ -77,7 +77,7 @@ Each model runs in a process of its own, one after another, so its memory and sp
 
 Nepali speech models write English words in Devanagari: फाइल instead of file. Kurakani should write them in English letters, so the comparison also scores each Nepali model's output with English words put back, in two ways:
 
-- **`+ list`**: the word list in `tools/nepali/word_lists/english-words-v1.txt`, on this computer: about 1,100 everyday English words, written without looking at the test sentences. It is offline and instant, but only knows the words on the list. The list is frozen, and the tests check its fingerprint; to change it, make a version 2 and score both. The report lists what it changed in the plain Nepali FLEURS texts, so you can see any Nepali word it should leave alone.
+- **`+ list`**: the word list in `kurakani/word_lists/english-words-v1.txt`, on this computer: about 1,100 everyday English words, written without looking at the test sentences. It is offline and instant, but only knows the words on the list. The list is frozen, and the tests check its fingerprint; to change it, make a version 2 and score both. The report lists what it changed in the plain Nepali FLEURS texts, so you can see any Nepali word it should leave alone.
 - **`+ Groq`**: a Groq language model rewrites the text. Only the text the model wrote is sent, never audio. It uses only a key you set in the terminal, never the one saved in Kurakani.
 
 The word list runs by default. To add Groq, set the key in the same terminal first. It is asked without showing it, and it is gone when the terminal closes:

@@ -4,7 +4,7 @@ import contextlib
 import logging
 import shutil
 
-from . import cleanup
+from . import cleanup, scribe
 from .config import CONFIG_PATH, LOG_PATH, MODEL_DIR, STATE_PATH
 from .stats import STATS_PATH
 
@@ -18,6 +18,12 @@ def delete_user_data() -> int:
         cleanup.delete_groq_key()
     except Exception as exc:
         log.error("Could not delete the Groq key: %s", exc)
+        failed = True
+
+    try:
+        scribe.delete_key()
+    except Exception as exc:
+        log.error("Could not delete the ElevenLabs key: %s", exc)
         failed = True
 
     files = [

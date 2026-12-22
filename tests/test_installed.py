@@ -219,9 +219,11 @@ class DeleteUserData(unittest.TestCase):
                 mock.patch.object(user_data, "MODEL_DIR", models),
                 mock.patch.object(user_data, "LOG_PATH", log_file),
                 mock.patch.object(user_data.cleanup, "delete_groq_key") as delete_key,
+                mock.patch.object(user_data.scribe, "delete_key") as delete_other_key,
             ):
                 self.assertEqual(user_data.delete_user_data(), 0)
             delete_key.assert_called_once()
+            delete_other_key.assert_called_once()
             self.assertEqual([file.name for file in folder.iterdir()], ["mine.txt"])
 
 

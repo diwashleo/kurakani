@@ -5,8 +5,8 @@ Hold a key, speak, release, and clean text appears at your cursor.
 Kurakani works in any app where you can paste text. The speech recognition runs on your
 own computer, or on Groq if you add a free Groq key.
 
-It runs on **Windows** and on **Macs with Apple Silicon**. It understands **English only**
-for now.
+It runs on **Windows** and on **Macs with Apple Silicon**. It understands **English**, and
+also **Nepali** if you add a free ElevenLabs key.
 
 ## Download and install
 
@@ -90,13 +90,13 @@ bar menu, which opens the download page. Nothing is downloaded or installed by i
 - **Mac:** quit Kurakani, open the new disk image and drag Kurakani onto Applications again.
   Choose **Replace**.
 
-Your settings and Groq key are kept.
+Your settings and keys are kept.
 
 ### Uninstall
 
 - **Windows:** in Windows Settings > Apps > Installed apps. It asks whether to delete your
-  settings, saved Groq key, logs and speech models too. They are kept if you choose **No**.
-- **Mac:** first click **Remove key** in the settings if you saved a Groq key, and turn off
+  settings, saved keys, logs and speech models too. They are kept if you choose **No**.
+- **Mac:** first click **Remove key** in the settings for each key you saved, and turn off
   **Start on login**. Quit Kurakani and drag it from Applications to the Trash. To delete
   your settings, logs and models too, delete the folders listed under [Files](#files).
 
@@ -104,7 +104,7 @@ Your settings and Groq key are kept.
 
 - **Windows:** tested on Windows 11.
 - **Mac:** tested on Macs with Apple Silicon.
-- **Language:** English only for now. Nepali is planned.
+- **Languages:** English. Nepali needs a free ElevenLabs key and internet.
 
 ## Features
 
@@ -112,6 +112,8 @@ Your settings and Groq key are kept.
   downloaded, it works offline.
 - **Groq (optional):** with a free Groq key, the audio is transcribed by Groq, which is more
   accurate and faster. If Groq fails, your computer takes over, so no dictation is lost.
+- **Nepali (optional):** with a free ElevenLabs key, you can speak Nepali, English or both in
+  one sentence. There is no language to choose.
 - **Knows Nepali names:** places, common names and brands such as Kathmandu, Thamel, Khalti
   and eSewa come out right without any setup.
 - **Sound-wave HUD:** a small overlay whose bars move with your voice. It never takes focus.
@@ -159,6 +161,7 @@ settings**. Click **Save** or press Ctrl+S (Cmd+S on a Mac) to apply your change
   preview, start on login, and the check for updates.
 - **Transcription:** microphone, speech engine and the model on your computer. A new model is
   downloaded while the old one keeps working.
+- **Nepali:** your ElevenLabs key.
 - **Groq:** your Groq key, and **Clean up my text**.
 - **Dictionary:** what Kurakani writes, and what it should be.
 
@@ -179,6 +182,9 @@ With Automatic or Groq only and a saved key, **your audio is sent to Groq for be
 accuracy.** If Groq fails, is too slow (10 seconds) or has reached its free limit, the model
 on your computer is used for that dictation. The log says which one was used and why.
 
+If you saved an ElevenLabs key, ElevenLabs comes first with Automatic and Groq only, and the
+table is for when it cannot be used. See [Nepali](#nepali).
+
 ### Model on your computer
 
 | Model | Download | Use it |
@@ -197,6 +203,28 @@ words of your personal dictionary are added first. You do not need to set anythi
 
 If the engine writes only these words when nobody spoke, or nobody spoke at all, nothing is
 pasted.
+
+## Nepali
+
+Nepali needs a free ElevenLabs key. With one, **your audio is sent to ElevenLabs**, whose
+speech model Scribe handles every dictation, in Nepali, English or a mix.
+
+1. Create a free account at [elevenlabs.io](https://elevenlabs.io).
+2. Create an [API key](https://elevenlabs.io/app/developers/api-keys) with access to **Speech
+   to Text**. It starts with `sk_` and is shown only once.
+3. Open the settings, go to **Nepali** and paste it into **API key**.
+4. Click **Test connection**, then **Save**. The test sends one second of silence.
+
+- Nepali is written in Devanagari, and common English words in it in English letters: "त्यो
+  file email मा पठाउ". That uses a list of about 1,100 words on your computer. Add others to
+  your personal dictionary.
+- Nepali text is pasted without cleanup, because the cleanup is made for English.
+- If ElevenLabs fails, its free limit is reached or you are offline, Kurakani understands
+  English only, as without the key. It tells you once.
+- With the speech engine **On this PC only**, nothing is sent and Nepali is off.
+- The free plan of ElevenLabs is for non-commercial use only.
+
+The key is stored in Windows Credential Manager or the macOS Keychain, never in a file.
 
 ## Text cleanup
 
@@ -256,13 +284,16 @@ Only whole words are replaced, and capital letters do not matter: "flow" does no
 - **Audio goes to Groq only if** you saved a Groq key and the speech engine is Automatic or
   Groq only. Kurakani says so in the settings and when it starts. Without a key, or with
   **On this PC only**, audio stays on your computer.
+- **Audio goes to ElevenLabs only if** you saved an ElevenLabs key and the speech engine is not
+  **On this PC only**.
 - **The transcript goes to Groq only if** you saved a key and **Clean up my text** is on.
+  Text with Nepali in it is never sent there.
 - **Dictated text is not written to the log file.** If you start Kurakani in a console, the
   text is shown there.
 - The word count in the settings window stores only numbers.
 - The text passes through the clipboard, so clipboard history and clipboard managers may
   keep it. Copied text is put back afterwards. A copied image or file is lost.
-- Kurakani goes online to download models, to use Groq if you set it up, and to check for a
+- Kurakani goes online to download models, to use Groq or ElevenLabs if you set them up, and to check for a
   new version. That check asks GitHub about the latest release and sends nothing about you.
   Turn it off under **General > Updates**.
 
@@ -436,6 +467,9 @@ kurakani/
   audio.py               Records the microphone, including the pre-roll
   transcribe.py          Downloads and runs the Whisper model
   groq_speech.py         Speech to text with Groq
+  scribe.py              Speech to text with ElevenLabs, for Nepali
+  english_letters.py     Writes English words in Nepali text in English letters
+  word_lists/            The English words it knows
   vocabulary.py          The hint of words to expect
   nepali_words.py        Nepali places, names and brands for the hint
   compare.py             For developers: compares the engines (--compare)
@@ -476,6 +510,7 @@ tests/
   test_dictionary.py     Personal dictionary
   test_installed.py      First run, test folder and start on login of the installed app
   test_macos.py          The parts for macOS (most run on a Mac only)
+  test_scribe.py         Nepali with ElevenLabs
   test_settings.py       Settings and live changes
   test_updates.py        The check for a new version
 ```
@@ -488,12 +523,13 @@ To run the tests, which need no microphone, internet or API key:
 
 ## Roadmap
 
-- Nepali
+- Nepali without internet
 - Mobile app
 
 ## Built with
 
 - Whisper large-v3-turbo on [Groq](https://groq.com), if you add a key
+- Scribe by [ElevenLabs](https://elevenlabs.io), if you add a key
 - [faster-whisper](https://github.com/SYSTRAN/faster-whisper) and
   [CTranslate2](https://github.com/OpenNMT/CTranslate2), running OpenAI's
   [Whisper](https://github.com/openai/whisper) models
