@@ -953,13 +953,17 @@ class ScribeTest(unittest.TestCase):
 
     def test_save_key_hides_typing(self):
         from tools.nepali import scribe
-        with mock.patch("getpass.getpass", return_value=" secret ") as asked, \
+        with mock.patch("getpass.getpass", return_value=" sk_secret ") as asked, \
                 mock.patch("keyring.set_password") as saved, \
                 mock.patch("builtins.print") as said:
             self.assertEqual(scribe.save_key(), 0)
         asked.assert_called_once()
-        saved.assert_called_once_with("elevenlabs", "api-key", "secret")
+        saved.assert_called_once_with("elevenlabs", "api-key", "sk_secret")
         self.assertNotIn("secret", str(said.call_args_list))
+        with mock.patch("getpass.getpass", return_value="key-id-1234"), \
+                mock.patch("keyring.set_password") as saved, mock.patch("builtins.print"):
+            self.assertEqual(scribe.save_key(), 1)  # a key's ID is not the key
+        saved.assert_not_called()
 
     def test_request_and_both_settings(self):
         from tools.nepali import compare, scribe

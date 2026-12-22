@@ -51,6 +51,10 @@ def save_key() -> int:
     if not key:
         print("Nothing typed, so nothing was saved.")
         return 1
+    if not key.startswith("sk_"):
+        print("That is not an API key: ElevenLabs keys start with sk_. The key's ID or name "
+              "will not work. Copy the key shown when it is created, then try again.")
+        return 1
     keyring.set_password(KEYRING_SERVICE, KEYRING_USER, key)
     print("Saved in the Windows Credential Manager as \"elevenlabs\". Tell Claude: key saved.")
     return 0
@@ -118,6 +122,9 @@ class Scribe:
                 continue
             if response.status_code == 401:
                 raise RuntimeError("ElevenLabs rejected the key. Save it again with --save-elevenlabs-key.")
+            if response.status_code == 400 and "invalid_api_key" in response.text:
+                raise RuntimeError("ElevenLabs says the saved key is not a valid API key "
+                                   "(keys start with sk_). Save it again with --save-elevenlabs-key.")
             if response.status_code != 200:
                 raise RuntimeError(f"ElevenLabs answered HTTP {response.status_code}: {response.text[:300]}")
             answer = response.json()
