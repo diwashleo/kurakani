@@ -303,6 +303,7 @@ class RunningApp(AppHarness):
         self.start()
         self.dictate()
         self.assertEqual(self.injector.pasted, ["The secret launch code is banana."])
+        wait_for(lambda: looks[-1] is Look.IDLE)  # announced just after the change
         self.assertEqual(looks[-3:], [Look.RECORDING, Look.PROCESSING, Look.IDLE])
         self.assertEqual(self.shown, [])
         self.assertNotIn("banana", self.read())

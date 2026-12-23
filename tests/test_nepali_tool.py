@@ -21,6 +21,15 @@ from tools.nepali.sentences import (
 )
 
 
+def can_open_audio_files() -> bool:
+    """The builds of the app have a single file in place of PyAV (installer/stubs)."""
+    av = importlib.util.find_spec("av")
+    return (
+        importlib.util.find_spec("faster_whisper") is not None
+        and av is not None and av.submodule_search_locations is not None
+    )
+
+
 def results_of(reference, heard):
     return [(w.word, w.result) for w in english_words(reference, heard)]
 
@@ -219,7 +228,7 @@ class Importing(unittest.TestCase):
                       problems)
         self.assertIn("no text for 2.ogg", problems)
 
-    @unittest.skipUnless(importlib.util.find_spec("faster_whisper"), "needs faster-whisper")
+    @unittest.skipUnless(can_open_audio_files(), "needs faster-whisper and PyAV")
     def test_import_converts_to_16_khz_mono(self):
         from tools.nepali.importing import import_folder
 
@@ -461,7 +470,7 @@ class Fleurs(unittest.TestCase):
         chosen = [int(c.sentence) for c in fleurs.choose(clips, 4)]
         self.assertEqual(chosen, [0, 25, 50, 75])
 
-    @unittest.skipUnless(importlib.util.find_spec("faster_whisper"), "needs faster-whisper")
+    @unittest.skipUnless(can_open_audio_files(), "needs faster-whisper and PyAV")
     def test_clips_are_read_from_the_archive(self):
         import tarfile
         with tempfile.TemporaryDirectory() as temporary:
