@@ -87,9 +87,9 @@ def check_hint_and_groq_audio():
 
 
 def check_english_letters():
-    from .english_letters import read_words, to_english_letters
+    from .english_letters import read_all_words, to_english_letters
 
-    words = read_words()
+    words = read_all_words()
     text = to_english_letters("त्यो फाइल इमेलमा पठाउ", words)
     assert text == "त्यो file email मा पठाउ", ascii(text)
     return f"{len(words)} spellings of English words"

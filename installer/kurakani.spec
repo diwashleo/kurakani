@@ -34,7 +34,7 @@ analysis = Analysis(
             "_sounddevice_data", includes=["portaudio-binaries/libportaudio64bit.dll"]
         )
         + collect_data_files("certifi")
-        + [(str(ROOT / "kurakani/word_lists/english-words-v1.txt"), "kurakani/word_lists")]
+        + [(str(ROOT / "kurakani/word_lists/*.txt"), "kurakani/word_lists")]
         + copy_metadata("hf-xet")  # huggingface-hub only uses it if it finds this
     ),
     hiddenimports=[

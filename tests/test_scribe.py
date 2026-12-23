@@ -174,6 +174,20 @@ class WordList(unittest.TestCase):
                 self.assertEqual(scribe.in_english_letters(HEARD), HEARD)
         self.assertNotIn(HEARD, "".join(logged.output))
 
+    def test_the_second_list(self):
+        write = scribe.in_english_letters
+        self.assertEqual(
+            write("आज काठमाडौँको टेंपरेचर कति छ?"), "आज काठमाडौँको temperature कति छ?"
+        )
+        self.assertEqual(write("टेम्परेचरमा"), "temperature मा")
+        for nepali in (
+            "बल", "हल", "गोल", "कुल", "पुल", "बाल", "बार", "बेल", "बेस", "केस", "कीट",
+            "पुस", "होम", "डिल", "चिल", "मल", "सर", "रम", "समर", "असम", "वाक", "बढी",
+            "अर्थ", "भोलि", "काम", "घर", "पानी", "दिन", "मन", "राम", "नाम", "कपाल",
+            "कुकुर", "हीरा", "लाभ", "लाज", "बगर", "सफर", "बटन", "जीरा", "सेतो",
+        ):
+            self.assertEqual(write(nepali), nepali)
+
     def test_line_endings_of_windows_do_not_matter(self):
         content = english_letters.WORDS_PATH.read_bytes().replace(b"\r\n", b"\n")
         path = mock.Mock(read_bytes=lambda: content.replace(b"\n", b"\r\n"))
@@ -183,7 +197,7 @@ class WordList(unittest.TestCase):
     def test_both_apps_include_it(self):
         for name in ("kurakani.spec", "kurakani_mac.spec"):
             spec = Path(main.__file__).parents[1] / "installer" / name
-            self.assertIn("word_lists/" + english_letters.WORDS_PATH.name,
+            self.assertIn("kurakani/word_lists/*.txt",
                           spec.read_text("utf-8"))
 
 

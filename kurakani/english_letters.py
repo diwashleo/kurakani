@@ -2,9 +2,10 @@
 "त्यो file email मा पठाउ". Nepali speech engines write many English words in
 Devanagari, and Kurakani writes them in English letters.
 
-It uses a word list on this computer (word_lists/english-words-v1.txt): offline and
-instant, but it only knows the words on the list. The list is frozen: its fingerprint
-is checked, so that it stays the one that was tested (see tools/nepali).
+It uses two word lists on this computer (in word_lists): offline and instant, but it
+only knows the words on them. The lists are frozen: their fingerprints are checked.
+The comparison in tools/nepali uses only the first one, so that its results stay
+comparable.
 """
 
 import hashlib
@@ -13,9 +14,11 @@ import unicodedata
 from pathlib import Path
 
 WORDS_PATH = Path(__file__).resolve().parent / "word_lists" / "english-words-v1.txt"
+MORE_WORDS_PATH = WORDS_PATH.with_name("english-words-v2.txt")
 # The fingerprint of each frozen list. A changed list needs a new version.
 FROZEN = {
     "english-words-v1.txt": "1b8d582108592b7ea3406e54b0a7061fdaaa3ac608780dcf43e2dab926b73e31",
+    "english-words-v2.txt": "f5f3100e28b6a08623c97d625f29153f090b0ffda26644c072df2e6028465399",
 }
 _DEVANAGARI = re.compile("[\u0900-\u097f]")
 
@@ -72,6 +75,10 @@ def read_words(path: Path = WORDS_PATH) -> dict[str, str]:
             if key:
                 table[key] = english.strip()
     return table
+
+
+def read_all_words() -> dict[str, str]:
+    return read_words(WORDS_PATH) | read_words(MORE_WORDS_PATH)
 
 
 def _split(word: str, table: dict[str, str]) -> tuple[str, str] | None:

@@ -216,7 +216,7 @@ speech model Scribe handles every dictation, in Nepali, English or a mix.
 4. Click **Test connection**, then **Save**. The test sends one second of silence.
 
 - Nepali is written in Devanagari, and common English words in it in English letters: "त्यो
-  file email मा पठाउ". That uses a list of about 1,100 words on your computer. Add others to
+  file email मा पठाउ". That uses a list of about 2,300 words on your computer. Add others to
   your personal dictionary.
 - Nepali text is pasted without cleanup, because the cleanup is made for English.
 - If ElevenLabs fails, its free limit is reached or you are offline, Kurakani understands

@@ -19,7 +19,7 @@ from .cleanup import (
     CANNOT_CONNECT, KEY_REJECTED, KEYRING_SERVICE, LIMIT_REACHED, WORKING,
     ProviderError, Skipped, _retry_after, _test, _within, looks_like_key,
 )
-from .english_letters import has_devanagari, read_words, to_english_letters
+from .english_letters import has_devanagari, read_all_words, to_english_letters
 from .transcribe import Heard
 
 log = logging.getLogger(__name__)
@@ -171,7 +171,7 @@ def _status_of(response: requests.Response) -> str:
 
 @functools.lru_cache(maxsize=1)
 def _word_list() -> dict[str, str]:
-    return read_words()
+    return read_all_words()
 
 
 def in_english_letters(text: str) -> str:
