@@ -28,6 +28,13 @@ check_log() {
     if grep -E "ERROR|CRITICAL|Traceback" "$log"; then cat "$log"; exit 1; fi
 }
 
+# A window that the self-test left behind would be mistaken for one of the app.
+if pgrep -fl "Kurakani.app/Contents/MacOS/Kurakani"; then
+    echo "Ending what the self-test left behind"
+    pkill -9 -f "Kurakani.app/Contents/MacOS/Kurakani" || true
+    sleep 2
+fi
+
 volume=$(hdiutil attach -nobrowse -readonly dist/*.dmg | sed -n 's|.*\(/Volumes/.*\)|\1|p')
 ls -l "$volume"
 [ "$(readlink "$volume/Applications")" = /Applications ]

@@ -157,7 +157,10 @@ def try_permissions() -> bool:
             good &= wait_for(
                 "it has restarted", lambda: log_text().count("[MainThread] Log: ") == 2
             )
-            good &= wait_for("the welcome window is back", welcome_window)
+            good &= wait_for(
+                "the welcome window is back",
+                lambda: log_text().count("Permissions: Microphone") == 2 and welcome_window(),
+            )
             time.sleep(2)
             box = welcome_window()
             click(box["X"] + 411, box["Y"] + 178)
