@@ -1,6 +1,6 @@
 # Release notes
 
-## 1.2.0
+## 1.3.0
 
 ### What Kurakani does
 
@@ -10,14 +10,14 @@ Kurakani is push-to-talk dictation for Windows and Mac. Hold a key, speak, relea
 
 | System | File | Size |
 | --- | --- | --- |
-| Windows 11, 64-bit (Intel or AMD) | `KurakaniSetup-1.2.0.exe` | 61 MB |
-| Mac with Apple Silicon (M1 or newer), macOS 13 or later | `Kurakani-1.2.0-mac.dmg` | 59 MB |
+| Windows 11, 64-bit (Intel or AMD) | `KurakaniSetup-1.3.0.exe` | 61 MB |
+| Mac with Apple Silicon (M1 or newer), macOS 13 or later | `Kurakani-1.3.0-mac.dmg` | 59 MB |
 
-Kurakani understands English only for now. You need a microphone, but not Python.
+Kurakani understands English, and Nepali if you add a free ElevenLabs key. You need a microphone, but not Python.
 
 ### Install on Windows
 
-1. Download `KurakaniSetup-1.2.0.exe` below.
+1. Download `KurakaniSetup-1.3.0.exe` below.
 2. Run it. It installs for your user only and does not need administrator rights.
 3. Keep **Launch Kurakani** ticked and click **Finish**.
 
@@ -27,7 +27,7 @@ Then click in any text box, hold **Right Ctrl**, speak, and release.
 
 ### Install on Mac (Apple Silicon)
 
-1. Download `Kurakani-1.2.0-mac.dmg` below and open it.
+1. Download `Kurakani-1.3.0-mac.dmg` below and open it.
 2. Drag **Kurakani** onto the **Applications** folder.
 3. Open Kurakani from your Applications folder.
 
@@ -47,13 +47,14 @@ If the window says so, click **Restart Kurakani**. Then click in any text box, h
 
 ### First start
 
-Kurakani downloads its speech model, about 1.6 GB. A small window shows the progress and tells you when it is ready. After that, it works offline.
+Kurakani downloads its speech model, about 1.6 GB. A small window shows the progress and tells you when it is ready. After that, English works offline.
 
 ### Features
 
 - **Accurate speech recognition** with Whisper large-v3-turbo on your computer. It knows Nepali places, names and brands such as Kathmandu, Thamel, Khalti and eSewa, with nothing to set up.
 - **Automatic cleanup:** removes um and uh, fixes punctuation, and keeps only what you meant when you correct yourself. It uses Groq if you add a free Groq key, and built-in rules if not. You can turn it off with **Clean up my text** in the settings.
 - **Groq speech (optional):** with a free Groq key, Groq turns your speech into text, which is more accurate and faster. If Groq fails, your computer takes over, so no dictation is lost. If Groq retires a model, Kurakani switches to another one by itself.
+- **Nepali (optional):** with a free ElevenLabs key, speak Nepali, English or both in one sentence. Nepali is written in Devanagari, and common English words in it in English letters. Add the key under **Nepali** in the settings. Nepali needs internet. The free plan of ElevenLabs has a limit and is for non-commercial use only. When the limit is reached or you are offline, Kurakani understands English only.
 - **Personal dictionary** for names and terms that come out wrong.
 - **HUD and live preview:** a small overlay whose bars move with your voice, and optionally the words while you speak.
 - **Tray or menu bar icon and settings:** shows what Kurakani is doing, with a mute button and a settings window. Changes work without a restart.
@@ -61,8 +62,11 @@ Kurakani downloads its speech model, about 1.6 GB. A small window shows the prog
 
 ### Privacy
 
-- **Without a Groq key**, your voice and text stay on your computer. Audio is never saved to disk.
-- **With a Groq key**, your audio and the text are sent to Groq. Kurakani says so in the settings and when it starts. The key is kept in Windows Credential Manager or the macOS Keychain.
+- **Without a key**, your voice and text stay on your computer. Audio is never saved to disk.
+- **With a Groq key**, your audio and the text are sent to Groq. Kurakani says so in the settings and when it starts.
+- **With an ElevenLabs key**, your audio is sent to ElevenLabs, in English too. If ElevenLabs fails and you also have a Groq key, the audio goes to Groq instead. Text with Nepali in it is never sent to Groq.
+- With the speech engine **On this PC only** (**On this Mac only** on a Mac), no audio is sent anywhere, and Nepali is off.
+- Keys are kept in Windows Credential Manager or the macOS Keychain.
 - Kurakani also goes online to download the speech model and to check for a new version. That check sends nothing about you.
 
 The SHA-256 of both downloads is in the notes of the release on GitHub.
