@@ -146,7 +146,7 @@ class Cleaner:
         if has_devanagari(raw):
             # Both ways below are made for English. The rules would even remove
             # words that Nepali repeats on purpose.
-            return raw, "none, for Nepali"
+            return remove_nepali_fillers(raw), "Nepali rules"
         by_rules = clean_by_rules(raw)
         if not by_rules:
             return "", "rules"  # only filler sounds: nothing to ask a model
@@ -640,6 +640,27 @@ def clean_by_rules(text: str) -> str:
     if not any(character.isalnum() for character in text):
         return ""
     return _add_full_stop(_capitalize(text))
+
+
+# "अँ" at the start of a sentence can mean yes, so there it stays.
+_END = r"(?=[\s,।.!?…]|$)"
+_NEPALI_FILLERS = re.compile(
+    rf"(?<=[^\s।.!?…])(?P<comma>,?)(?:\s+(?:अँ+|अं+|u+h+|u+m+|hmm+){_END}(?:,|…|\.{{2,}})?)+",
+    re.IGNORECASE,
+)
+_ENGLISH_FILLER_FIRST = re.compile(
+    r"(^|[।.!?…]\s+)(?:(?:u+h+|u+m+|hmm+)(?:,|…|\.{2,}|(?=\s))\s*)+", re.IGNORECASE
+)
+
+
+def remove_nepali_fillers(text: str) -> str:
+    """The sounds of thinking, from a text in Nepali or in both languages."""
+    def joint(match: re.Match) -> str:
+        rest = text[match.end():].lstrip()
+        return match["comma"] if rest and rest[0] not in "।.!?…" else ""
+
+    text = _ENGLISH_FILLER_FIRST.sub(r"\1", text)
+    return _NEPALI_FILLERS.sub(joint, text)
 
 
 def _remove_fillers(text: str) -> str:

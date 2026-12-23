@@ -126,6 +126,24 @@ class Rules(unittest.TestCase):
         })
 
 
+class NepaliFillers(unittest.TestCase):
+    def test_removed(self):
+        for raw, expected in {
+            "पहाडी भन्ने brand को अँ यो चिउरा कस्तो छ?": "पहाडी भन्ने brand को यो चिउरा कस्तो छ?",
+            "म भोलि, अँ, office जान्छु।": "म भोलि, office जान्छु।",
+            "म भोलि अँ... अँ, जान्छु अँ।": "म भोलि जान्छु।",
+            "Uh, म भोलि um जान्छु। Um त्यो file": "म भोलि जान्छु। त्यो file",
+        }.items():
+            self.assertEqual(cleanup.remove_nepali_fillers(raw), expected)
+
+    def test_kept(self):
+        for text in (
+            "अँ, म आउँछु।", "अँ।", "म जान्छु। अँ, भोलि।", "अँगालो हाल", "त्यो अँध्यारो छ",
+            "बिस्तारै बिस्तारै जाऊ", "अंक कति आयो?", "मेरो अंक", "umbrella कहाँ छ?",
+        ):
+            self.assertEqual(cleanup.remove_nepali_fillers(text), text)
+
+
 class Guard(unittest.TestCase):
     def accept(self, raw: str, result: str) -> None:
         with self.subTest(raw=raw, result=result):

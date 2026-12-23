@@ -188,6 +188,17 @@ class WordList(unittest.TestCase):
         ):
             self.assertEqual(write(nepali), nepali)
 
+    def test_endings_get_a_space(self):
+        write = scribe.in_english_letters
+        for joined, expected in {
+            "यो brandको चिउरा": "यो brand को चिउरा",
+            "Airportबाट friendsसँग आउ": "Airport बाट friends सँग आउ",
+            "त्यो brandहरूलाई।": "त्यो brand हरूलाई।",
+            "त्यो file।": "त्यो file।",
+            "eसेवा खोल": "eसेवा खोल",
+        }.items():
+            self.assertEqual(write(joined), expected)
+
     def test_line_endings_of_windows_do_not_matter(self):
         content = english_letters.WORDS_PATH.read_bytes().replace(b"\r\n", b"\n")
         path = mock.Mock(read_bytes=lambda: content.replace(b"\n", b"\r\n"))

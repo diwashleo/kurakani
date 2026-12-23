@@ -134,6 +134,17 @@ def to_english_letters(text: str, table: dict[str, str] | None = None) -> str:
     return " ".join(out)
 
 
+# English letters with Devanagari right behind them. "।" is not part of a word.
+_JOINED = re.compile("(?<=[A-Za-z])[\u0900-\u0963\u200c\u200d]+")
+
+
+def separate_endings(text: str) -> str:
+    """ "brandको" as "brand को", like the endings of the words on the lists."""
+    return _JOINED.sub(
+        lambda match: (" " if _is_ending(match.group()) else "") + match.group(), text
+    )
+
+
 def _split_pair(first: str, second: str, table: dict[str, str]):
     for cut in range(len(second), 1, -1):
         core, rest = second[:cut], second[cut:]

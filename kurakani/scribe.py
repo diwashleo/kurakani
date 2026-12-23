@@ -19,7 +19,7 @@ from .cleanup import (
     CANNOT_CONNECT, KEY_REJECTED, KEYRING_SERVICE, LIMIT_REACHED, WORKING,
     ProviderError, Skipped, _retry_after, _test, _within, looks_like_key,
 )
-from .english_letters import has_devanagari, read_all_words, to_english_letters
+from .english_letters import has_devanagari, read_all_words, separate_endings, to_english_letters
 from .transcribe import Heard
 
 log = logging.getLogger(__name__)
@@ -179,7 +179,7 @@ def in_english_letters(text: str) -> str:
     if not has_devanagari(text):
         return text
     try:
-        return to_english_letters(text, _word_list())
+        return separate_endings(to_english_letters(text, _word_list()))
     except Exception as exc:
         # Without the details, which might quote the text.
         log.error("The list of English words failed: %s", type(exc).__name__)
