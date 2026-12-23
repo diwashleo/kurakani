@@ -12,7 +12,7 @@ import webbrowser
 from collections.abc import Callable
 from tkinter import ttk
 
-from . import __version__, cleanup, scribe, settings, transcribe, ui
+from . import __version__, cleanup, romanize, scribe, settings, transcribe, ui
 from .config import CONFIG_PATH, ConfigError
 from .desktop import COMPUTER, open_in_editor, show_message
 from .settings import Form, describe_key, hotkey_problem, row_problem
@@ -507,24 +507,38 @@ class SettingsWindow:
             lambda key: scribe.test_key(key or None),
             lambda: (self._form["elevenlabs_key"],),
         )
-        self._note(parent, 6, "The test sends one second of silence.", gap=14)
-        self._label(parent, 7, "Get a key", 6)
+        self._note(parent, 6, "The test sends one second of silence.", gap=6)
+        self._label(parent, 7, "Write Nepali as", 6)
+        self._letters = ttk.Combobox(
+            parent, state="readonly", values=list(settings.NEPALI_LETTERS.values()), width=28
+        )
+        self._letters.current(
+            list(settings.NEPALI_LETTERS).index(self._form["write_nepali_as"])
+        )
+        self._letters.grid(row=7, column=1, sticky="w", pady=px(6))
+        self._letters.bind("<<ComboboxSelected>>", self._on_letters)
+        self._letters_note = self._note(parent, 8, gap=5)
+        self._label(parent, 9, "Get a key", 6)
         link = ttk.Button(
             parent, text="Open elevenlabs.io",
             command=lambda: webbrowser.open(settings.ELEVENLABS_PAGE),
         )
-        link.grid(row=7, column=1, sticky="w", pady=px(6))
+        link.grid(row=9, column=1, sticky="w", pady=px(6))
         self._note(
-            parent, 8, "Create a free account, then an API key with access to Speech to "
-            "Text. It starts with sk_ and is shown only once.", gap=14,
+            parent, 10, "Create a free account, then an API key with access to Speech to "
+            "Text. It starts with sk_ and is shown only once.", gap=5,
         )
-        self._label(parent, 9, "Good to know", 6)
+        self._label(parent, 11, "Good to know", 6)
         self._nepali_note = ttk.Label(parent, wraplength=px(350), justify="left")
-        self._nepali_note.grid(row=9, column=1, columnspan=2, sticky="w", pady=px(9))
+        self._nepali_note.grid(row=11, column=1, columnspan=2, sticky="w", pady=px(6))
         self._note(
-            parent, 10, "The free plan has a limit and is for non-commercial use only. "
-            "When the limit is reached or you are offline, Kurakani uses English only.",
+            parent, 12, "The free plan has a limit and is for non-commercial use only. "
+            "Without it or offline, Kurakani uses English only.",
         )
+
+    def _on_letters(self, _event) -> None:
+        self._letters.selection_clear()
+        self._set("write_nepali_as", list(settings.NEPALI_LETTERS)[self._letters.current()])
 
     # --- Groq
 
@@ -747,10 +761,23 @@ class SettingsWindow:
                 text=f'Nepali is off, because the speech engine is "On this {COMPUTER} '
                 'only". Change it under Transcription.', style="Warning.TLabel",
             )
+        romanized = form["write_nepali_as"] == "romanized"
+        uses_groq = bool(form["groq_key"]) or (form.has_key and not form["remove_key"])
+        if not romanized:
+            letters_note = "Only for Nepali. English stays the same."
+        elif uses_groq:
+            letters_note = f"भोलि meeting छ becomes bholi meeting cha. {romanize.SENT_NOTE}"
+        else:
+            letters_note = (
+                "भोलि meeting छ becomes bholi meeting cha. This happens on this "
+                f"{COMPUTER}, and with Groq if you add a Groq key."
+            )
+        self._letters_note.configure(text=letters_note)
         self._groq_note.configure(
             text=" ".join(
                 ([settings.GROQ_AUDIO_NOTE] if sends_audio else [])
                 + ([cleanup.PRIVACY_NOTE] if form["clean_up_text"] else [])
+                + ([romanize.SENT_NOTE] if romanized and sends_audio else [])
             )
         )
 

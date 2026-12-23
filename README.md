@@ -218,6 +218,12 @@ speech model Scribe handles every dictation, in Nepali, English or a mix.
 - Nepali is written in Devanagari, and common English words in it in English letters: "त्यो
   file email मा पठाउ". That uses a list of about 2,300 words on your computer. Add others to
   your personal dictionary.
+- **Write Nepali as** in the same place chooses the letters: **Devanagari** (the default), or
+  **Romanized**, the way people type in messages: "भोलि meeting छ" becomes "bholi meeting cha".
+  English stays the same. With a Groq key, Groq writes the Roman letters, and Kurakani checks
+  that no word was lost, added or translated. Without a key, or if Groq fails, a list of about
+  3,000 words and spelling rules on your computer do it. Your dictionary is used afterwards,
+  so "cha" -> "chha" works.
 - In Nepali text, the cleanup only removes sounds such as "अँ" and "um". The rest of it is
   made for English.
 - If ElevenLabs fails, its free limit is reached or you are offline, Kurakani understands
@@ -288,7 +294,8 @@ Only whole words are replaced, and capital letters do not matter: "flow" does no
 - **Audio goes to ElevenLabs only if** you saved an ElevenLabs key and the speech engine is not
   **On this PC only**.
 - **The transcript goes to Groq only if** you saved a key and **Clean up my text** is on.
-  Text with Nepali in it is never sent there.
+  Text with Nepali in it is sent there only if you chose **Romanized** and saved a Groq key,
+  to write it in Roman letters.
 - **Dictated text is not written to the log file.** If you start Kurakani in a console, the
   text is shown there.
 - The word count in the settings window stores only numbers.
@@ -470,6 +477,7 @@ kurakani/
   groq_speech.py         Speech to text with Groq
   scribe.py              Speech to text with ElevenLabs, for Nepali
   english_letters.py     Writes English words in Nepali text in English letters
+  romanize.py            Nepali in Roman letters, and the style of the spelling
   word_lists/            The English words it knows
   vocabulary.py          The hint of words to expect
   nepali_words.py        Nepali places, names and brands for the hint
@@ -512,6 +520,7 @@ tests/
   test_installed.py      First run, test folder and start on login of the installed app
   test_macos.py          The parts for macOS (most run on a Mac only)
   test_scribe.py         Nepali with ElevenLabs
+  test_romanize.py       Nepali in Roman letters
   test_settings.py       Settings and live changes
   test_updates.py        The check for a new version
 ```

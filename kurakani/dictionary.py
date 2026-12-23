@@ -13,6 +13,7 @@ from pathlib import Path
 from typing import NamedTuple
 
 from .config import CONFIG_PATH, ConfigError, load_config, read_data, write_data
+from .english_letters import has_devanagari
 from .logs import CONSOLE_ONLY
 
 log = logging.getLogger(__name__)
@@ -136,11 +137,18 @@ class Dictionary:
         self._version: object = "not read yet"
         self._reload_if_changed()
 
-    def correct(self, text: str) -> str:
-        """Never raises: at worst, the text comes back unchanged."""
+    def correct(self, text: str, only_devanagari: bool = False) -> str:
+        """Never raises: at worst, the text comes back unchanged.
+
+        With only_devanagari, just the entries for words in Devanagari are used: before
+        the text is written in Roman letters, where they would no longer be found.
+        """
         self._reload_if_changed()
         try:
-            text, replacements = apply_dictionary(text, self._entries)
+            entries = self._entries
+            if only_devanagari:
+                entries = [e for e in entries if has_devanagari(e["wrong"])]
+            text, replacements = apply_dictionary(text, entries)
             for before, after in replacements:
                 log.info(
                     'Dictionary: "%s" -> "%s"', before, after, extra=CONSOLE_ONLY

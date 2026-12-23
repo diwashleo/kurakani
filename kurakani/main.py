@@ -46,11 +46,13 @@ from .desktop import (
     update_login_start,
 )
 from .dictionary import Dictionary, add_word, list_words, remove_word
+from .english_letters import has_devanagari
 from .groq_speech import GroqSpeech
 from .hotkey import HotkeyListener
 from .hud import HudLink, HudState, create_hud
 from .inject import Injector, PasteError
 from .logs import CONSOLE_ONLY, ensure_streams, hide_in_file, start_logging
+from .romanize import SENT_NOTE, Romanizer
 from .scribe import AUDIO_NOTE as SCRIBE_AUDIO_NOTE
 from .scribe import MODEL as SCRIBE_MODEL
 from .scribe import Scribe, failure_message
@@ -158,6 +160,7 @@ class App:
             on_replaced=self._save_groq_model,
         )
         self._scribe = Scribe()
+        self._romanizer = Romanizer(config.groq_model, on_replaced=self._save_groq_model)
         self._dictionary = Dictionary(CONFIG_PATH)
         self._hint: tuple[tuple, str] | None = None  # for which words, the hint
         # Called once, on another thread, if this PC is slow for the local model.
@@ -548,6 +551,7 @@ class App:
             self._scribe = Scribe()
         if changes.keys() & {
             "speech_engine", "groq_speech_model", "groq_key", "elevenlabs_key",
+            "write_nepali_as",
         }:
             self._announce_engine()
         if changes.keys() & {"clean_up_text", "groq_model", "groq_key"}:
@@ -559,6 +563,10 @@ class App:
             )
             if self._startup is None:
                 self._cleaner.check_in_background()
+        if changes.keys() & {"groq_model", "groq_key"}:
+            self._romanizer = Romanizer(
+                config.groq_model, on_replaced=self._save_groq_model
+            )
         # During startup, run() is about to load these anyway.
         if self._startup is None:
             if changes.keys() & {"hud_enabled", "live_preview"}:
@@ -662,6 +670,12 @@ class App:
                 "Speech: ElevenLabs (%s), for Nepali and English. %s If it fails:",
                 SCRIBE_MODEL, SCRIBE_AUDIO_NOTE,
             )
+            if config.write_nepali_as == "romanized":
+                log.info(
+                    "Nepali is written in Roman letters. %s",
+                    SENT_NOTE if self._romanizer.has_key() else "This happens on this "
+                    f"{COMPUTER}",
+                )
         if config.speech_engine != "local" and self._speech.has_key():
             log.info("Speech: Groq (%s). %s", config.groq_speech_model, GROQ_AUDIO_NOTE)
         elif config.speech_engine == "local":
@@ -993,6 +1007,10 @@ class App:
         if not text:
             return "only filler sounds", False
         hide_in_file(text)
+        if self._config.write_nepali_as == "romanized" and has_devanagari(text):
+            text = self._dictionary.correct(text, only_devanagari=True)
+            text, _ = self._romanizer.convert(text)
+            hide_in_file(text)
         text = self._dictionary.correct(text)
         hide_in_file(text)
 

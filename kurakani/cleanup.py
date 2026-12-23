@@ -263,12 +263,12 @@ def _no_report(name: str, error: ProviderError) -> None:
     pass
 
 
-def _chat(model: str, raw: str) -> dict:
+def _chat(model: str, prompt: str, text: str) -> dict:
     return {
         "model": model,
         "messages": [
-            {"role": "system", "content": SYSTEM_PROMPT},
-            {"role": "user", "content": raw},
+            {"role": "system", "content": prompt},
+            {"role": "user", "content": text},
         ],
     }
 
@@ -293,6 +293,10 @@ class Groq:
         self._blocked_until = 0.0
 
     def clean(self, raw: str) -> str:
+        return self.complete(SYSTEM_PROMPT, raw)
+
+    def complete(self, prompt: str, text: str) -> str:
+        """The answer to the text, following the instructions in the prompt."""
         if self._load_key() is None:
             raise Skipped("not set up")
         wait = self._blocked_until - time.monotonic()
@@ -300,7 +304,7 @@ class Groq:
             raise Skipped(f"free limit reached, trying again in {wait:.0f} s")
 
         def ask(model: str) -> dict:
-            body = _chat(model, raw) | {"temperature": 0}
+            body = _chat(model, prompt, text) | {"temperature": 0}
             if "gpt-oss" in model:  # other models reject these
                 body |= {"reasoning_effort": "low", "include_reasoning": False}
             return self._request("POST", "/chat/completions", body).json()["choices"][0]

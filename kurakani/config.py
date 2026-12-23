@@ -51,6 +51,8 @@ _file_lock = threading.Lock()
 
 # Automatic uses Groq if a key is saved, and the local model otherwise.
 SPEECH_ENGINES = ("auto", "groq", "local")
+# How Nepali is written: नमस्ते or namaste.
+NEPALI_LETTERS = ("devanagari", "romanized")
 DEFAULT_MODEL = "large-v3-turbo"
 # Too inaccurate. A config that names one is moved to DEFAULT_MODEL.
 OLD_MODELS = ("tiny", "base", "medium")
@@ -85,6 +87,8 @@ class Config:
     clean_up_text: bool = True
     # What turns speech into text: one of SPEECH_ENGINES.
     speech_engine: str = "auto"
+    # How Nepali is written: one of NEPALI_LETTERS.
+    write_nepali_as: str = "devanagari"
     groq_speech_model: str = "whisper-large-v3-turbo"
     groq_model: str = "openai/gpt-oss-20b"
     # Corrections made just before pasting. The examples show the format.
@@ -131,6 +135,11 @@ def load_config(path: Path = CONFIG_PATH) -> Config:
     if config.speech_engine not in SPEECH_ENGINES:
         raise ConfigError(
             f"speech_engine in {path} must be one of: {', '.join(SPEECH_ENGINES)}"
+        )
+
+    if config.write_nepali_as not in NEPALI_LETTERS:
+        raise ConfigError(
+            f"write_nepali_as in {path} must be one of: {', '.join(NEPALI_LETTERS)}"
         )
 
     missing = {k: v for k, v in asdict(config).items() if k not in data}

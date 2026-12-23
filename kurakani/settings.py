@@ -19,13 +19,17 @@ ENGINES = {
     "groq": "Groq only",
     "local": f"On this {desktop.COMPUTER} only",
 }
+NEPALI_LETTERS = {
+    "devanagari": "Devanagari (नमस्ते)",
+    "romanized": "Romanized (namaste)",
+}
 ELEVENLABS_PAGE = "https://elevenlabs.io/app/developers/api-keys"
 GROQ_AUDIO_NOTE = "Your audio is sent to Groq for better accuracy."
 
 # Settings that live in the config file.
 IN_CONFIG = (
     "hotkey", "preroll_ms", "hud_enabled", "live_preview", "check_updates", "microphone", "model",
-    "speech_engine", "groq_speech_model", "clean_up_text", "groq_model", "dictionary",
+    "speech_engine", "write_nepali_as", "groq_speech_model", "clean_up_text", "groq_model", "dictionary",
 )
 
 

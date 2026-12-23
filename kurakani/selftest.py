@@ -95,6 +95,14 @@ def check_english_letters():
     return f"{len(words)} spellings of English words"
 
 
+def check_roman_letters():
+    from .romanize import Words, by_rules
+
+    text = by_rules("भोलि meeting छ।")
+    assert text == "bholi meeting cha.", ascii(text)
+    return f"{len(Words().exact)} Nepali words"
+
+
 def check_downloads():
     import ssl
 
@@ -315,7 +323,7 @@ def check_vosk_model():
 
 CHECKS = (
     check_version, check_numbers, check_audio, check_speech_library,
-    check_voice_detection, check_hint_and_groq_audio, check_english_letters, check_downloads, check_live_preview_library, check_permissions,
+    check_voice_detection, check_hint_and_groq_audio, check_english_letters, check_roman_letters, check_downloads, check_live_preview_library, check_permissions,
     check_hotkey, check_clipboard, check_tray, check_key_storage, check_windows, check_data_files,
     check_whisper_model, check_vosk_model,
 )
