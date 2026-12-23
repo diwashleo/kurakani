@@ -195,7 +195,9 @@ def try_settings() -> bool:
         return False
     time.sleep(1.5)
     box = settings_window()
-    for number, name in enumerate(("general", "transcription", "cleanup", "dictionary")):
+    for number, name in enumerate((
+        "general", "transcription", "nepali", "groq", "dictionary",
+    )):
         # Below the title bar and the name of the app, in the list on the left.
         click(box["X"] + 60, box["Y"] + 28 + 80 + 33 * number)
         picture(f"5-settings-{name}")

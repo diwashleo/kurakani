@@ -71,9 +71,9 @@ BUNDLE(
         "LSApplicationCategoryType": "public.app-category.productivity",
         "NSHighResolutionCapable": True,
         "NSMicrophoneUsageDescription": (
-            "Kurakani listens while you hold the hotkey and turns your speech into "
-            "text. The sound is never saved. It is only sent to a speech service if "
-            "you add a key for it in the settings."
+            # installer/try_dictation.py clicks below it: keep its length.
+            "Kurakani turns your speech into text while you hold the hotkey. Sound is "
+            "never saved, and only sent online if you add an API key."
         ),
     },
 )
