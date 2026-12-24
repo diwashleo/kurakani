@@ -24,6 +24,7 @@ from kurakani import cleanup
 from kurakani.desktop import Notifier
 from kurakani.cleanup import Cleaner, clean_by_rules, why_rejected
 from kurakani.config import Config, ConfigError, load_config
+from kurakani.nepali_cleanup import clean_nepali
 
 FAKE_KEY = "test-key-0123456789"
 
@@ -126,22 +127,54 @@ class Rules(unittest.TestCase):
         })
 
 
-class NepaliFillers(unittest.TestCase):
-    def test_removed(self):
-        for raw, expected in {
+class Nepali(unittest.TestCase):
+    def check(self, cases: dict[str, str]) -> None:
+        for raw, expected in cases.items():
+            with self.subTest(ascii(raw)):
+                self.assertEqual(clean_nepali(raw), expected)
+                self.assertEqual(clean_nepali(expected), expected, "not stable")
+
+    def check_kept(self, *texts: str) -> None:
+        self.check({text: text for text in texts})
+
+    def test_sounds_of_thinking(self):
+        self.check({
             "पहाडी भन्ने brand को अँ यो चिउरा कस्तो छ?": "पहाडी भन्ने brand को यो चिउरा कस्तो छ?",
             "म भोलि, अँ, office जान्छु।": "म भोलि, office जान्छु।",
             "म भोलि अँ... अँ, जान्छु अँ।": "म भोलि जान्छु।",
             "Uh, म भोलि um जान्छु। Um त्यो file": "म भोलि जान्छु। त्यो file",
-        }.items():
-            self.assertEqual(cleanup.remove_nepali_fillers(raw), expected)
-
-    def test_kept(self):
-        for text in (
-            "अँ, म आउँछु।", "अँ।", "म जान्छु। अँ, भोलि।", "अँगालो हाल", "त्यो अँध्यारो छ",
+            "अ हिजो म अ अ घर गएँ। अ, अनि सुतेँ।": "हिजो म घर गएँ। अनि सुतेँ।",
+            "म हिजो अ म हिजो घर गएँ।": "म हिजो घर गएँ।",
+        })
+        self.check_kept(
+            "अँ, म आउँछु।", "अँ।", "अ।", "म जान्छु। अँ, भोलि।", "अँगालो हाल", "त्यो अँध्यारो छ",
             "बिस्तारै बिस्तारै जाऊ", "अंक कति आयो?", "मेरो अंक", "umbrella कहाँ छ?",
-        ):
-            self.assertEqual(cleanup.remove_nepali_fillers(text), text)
+        )
+
+    def test_corrections(self):
+        self.check({
+            "अ हिजो अस्ति हामी sorry अस्ति होइन हिजो अ हिजो हामी तपाईंको घरतिर आएको थियौं नि।":
+                "हिजो हामी तपाईंको घरतिर आएको थियौं नि।",
+            "अस्ति हामी, sorry, अस्ति होइन हिजो तपाईंको घर आयौं।": "हिजो हामी तपाईंको घर आयौं।",
+            "भोलि sorry पर्सि आउँछु।": "पर्सि आउँछु।",
+            "meeting 3 बजे sorry 5 बजे छ।": "meeting 5 बजे छ।",
+            "Sarah लाई पठाऊ sorry Sam लाई पठाऊ।": "Sam लाई पठाऊ।",
+            "हामी भोलि जान्छौं sorry हामी पर्सि जान्छौं।": "हामी पर्सि जान्छौं।",
+            "सीतालाई, सरी, गीतालाई भन।": "गीतालाई भन।",
+            "भोलि ए होइन पर्सि आऊ।": "पर्सि आऊ।",
+        })
+
+    def test_no_correction(self):
+        self.check_kept(
+            "म ढिला भएँ sorry म अर्को bus मा आउँछु।", "मलाई थाहा थिएन sorry मलाई माफ गर।",
+            "म बिरामी परेको sorry म आउन सकिन।", "उसलाई sorry भन।", "Sorry, म आउन सकिन।",
+            "म आउन सकिन sorry।", "मलाई sorry नभन, मलाई माया गर।", "भोलि होइन पर्सि आऊ।",
+            "यो राम्रो होइन, त्यो राम्रो हो।", "होइन होइन, म जान्न।", "I mean यो राम्रो छ।",
+        )
+
+    def test_a_space_after_a_question(self):
+        self.check({"सन्चै हुनुहुन्छ?आज के खानुभयो?": "सन्चै हुनुहुन्छ? आज के खानुभयो?"})
+        self.check_kept("https://a.com/x?v=1 हेर।", "\"के हो?\" भन्यो।\nअनि गयो।")
 
 
 class Guard(unittest.TestCase):

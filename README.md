@@ -223,8 +223,10 @@ speech model Scribe handles every dictation, in Nepali, English or a mix.
   English stays the same, and numbers such as "पैँतिस सय" become digits: 3500. It happens on
   your computer, with a list of about 3,000 words and spelling rules, so the text is not sent
   anywhere for it. Your dictionary is used afterwards, so "cha" -> "chha" works.
-- In Nepali text, the cleanup only removes sounds such as "अँ" and "um". The rest of it is
-  made for English.
+- In Nepali text, the cleanup removes sounds such as "अ", "अँ" and "um", and what you correct
+  with "sorry", "ए होइन" or "होइन होइन": "भोलि sorry पर्सि आउँछु" becomes "पर्सि आउँछु". It only
+  does so if it is clear what replaces what. An apology stays. It works on your computer, by
+  rules, so it understands less than the cleanup of English with Groq.
 - If ElevenLabs fails, its free limit is reached or you are offline, Kurakani understands
   English only, as without the key. It tells you once.
 - With the speech engine **On this PC only**, nothing is sent and Nepali is off.
@@ -477,6 +479,7 @@ kurakani/
   english_letters.py     Writes English words in Nepali text in English letters
   romanize.py            Nepali in Roman letters, and the style of the spelling
   nepali_numbers.py      Spoken Nepali numbers as digits, for Roman letters
+  nepali_cleanup.py      Takes sounds of thinking and corrections out of Nepali
   word_lists/            The English words it knows
   vocabulary.py          The hint of words to expect
   nepali_words.py        Nepali places, names and brands for the hint
