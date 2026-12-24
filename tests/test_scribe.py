@@ -23,10 +23,12 @@ from test_app import wait_for  # noqa: E402
 
 from kurakani import cleanup, english_letters, main, scribe, settings  # noqa: E402
 from kurakani.config import Config  # noqa: E402
+from kurakani.letters import foreign_letters, to_nepali_letters  # noqa: E402
 
 KEY = "sk_test0123456789"
 HEARD = "त्यो फाइल इमेलमा पठाउ।"
 WRITTEN = "त्यो file email मा पठाउ।"
+BENGALI = "আজ jo মইটো last-এ মিঠু খানা, খানিকুড়া খাই নি."
 AUDIO = np.full(16_000, 0.5, np.float32)
 
 
@@ -34,6 +36,7 @@ class FakeElevenLabs:
     def __init__(self, test: unittest.TestCase):
         self.status, self.answer, self.headers = 200, {"text": HEARD}, {}
         self.drop = 0  # how many connections to close without an answer
+        self.second: dict | None = None  # the answer from the second request on
         self.requests: list[tuple[dict, list[tuple[str, bytes]]]] = []
         fake = self
 
@@ -54,7 +57,10 @@ class FakeElevenLabs:
                     fake.drop -= 1
                     self.close_connection = True
                     return
-                content = json.dumps(fake.answer).encode()
+                answer = fake.answer
+                if fake.second is not None and len(fake.requests) > 1:
+                    answer = fake.second
+                content = json.dumps(answer).encode()
                 self.send_response(fake.status)
                 for name, value in fake.headers.items():
                     self.send_header(name, value)
@@ -108,6 +114,37 @@ class Request(unittest.TestCase):
         self.assertEqual(self.scribe.hear(AUDIO), scribe.Heard("Send the file.", 0.0))
         self.fake.answer = {"text": ""}
         self.assertEqual(self.scribe.hear(AUDIO), scribe.Heard("", 1.0))
+
+    def test_bengali_letters_are_asked_for_again(self):
+        self.fake.answer = {"text": BENGALI}
+        self.fake.second = {"text": "आज जो मैले last मा मिठो खाना खाइन।"}
+        with self.assertLogs("kurakani.scribe", "INFO") as logs:
+            text = self.scribe.hear(AUDIO).text
+        self.assertEqual(text, "आज जो मैले last मा मिठो खाना खाइन।")
+        self.assertNotIn("মিঠু", "".join(logs.output))
+        fields = dict(self.fake.requests[1][1])
+        self.assertEqual(fields["language_code"], b"ne")
+        self.assertNotIn("secondary_language_codes", fields)
+        self.assertEqual(len(self.fake.requests), 2)
+
+    def test_bengali_letters_twice(self):
+        self.fake.answer = {"text": BENGALI}
+        text = self.scribe.hear(AUDIO).text
+        self.assertEqual(len(self.fake.requests), 2)
+        self.assertEqual(foreign_letters(text), 0)
+        self.assertIn("मिठु खाना", text)
+
+    def test_the_second_try_may_fail(self):
+        self.fake.answer = {"text": BENGALI}
+        self.fake.second = {"unexpected": 1}
+        self.assertIn("मिठु खाना", self.scribe.hear(AUDIO).text)
+
+    def test_one_such_word_needs_no_second_try(self):
+        self.fake.answer = {"text": "Please book a table in झम्সিকেল for 7 people."}
+        self.assertEqual(
+            self.scribe.hear(AUDIO).text, "Please book a table in झम्सिकेल for 7 people."
+        )
+        self.assertEqual(len(self.fake.requests), 1)
 
     def test_nothing_is_sent_without_a_usable_key(self):
         self.key = None
@@ -166,6 +203,29 @@ class Request(unittest.TestCase):
         self.assertEqual(scribe.test_key(None), "No key saved")
 
 
+class Letters(unittest.TestCase):
+    def test_nepali_and_english_stay_as_they_are(self):
+        for text in (
+            "भोलि meeting छ।", "ज्ञान, ऋषि, कृष्ण र ॐ १२३", "Café naïve – “5 µm”, €20 ½ ✓ 😀",
+            "", "क्\u200dष",
+        ):
+            self.assertEqual(foreign_letters(text), 0, text)
+            self.assertEqual(to_nepali_letters(text), text)
+
+    def test_every_other_alphabet(self):
+        for text, expected in (
+            ("আজ last-এ মিঠু খানা", "आज last-ए मिठु खाना"), ("খানিকুড়া", "खानिकुडा"),
+            ("salary after નયા headphone", "salary after नया headphone"),
+            ("ਨਮਸਤੇ", "नमसते"), ("internet arbej하는 Amazon", "internet arbej Amazon"),
+            ("नमस्ते привет, 你好。", "नमस्ते,"), ("مرحبا", ""), ("하는 .", ""),
+        ):
+            self.assertEqual(to_nepali_letters(text), expected)
+
+    def test_no_letter_gets_through(self):
+        for start in range(0x0980, 0x0D80):
+            self.assertEqual(foreign_letters(to_nepali_letters(chr(start))), 0)
+
+
 class WordList(unittest.TestCase):
     def test_a_broken_list_leaves_the_text_alone(self):
         self.assertEqual(scribe.in_english_letters(HEARD), WRITTEN)
@@ -219,7 +279,7 @@ class Dictating(test_app.AppHarness):
         self.patch(scribe, "URL", self.fake.url)
         self.key = KEY
         self.patch(scribe, "load_key", lambda: self.key)
-        self.app = self.new_app(Config())
+        self.app = self.new_app(Config(write_nepali_as="devanagari"))
 
     def test_every_dictation_goes_to_scribe(self):
         self.start()
@@ -232,6 +292,16 @@ class Dictating(test_app.AppHarness):
         self.assertIn("Speech: ElevenLabs scribe_v3", saved)
         for secret in (KEY, "फाइल", "email", "Lalitpur"):
             self.assertNotIn(secret, saved)
+
+    def test_bengali_letters_are_never_pasted_or_sent_to_groq(self):
+        groq = mock.Mock()
+        self.app._cleaner._providers = [groq]
+        self.app._config.write_nepali_as = "romanized"
+        self.start()
+        self.fake.answer = {"text": BENGALI}
+        self.dictate()
+        self.assertTrue(self.injector.pasted[0].isascii(), self.injector.pasted)
+        groq.clean.assert_not_called()
 
     def test_nepali_skips_the_cleanup(self):
         self.fake.answer = {"text": "बिस्तारै बिस्तारै जाऊ"}

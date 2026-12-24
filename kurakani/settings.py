@@ -20,8 +20,8 @@ ENGINES = {
     "local": f"On this {desktop.COMPUTER} only",
 }
 NEPALI_LETTERS = {
-    "devanagari": "Devanagari (नमस्ते)",
     "romanized": "Romanized (namaste)",
+    "devanagari": "Devanagari (नमस्ते)",
 }
 ELEVENLABS_PAGE = "https://elevenlabs.io/app/developers/api-keys"
 GROQ_PAGE = "https://console.groq.com/keys"

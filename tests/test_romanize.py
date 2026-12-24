@@ -129,11 +129,11 @@ class Converting(unittest.TestCase):
 
 class Setting(unittest.TestCase):
     def test_the_config(self):
-        self.assertEqual(Config().write_nepali_as, "devanagari")
+        self.assertEqual(Config().write_nepali_as, "romanized")
         with tempfile.TemporaryDirectory() as folder:
             path = Path(folder) / "config.json"
             path.write_text('{"write_nepali_as": "klingon"}', "utf-8")
-            with self.assertRaisesRegex(ConfigError, "devanagari, romanized"):
+            with self.assertRaisesRegex(ConfigError, "romanized, devanagari"):
                 load_config(path)
 
 
@@ -151,8 +151,8 @@ class Dictating(test_app.AppHarness):
         self.app._dictionary._entries = [{"wrong": a, "right": b} for a, b in entries]
         self.start()
 
-    def test_devanagari_unless_chosen(self):
-        self.begin()
+    def test_devanagari_if_chosen(self):
+        self.begin(write_nepali_as="devanagari")
         self.dictate()
         self.assertEqual(self.injector.pasted, ["भोलि meeting छ।"])
 
@@ -181,7 +181,7 @@ class Dictating(test_app.AppHarness):
         self.assertEqual(self.injector.pasted, ["parsi meeting chha."])
 
     def test_changing_it_works_at_once(self):
-        self.begin()
+        self.begin(write_nepali_as="devanagari")
         self.app.change_settings({"write_nepali_as": "romanized"})
         test_app.wait_for(lambda: self.app._config.write_nepali_as == "romanized")
         self.dictate()

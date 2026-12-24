@@ -20,6 +20,7 @@ from .cleanup import (
     ProviderError, Skipped, _retry_after, _test, _within, looks_like_key,
 )
 from .english_letters import has_devanagari, read_all_words, separate_endings, to_english_letters
+from .letters import foreign_letters, is_one_word_of_a_neighbour, to_nepali_letters
 from .transcribe import Heard
 
 log = logging.getLogger(__name__)
@@ -41,6 +42,8 @@ _FORM = [
     ("tag_audio_events", "false"),
     ("numbers_format", "digits"),
 ]
+# For a second try, after an answer in the letters of another language.
+_FORM_NEPALI = [field for field in _FORM if field[0] != "secondary_language_codes"]
 
 
 def to_pcm(audio: np.ndarray) -> bytes:
@@ -72,7 +75,23 @@ class Scribe:
         wait = self._blocked_until - time.monotonic()
         if wait > 0:
             raise Skipped(f"ElevenLabs refused, trying again in {wait:.0f} s")
-        response = self._send(key, to_pcm(audio), SECONDS + len(audio) / SAMPLE_RATE / 4)
+        text = self._ask(key, audio, _FORM)
+        if foreign_letters(text) and not is_one_word_of_a_neighbour(text):
+            log.info("ElevenLabs answered in another language: asking again for Nepali")
+            try:
+                again = self._ask(key, audio, _FORM_NEPALI)
+            except ProviderError as exc:
+                log.warning("The second try failed: %s", exc)
+            else:
+                if again and foreign_letters(again) < foreign_letters(text):
+                    text = again
+        text = in_english_letters(to_nepali_letters(text))
+        return Heard(text, 0.0 if text else 1.0)
+
+    def _ask(self, key: str, audio: np.ndarray, form: list[tuple[str, str]]) -> str:
+        response = self._send(
+            key, to_pcm(audio), SECONDS + len(audio) / SAMPLE_RATE / 4, form
+        )
         try:
             text = response.json()["text"]
         except (ValueError, KeyError, TypeError) as exc:
@@ -81,8 +100,7 @@ class Scribe:
             ) from None
         if not isinstance(text, str):
             raise ProviderError("the answer contained no text")
-        text = in_english_letters(text.strip())
-        return Heard(text, 0.0 if text else 1.0)
+        return text.strip()
 
     def _load_key(self) -> str | None:
         with self._key_lock:
@@ -100,10 +118,12 @@ class Scribe:
                 self._key, self._key_loaded = key, True
             return self._key
 
-    def _send(self, key: str, body: bytes, seconds: float) -> requests.Response:
+    def _send(
+        self, key: str, body: bytes, seconds: float, form: list[tuple[str, str]]
+    ) -> requests.Response:
         def post() -> requests.Response:
             return self._session.post(
-                URL, data=_FORM, headers={"xi-api-key": key},
+                URL, data=form, headers={"xi-api-key": key},
                 files={"file": ("dictation.pcm", body, "application/octet-stream")},
                 timeout=seconds + 1,  # _within() stops waiting earlier
                 allow_redirects=False,

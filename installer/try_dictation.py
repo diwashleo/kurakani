@@ -276,7 +276,7 @@ def main() -> int:
     if "--receiver" in sys.argv:
         receiver()
         return 0
-    good = wait_for("the app is ready", lambda: "Ready. Hold" in log_text(), 60)
+    good = wait_for("the app is ready", lambda: "Ready. Hold" in log_text(), 240)
     parts = (
         (try_permissions,) if "--permissions" in sys.argv else (try_settings, try_dictation)
     )

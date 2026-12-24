@@ -217,11 +217,14 @@ speech model Scribe handles every dictation, in Nepali, English or a mix.
 3. Open the settings, go to **Nepali**, paste it there and click **Add key**. Kurakani saves
    it and checks it with one second of silence.
 
-- Nepali is written in Devanagari, and common English words in it in English letters: "त्यो
+- Only Nepali and English are typed. If ElevenLabs answers in the letters of another
+  language, Kurakani asks once more, and turns what is left into Nepali letters.
+- In Devanagari, common English words are still written in English letters: "त्यो
   file email मा पठाउ". That uses a list of about 2,300 words on your computer. Add others to
   your personal dictionary.
-- **Write Nepali as** in the same place chooses the letters: **Devanagari** (the default), or
-  **Romanized**, the way people type in messages: "भोलि meeting छ" becomes "bholi meeting cha".
+- **Write Nepali as** in the same place chooses the letters: **Romanized** (the default),
+  the way people type in messages, or **Devanagari**. In Romanized, "भोलि meeting छ" becomes
+  "bholi meeting cha".
   English stays the same, and numbers such as "पैँतिस सय" become digits: 3500. It happens on
   your computer, with a list of about 3,000 words and spelling rules, so the text is not sent
   anywhere for it. Your dictionary is used afterwards, so "cha" -> "chha" works.
@@ -478,6 +481,7 @@ kurakani/
   groq_speech.py         Speech to text with Groq
   scribe.py              Speech to text with ElevenLabs, for Nepali
   english_letters.py     Writes English words in Nepali text in English letters
+  letters.py             Keeps out letters that are neither Nepali nor English
   romanize.py            Nepali in Roman letters, and the style of the spelling
   nepali_numbers.py      Spoken Nepali numbers as digits, for Roman letters
   nepali_cleanup.py      Takes sounds of thinking and corrections out of Nepali

@@ -52,7 +52,7 @@ _file_lock = threading.Lock()
 # Automatic uses Groq if a key is saved, and the local model otherwise.
 SPEECH_ENGINES = ("auto", "groq", "local")
 # How Nepali is written: नमस्ते or namaste.
-NEPALI_LETTERS = ("devanagari", "romanized")
+NEPALI_LETTERS = ("romanized", "devanagari")
 DEFAULT_MODEL = "large-v3-turbo"
 # Too inaccurate. A config that names one is moved to DEFAULT_MODEL.
 OLD_MODELS = ("tiny", "base", "medium")
@@ -88,7 +88,7 @@ class Config:
     # What turns speech into text: one of SPEECH_ENGINES.
     speech_engine: str = "auto"
     # How Nepali is written: one of NEPALI_LETTERS.
-    write_nepali_as: str = "devanagari"
+    write_nepali_as: str = "romanized"
     groq_speech_model: str = "whisper-large-v3-turbo"
     groq_model: str = "openai/gpt-oss-20b"
     # Corrections made just before pasting. The examples show the format.

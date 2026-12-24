@@ -55,7 +55,7 @@ Kurakani downloads its speech model, about 1.6 GB. A small window shows the prog
 - **Automatic cleanup:** removes um and uh, fixes punctuation, and keeps only what you meant when you correct yourself. It uses Groq if you add a free Groq key, and built-in rules if not. In Nepali, built-in rules remove sounds such as "अ" and "um", and clear corrections: "भोलि sorry पर्सि आउँछु" becomes "पर्सि आउँछु". You can turn it off with **Clean up my text** in the settings.
 - **Groq speech (optional):** with a free Groq key, Groq turns your speech into text, which is more accurate and faster. If Groq fails, your computer takes over, so no dictation is lost. If Groq retires a model, Kurakani switches to another one by itself.
 - **Nepali (optional):** with a free ElevenLabs key, speak Nepali, English or both in one sentence. Common English words in your Nepali are written in English letters. The **Nepali** page in the settings shows how to get and add the key. Nepali needs internet. The free plan of ElevenLabs has a limit and is for non-commercial use only. When the limit is reached or you are offline, Kurakani understands English only.
-- **Write Nepali as:** choose **Devanagari** or **Romanized** under **Nepali** in the settings. Devanagari is the default. Romanized writes Nepali the way people type it in messages, and English stays the same:
+- **Write Nepali as:** choose **Romanized** or **Devanagari** under **Nepali** in the settings. Romanized is the default. It writes Nepali the way people type it in messages, and English stays the same:
   - भोलि meeting छ। becomes "bholi meeting cha."
   - दसैँमा घर जाने ticket पैँतिस सय रुपियाँ पर्‍यो। becomes "dasaima ghar jane ticket 3500 rupiya paryo."
 
