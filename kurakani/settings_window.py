@@ -12,7 +12,7 @@ import webbrowser
 from collections.abc import Callable
 from tkinter import ttk
 
-from . import __version__, cleanup, romanize, scribe, settings, transcribe, ui
+from . import __version__, cleanup, scribe, settings, transcribe, ui
 from .config import CONFIG_PATH, ConfigError
 from .desktop import COMPUTER, open_in_editor, show_message
 from .settings import Form, describe_key, hotkey_problem, row_problem
@@ -761,23 +761,14 @@ class SettingsWindow:
                 text=f'Nepali is off, because the speech engine is "On this {COMPUTER} '
                 'only". Change it under Transcription.', style="Warning.TLabel",
             )
-        romanized = form["write_nepali_as"] == "romanized"
-        uses_groq = bool(form["groq_key"]) or (form.has_key and not form["remove_key"])
-        if not romanized:
-            letters_note = "Only for Nepali. English stays the same."
-        elif uses_groq:
-            letters_note = f"भोलि meeting छ becomes bholi meeting cha. {romanize.SENT_NOTE}"
-        else:
-            letters_note = (
-                "भोलि meeting छ becomes bholi meeting cha. This happens on this "
-                f"{COMPUTER}, and with Groq if you add a Groq key."
-            )
+        letters_note = "Only for Nepali. English stays the same."
+        if form["write_nepali_as"] == "romanized":
+            letters_note = f"भोलि meeting छ becomes bholi meeting cha. {letters_note}"
         self._letters_note.configure(text=letters_note)
         self._groq_note.configure(
             text=" ".join(
                 ([settings.GROQ_AUDIO_NOTE] if sends_audio else [])
                 + ([cleanup.PRIVACY_NOTE] if form["clean_up_text"] else [])
-                + ([romanize.SENT_NOTE] if romanized and sends_audio else [])
             )
         )
 

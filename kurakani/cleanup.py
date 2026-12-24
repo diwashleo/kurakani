@@ -250,13 +250,10 @@ def _check_status(response: requests.Response) -> None:
     )
 
 
-CUT_OFF = "the answer was cut off"
-
-
 def _final_answer(text: object, complete: bool) -> str:
     """The answer, without any reasoning that a model mixed into it."""
     if not complete:
-        raise ProviderError(CUT_OFF)
+        raise ProviderError("the answer was cut off")
     if not isinstance(text, str):
         raise ProviderError("the answer contained no text")
     return re.sub(r"<think>.*?(</think>|\Z)", "", text, flags=re.DOTALL).strip()
@@ -266,12 +263,12 @@ def _no_report(name: str, error: ProviderError) -> None:
     pass
 
 
-def _chat(model: str, prompt: str, text: str) -> dict:
+def _chat(model: str, raw: str) -> dict:
     return {
         "model": model,
         "messages": [
-            {"role": "system", "content": prompt},
-            {"role": "user", "content": text},
+            {"role": "system", "content": SYSTEM_PROMPT},
+            {"role": "user", "content": raw},
         ],
     }
 
@@ -296,13 +293,6 @@ class Groq:
         self._blocked_until = 0.0
 
     def clean(self, raw: str) -> str:
-        return self.complete(SYSTEM_PROMPT, raw)
-
-    def complete(self, prompt: str, text: str, limit: int | None = None) -> str:
-        """The answer to the text, following the instructions in the prompt.
-
-        limit is the most tokens it may have, with the reasoning of the model.
-        """
         if self._load_key() is None:
             raise Skipped("not set up")
         wait = self._blocked_until - time.monotonic()
@@ -310,9 +300,7 @@ class Groq:
             raise Skipped(f"free limit reached, trying again in {wait:.0f} s")
 
         def ask(model: str) -> dict:
-            body = _chat(model, prompt, text) | {"temperature": 0}
-            if limit is not None:
-                body["max_completion_tokens"] = limit
+            body = _chat(model, raw) | {"temperature": 0}
             if "gpt-oss" in model:  # other models reject these
                 body |= {"reasoning_effort": "low", "include_reasoning": False}
             return self._request("POST", "/chat/completions", body).json()["choices"][0]

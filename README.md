@@ -220,9 +220,8 @@ speech model Scribe handles every dictation, in Nepali, English or a mix.
   your personal dictionary.
 - **Write Nepali as** in the same place chooses the letters: **Devanagari** (the default), or
   **Romanized**, the way people type in messages: "भोलि meeting छ" becomes "bholi meeting cha".
-  English stays the same. With a Groq key, Groq writes the Roman letters, and Kurakani checks
-  that no word was lost, added or translated. Without a key, or if Groq fails, a list of about
-  3,000 words and spelling rules on your computer do it. Your dictionary is used afterwards,
+  English stays the same. It happens on your computer, with a list of about 3,000 words and
+  spelling rules, so the text is not sent anywhere for it. Your dictionary is used afterwards,
   so "cha" -> "chha" works.
 - In Nepali text, the cleanup only removes sounds such as "अँ" and "um". The rest of it is
   made for English.
@@ -294,8 +293,7 @@ Only whole words are replaced, and capital letters do not matter: "flow" does no
 - **Audio goes to ElevenLabs only if** you saved an ElevenLabs key and the speech engine is not
   **On this PC only**.
 - **The transcript goes to Groq only if** you saved a key and **Clean up my text** is on.
-  Text with Nepali in it is sent there only if you chose **Romanized** and saved a Groq key,
-  to write it in Roman letters.
+  Text with Nepali in it is never sent there.
 - **Dictated text is not written to the log file.** If you start Kurakani in a console, the
   text is shown there.
 - The word count in the settings window stores only numbers.

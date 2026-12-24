@@ -1,4 +1,4 @@
-"""Tests for Nepali in Roman letters. No internet, no keys: Groq is a fake."""
+"""Tests for Nepali in Roman letters. No internet, no keys."""
 
 import dataclasses
 import tempfile
@@ -9,12 +9,11 @@ from unittest import mock
 import test_app
 from test_scribe import KEY, FakeElevenLabs
 
-from kurakani import cleanup, romanize, scribe
-from kurakani.cleanup import CANNOT_CONNECT, ProviderError, Skipped
+from kurakani import romanize, scribe
 from kurakani.config import Config, ConfigError, load_config
 from kurakani.dictionary import Dictionary
 from kurakani.english_letters import has_devanagari
-from kurakani.romanize import CASUAL, Romanizer, Words, assemble, by_rules, spell_word
+from kurakani.romanize import CASUAL, Words, by_rules, convert, spell_word
 
 
 class Rules(unittest.TestCase):
@@ -91,75 +90,13 @@ TEXT = "भोलि meeting छ, 10 बजे।"
 GOOD = "bholi meeting cha, 10 baje."
 
 
-class CheckingGroq(unittest.TestCase):
-    def test_a_good_answer(self):
-        self.assertEqual(assemble(TEXT, GOOD), (GOOD, ""))
-        # Its own spelling is fine. The punctuation is always that of the text.
-        self.assertEqual(assemble(TEXT, "Bholi meeting chha 10 baje")[0],
-                         "Bholi meeting chha, 10 baje.")
-
-    def test_bad_answers(self):
-        for answer in (
-            "bholi meeting cha",  # a word is missing
-            "bholi ko meeting cha, 10 baje.",
-            "bholi Meeting cha, 10 baje.",
-            "bholi meeting cha, 11 baje.",
-            "भोलि meeting cha, 10 baje.",
-            "bholī meeting cha, 10 baje.",
-            "tomorrow meeting cha, 10 baje.",  # translated
-            "",
-        ):
-            with self.subTest(ascii(answer)):
-                result, problem = assemble(TEXT, answer)
-                self.assertIsNone(result)
-                self.assertTrue(problem)
-                self.assertNotIn("bholi", problem)  # goes to the log file
-
-    def romanizer(self, answer=None, error=None) -> Romanizer:
-        romanizer = Romanizer("openai/gpt-oss-20b", "test-key-0123456789")
-        self.asked = mock.Mock(return_value=answer, side_effect=error)
-        romanizer.complete = self.asked
-        return romanizer
-
-    def test_groq_is_used_if_its_answer_is_good(self):
-        self.assertEqual(
-            self.romanizer("Bholi meeting cha, 10 bajay.").convert(TEXT),
-            ("Bholi meeting cha, 10 bajay.", "groq"),
-        )
-        self.assertEqual(self.asked.call_args.args[1], "भोलि meeting छ, 10 बजे.")
-
-    def test_otherwise_the_built_in_way(self):
-        for options in (
-            {"answer": "Tomorrow there is a meeting at 10."},
-            {"error": ProviderError("no answer", result=CANNOT_CONNECT)},
-            {"error": Skipped("free limit reached")},
-            {"error": RuntimeError("anything")},
-        ):
-            with self.subTest(options), self.assertLogs(romanize.log):
-                self.assertEqual(self.romanizer(**options).convert(TEXT), (GOOD, "built-in"))
-
-    def test_without_a_key_nothing_is_sent(self):
-        with mock.patch.object(cleanup, "load_groq_key", lambda: None):
-            romanizer = Romanizer("openai/gpt-oss-20b")
-            romanizer._session = mock.Mock()
-            self.assertEqual(romanizer.convert(TEXT), (GOOD, "built-in"))
-            romanizer._session.request.assert_not_called()
-
-    def test_the_answer_has_a_limit(self):
-        romanizer = Romanizer("openai/gpt-oss-20b", "test-key-0123456789")
-        reply = {"choices": [{"message": {"content": "bholi"}, "finish_reason": "length"}]}
-        romanizer._request = mock.Mock()
-        romanizer._request.return_value.json.return_value = reply
+class Converting(unittest.TestCase):
+    def test_it_never_fails(self):
         with self.assertLogs(romanize.log):
-            self.assertEqual(romanizer.convert(TEXT), (GOOD, "built-in"))
-        romanizer._request.assert_called_once()
-        body = romanizer._request.call_args.args[2]
-        self.assertEqual(body["max_completion_tokens"], 800 + len(TEXT))
-
-    def test_english_is_never_sent(self):
-        romanizer = self.romanizer("x")
-        self.assertEqual(romanizer.convert("Hello there.")[0], "Hello there.")
-        self.asked.assert_not_called()
+            self.assertEqual(convert(TEXT), GOOD)
+        with mock.patch.object(romanize, "by_rules", side_effect=OSError), \
+                self.assertLogs(romanize.log, "ERROR"):
+            self.assertEqual(convert(TEXT), TEXT)
 
 
 class Setting(unittest.TestCase):
@@ -198,9 +135,17 @@ class Dictating(test_app.AppHarness):
         self.dictate()
         self.assertEqual(self.injector.pasted, ["bholi meeting cha.", "See you tomorrow."])
         saved = self.read()
-        self.assertIn("Romanized: built-in", saved)
+        self.assertIn("Romanized in", saved)
         for word in ("bholi", "भोलि"):
             self.assertNotIn(word, saved)
+
+    def test_the_text_is_never_sent_to_groq(self):
+        groq = mock.Mock()
+        self.begin(write_nepali_as="romanized")
+        self.app._cleaner._providers = [groq]
+        self.dictate()
+        self.assertEqual(self.injector.pasted, ["bholi meeting cha."])
+        groq.clean.assert_not_called()
 
     def test_the_dictionary_knows_both_kinds_of_letters(self):
         self.begin([("cha", "chha"), ("भोलि", "पर्सि")], write_nepali_as="romanized")
@@ -217,16 +162,13 @@ class Dictating(test_app.AppHarness):
 
 class Measuring(unittest.TestCase):
     def test_score(self):
-        from tools.nepali.romanized import review_page, score
+        from tools.nepali.romanized import score
 
         rows = [{"id": "1", "nepali": TEXT, "expected": GOOD}]
         result = score(rows, ["Bholi Meeting xa, 10 बजे."])
         self.assertEqual((result["words"], result["right"]), (3, 1))
         self.assertEqual((result["english"], result["english_kept"]), (1, 0))
         self.assertEqual(result["devanagari"], 1)
-        page = review_page([rows[0] | {"nepali": "<b>"}], {"Groq": [GOOD]}, "v1")
-        self.assertIn("&lt;b&gt;", page)
-        self.assertEqual(page.count('class="w"'), 5)
 
 
 if __name__ == "__main__":
