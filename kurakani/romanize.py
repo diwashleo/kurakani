@@ -403,4 +403,6 @@ class Romanizer(Groq):
 
     def ask(self, text: str) -> str:
         """Groq's answer, not checked."""
-        return self.complete(PROMPT, _plain_signs(text))
+        # Without a limit, the model sometimes reasons about a short sentence for so long
+        # that it uses up the free tokens of a minute.
+        return self.complete(PROMPT, _plain_signs(text), 800 + len(text))

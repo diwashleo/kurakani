@@ -145,6 +145,17 @@ class CheckingGroq(unittest.TestCase):
             self.assertEqual(romanizer.convert(TEXT), (GOOD, "built-in"))
             romanizer._session.request.assert_not_called()
 
+    def test_the_answer_has_a_limit(self):
+        romanizer = Romanizer("openai/gpt-oss-20b", "test-key-0123456789")
+        reply = {"choices": [{"message": {"content": "bholi"}, "finish_reason": "length"}]}
+        romanizer._request = mock.Mock()
+        romanizer._request.return_value.json.return_value = reply
+        with self.assertLogs(romanize.log):
+            self.assertEqual(romanizer.convert(TEXT), (GOOD, "built-in"))
+        romanizer._request.assert_called_once()
+        body = romanizer._request.call_args.args[2]
+        self.assertEqual(body["max_completion_tokens"], 800 + len(TEXT))
+
     def test_english_is_never_sent(self):
         romanizer = self.romanizer("x")
         self.assertEqual(romanizer.convert("Hello there.")[0], "Hello there.")

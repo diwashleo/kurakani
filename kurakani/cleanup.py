@@ -250,10 +250,13 @@ def _check_status(response: requests.Response) -> None:
     )
 
 
+CUT_OFF = "the answer was cut off"
+
+
 def _final_answer(text: object, complete: bool) -> str:
     """The answer, without any reasoning that a model mixed into it."""
     if not complete:
-        raise ProviderError("the answer was cut off")
+        raise ProviderError(CUT_OFF)
     if not isinstance(text, str):
         raise ProviderError("the answer contained no text")
     return re.sub(r"<think>.*?(</think>|\Z)", "", text, flags=re.DOTALL).strip()
@@ -295,8 +298,11 @@ class Groq:
     def clean(self, raw: str) -> str:
         return self.complete(SYSTEM_PROMPT, raw)
 
-    def complete(self, prompt: str, text: str) -> str:
-        """The answer to the text, following the instructions in the prompt."""
+    def complete(self, prompt: str, text: str, limit: int | None = None) -> str:
+        """The answer to the text, following the instructions in the prompt.
+
+        limit is the most tokens it may have, with the reasoning of the model.
+        """
         if self._load_key() is None:
             raise Skipped("not set up")
         wait = self._blocked_until - time.monotonic()
@@ -305,6 +311,8 @@ class Groq:
 
         def ask(model: str) -> dict:
             body = _chat(model, prompt, text) | {"temperature": 0}
+            if limit is not None:
+                body["max_completion_tokens"] = limit
             if "gpt-oss" in model:  # other models reject these
                 body |= {"reasoning_effort": "low", "include_reasoning": False}
             return self._request("POST", "/chat/completions", body).json()["choices"][0]

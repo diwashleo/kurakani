@@ -73,6 +73,9 @@ def ask_groq(rows: list[dict], path: Path, key: str) -> None:
             except cleanup.ProviderError as error:
                 if error.result == cleanup.KEY_REJECTED:
                     sys.exit("Groq rejected the key.")
+                if str(error) == cleanup.CUT_OFF:
+                    answer = ""  # Kurakani does not ask again either
+                    break
                 wait = max(5.0, romanizer._blocked_until - time.monotonic())
                 print(f"  {error}. Waiting {wait:.0f} s")
                 if wait > 600:
@@ -83,7 +86,7 @@ def ask_groq(rows: list[dict], path: Path, key: str) -> None:
         seconds = time.perf_counter() - started
         answers[row["id"]] = {"text": row["nepali"], "answer": answer, "seconds": seconds}
         path.write_text(json.dumps(answers, ensure_ascii=False, indent=1), "utf-8")
-        print(f"  {number}/{len(todo)}: {seconds:.1f} s", flush=True)
+        print(f"  {number}/{len(todo)}: {seconds:.1f} s{'' if answer else ', cut off'}", flush=True)
         time.sleep(PAUSE)
     print("Done. You can close this tab.")
 
@@ -95,6 +98,8 @@ def outputs_of_groq(rows: list[dict], path: Path) -> tuple[list[str], list[float
     for row in rows:
         answer = answers[row["id"]]
         text, problem = assemble(row["nepali"], answer["answer"])
+        if not answer["answer"]:
+            problem = "cut off"
         if answer["seconds"] > 3:  # Kurakani does not wait longer
             text, problem = None, "too slow"
         if text is None:
