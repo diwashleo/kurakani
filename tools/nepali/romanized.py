@@ -201,6 +201,13 @@ def main() -> None:
     each = (time.perf_counter() - started) / len(rows)
     print(f"Built-in: {each * 1000:.2f} ms for each dictation")
     if groq_path.exists():
+        answered = json.loads(groq_path.read_text("utf-8"))
+        kept = [i for i, row in enumerate(rows) if row["id"] in answered]
+        if len(kept) < len(rows):
+            show(f"Built-in, all {len(rows)} sentences", score(rows, ways["Built-in"]))
+            print(f"Groq answered {len(kept)} sentences. Both are compared on those:")
+            rows = [rows[i] for i in kept]
+            ways["Built-in"] = [ways["Built-in"][i] for i in kept]
         ways["Groq"], seconds, rejected = outputs_of_groq(rows, groq_path)
         seconds.sort()
         print(
@@ -214,8 +221,14 @@ def main() -> None:
     if options.review:
         if "Groq" not in ways:
             sys.exit("Run it with --groq first.")
-        own = [i for i, row in enumerate(rows) if not row["id"].startswith("FLEURS")][::2][:28]
-        read = [i for i, row in enumerate(rows) if row["id"].startswith("FLEURS")][::3][:12]
+        # Where Groq's answer was rejected, both columns would be the same.
+        used = [
+            i for i, row in enumerate(rows)
+            if answered[row["id"]]["answer"]
+            and assemble(row["nepali"], answered[row["id"]]["answer"])[0] is not None
+        ]
+        read = [i for i in used if rows[i]["id"].startswith("FLEURS")][:12]
+        own = [i for i in used if not rows[i]["id"].startswith("FLEURS")][:40 - len(read)]
         chosen = own + read
         page = folder / "review.html"
         page.write_text(review_page(
