@@ -221,9 +221,8 @@ speech model Scribe handles every dictation, in Nepali, English or a mix.
 - **Write Nepali as** in the same place chooses the letters: **Devanagari** (the default), or
   **Romanized**, the way people type in messages: "भोलि meeting छ" becomes "bholi meeting cha".
   English stays the same, and numbers such as "पैँतिस सय" become digits: 3500. It happens on
-  your computer, with a list of about 3,000 words and
-  spelling rules, so the text is not sent anywhere for it. Your dictionary is used afterwards,
-  so "cha" -> "chha" works.
+  your computer, with a list of about 3,000 words and spelling rules, so the text is not sent
+  anywhere for it. Your dictionary is used afterwards, so "cha" -> "chha" works.
 - In Nepali text, the cleanup only removes sounds such as "अँ" and "um". The rest of it is
   made for English.
 - If ElevenLabs fails, its free limit is reached or you are offline, Kurakani understands
