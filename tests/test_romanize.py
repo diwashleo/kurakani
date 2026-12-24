@@ -13,6 +13,7 @@ from kurakani import romanize, scribe
 from kurakani.config import Config, ConfigError, load_config
 from kurakani.dictionary import Dictionary
 from kurakani.english_letters import has_devanagari
+from kurakani.nepali_numbers import NUMBERS
 from kurakani.romanize import CASUAL, Words, by_rules, convert, spell_word
 
 
@@ -49,6 +50,33 @@ class Rules(unittest.TestCase):
 
     def test_names_get_a_capital_letter(self):
         self.check({"काठमाडौँमा": "Kathmanduma", "सुनिताले": "Sunitale", "प्रकाश": "prakash"})
+
+    def test_a_space_after_english_words(self):
+        self.check({
+            "होस्टलको मेसमा चिकन": "hostel ko mess ma chicken",
+            "पिरामिडहरूमा": "pyramid haruma", "चर्चको चर्चा": "church ko charcha",
+            "जापानको": "Japan ko", "घरमा": "gharma",
+        })
+
+    def test_numbers_become_digits(self):
+        self.check({
+            "ticket पैँतिस सय रुपियाँ पर्‍यो।": "ticket 3500 rupiya paryo.",
+            "एक हजार पाँच सयको": "1500 ko", "दुई हजार असी सालमा": "2080 salma",
+            "दस बजे, पचासमा": "10 baje, 50 ma", "छ सय पचास": "650", "१५ हजार": "15000",
+            "पाँच लाख पचास हजार": "5 lakh 50000", "बीस\nतीस": "20\n30",
+        })
+
+    def test_unclear_and_small_numbers_stay_words(self):
+        self.check({
+            "एक जना": "ek jana", "मसँग पाँच सय छ।": "masanga 500 cha.",
+            "दुई तीन हजार": "dui tin hajar", "10-15 हजार": "10-15 hajar",
+            "साढे दस बजे": "sadhe das baje", "साढे तीन हजार": "sadhe tin hajar",
+            "सत्र": "satra", "दस पन्ध्र जना": "das pandhra jana",
+            "2025 सय": "2025 saya",
+        })
+
+    def test_every_number_to_99_is_known(self):
+        self.assertEqual(set(NUMBERS.values()), set(range(1, 100)))
 
     def test_one_spelling_for_each_word(self):
         for ways in (("हरू", "हरु"), ("शहर", "सहर"), ("काठमाडौं", "काठमाडौँ"),
@@ -166,7 +194,7 @@ class Measuring(unittest.TestCase):
 
         rows = [{"id": "1", "nepali": TEXT, "expected": GOOD}]
         result = score(rows, ["Bholi Meeting xa, 10 बजे."])
-        self.assertEqual((result["words"], result["right"]), (3, 1))
+        self.assertEqual((result["words"], result["right"]), (4, 2))
         self.assertEqual((result["english"], result["english_kept"]), (1, 0))
         self.assertEqual(result["devanagari"], 1)
 

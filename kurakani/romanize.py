@@ -2,7 +2,8 @@
 
 Each Nepali word is looked up in a list of common words with their usual spellings (in
 word_lists), and rules spell all others. It happens on this computer, takes less than a
-millisecond, and leaves English words, numbers, the order and the punctuation alone.
+millisecond, and leaves English words, the order and the punctuation alone. Spoken
+numbers become digits (nepali_numbers.py).
 Groq was tried for this, and was right less often.
 """
 
@@ -15,6 +16,7 @@ from dataclasses import dataclass
 from pathlib import Path
 
 from .logs import CONSOLE_ONLY
+from .nepali_numbers import to_digits
 
 log = logging.getLogger(__name__)
 
@@ -205,7 +207,8 @@ def _fold(word: str) -> str:
 
 
 class Words:
-    """Lines like "हुन्छ = hunxa". A name starts with "^": "^नेपाल = nepal" is Nepal."""
+    """Lines like "हुन्छ = hunxa". A name starts with "^": "^नेपाल = nepal" is Nepal.
+    "+" is an English word: "मेस = +mess"."""
 
     def __init__(self, path: Path = WORDS_PATH):
         self.exact: dict[str, str] = {}
@@ -215,7 +218,7 @@ class Words:
             if not line or line.startswith("#"):
                 continue
             nepali, _, roman = (part.strip() for part in line.partition("="))
-            if not nepali or not re.fullmatch(r"\^?[A-Za-z]+", roman):
+            if not nepali or not re.fullmatch(r"[\^+]?[A-Za-z]+", roman):
                 raise ValueError(f"{path.name}, line {number}: write it as: छ = xa")
             word = _normal(nepali)
             if self.exact.get(word, roman) != roman:
@@ -241,9 +244,14 @@ def _roman(word: str, words: Words) -> str:
     for ending, roman in _ENDINGS.items():
         stem = word[: -len(ending)]
         if word.endswith(ending) and len(stem) > 1 and stem[-1] != _HALANT:
-            return _roman(stem, words) + roman
-    if word.startswith("न") and len(word) > 3 and word[1:] in words.exact:
-        return "na" + words.exact[word[1:]]  # not: नदिन, नगरेको
+            stem = _roman(stem, words)
+            # "mess ma", as with English words in English letters: "Zoom ma".
+            space = " " if stem.startswith("+") and " " not in stem else ""
+            return stem + space + roman
+    if word.startswith("न") and len(word) > 3:
+        rest = words.exact.get(word[1:], "+")
+        if rest[0] not in "^+":
+            return "na" + rest  # not: नदिन, नगरेको
     return _spell(word)
 
 
@@ -253,6 +261,9 @@ def spell_word(word: str, style: Style = CASUAL, words: Words | None = None) -> 
     if roman.startswith("^"):
         roman = _in_style(roman[1:], style)
         return roman[:1].upper() + roman[1:]
+    if roman.startswith("+"):
+        english, space, ending = roman[1:].partition(" ")
+        return english + space + _in_style(ending, style)
     return _in_style(roman, style)
 
 
@@ -263,9 +274,10 @@ def _plain_signs(text: str) -> str:
 
 
 def by_rules(text: str, style: Style = CASUAL) -> str:
-    """The text with every Nepali word in Roman letters. Leaves everything else alone."""
+    """The text with every Nepali word in Roman letters, and numbers in digits. Leaves
+    everything else alone."""
     return _DEVANAGARI_WORD.sub(
-        lambda match: spell_word(match.group(), style), _plain_signs(text)
+        lambda match: spell_word(match.group(), style), to_digits(_plain_signs(text))
     )
 
 

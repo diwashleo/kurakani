@@ -220,7 +220,8 @@ speech model Scribe handles every dictation, in Nepali, English or a mix.
   your personal dictionary.
 - **Write Nepali as** in the same place chooses the letters: **Devanagari** (the default), or
   **Romanized**, the way people type in messages: "भोलि meeting छ" becomes "bholi meeting cha".
-  English stays the same. It happens on your computer, with a list of about 3,000 words and
+  English stays the same, and numbers such as "पैँतिस सय" become digits: 3500. It happens on
+  your computer, with a list of about 3,000 words and
   spelling rules, so the text is not sent anywhere for it. Your dictionary is used afterwards,
   so "cha" -> "chha" works.
 - In Nepali text, the cleanup only removes sounds such as "अँ" and "um". The rest of it is
@@ -476,6 +477,7 @@ kurakani/
   scribe.py              Speech to text with ElevenLabs, for Nepali
   english_letters.py     Writes English words in Nepali text in English letters
   romanize.py            Nepali in Roman letters, and the style of the spelling
+  nepali_numbers.py      Spoken Nepali numbers as digits, for Roman letters
   word_lists/            The English words it knows
   vocabulary.py          The hint of words to expect
   nepali_words.py        Nepali places, names and brands for the hint
