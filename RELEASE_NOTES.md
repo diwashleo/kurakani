@@ -1,6 +1,6 @@
 # Release notes
 
-## 1.4.0
+## 1.4.1
 
 ### What Kurakani does
 
@@ -10,14 +10,14 @@ Kurakani is push-to-talk dictation for Windows and Mac. Hold a key, speak, relea
 
 | System | File | Size |
 | --- | --- | --- |
-| Windows 11, 64-bit (Intel or AMD) | `KurakaniSetup-1.4.0.exe` | 61 MB |
-| Mac with Apple Silicon (M1 or newer), macOS 13 or later | `Kurakani-1.4.0-mac.dmg` | 59 MB |
+| Windows 11, 64-bit (Intel or AMD) | `KurakaniSetup-1.4.1.exe` | 61 MB |
+| Mac with Apple Silicon (M1 or newer), macOS 13 or later | `Kurakani-1.4.1-mac.dmg` | 59 MB |
 
 Kurakani understands English, and Nepali if you add a free ElevenLabs key. You need a microphone, but not Python.
 
 ### Install on Windows
 
-1. Download `KurakaniSetup-1.4.0.exe` below.
+1. Download `KurakaniSetup-1.4.1.exe` below.
 2. Run it. It installs for your user only and does not need administrator rights.
 3. Keep **Launch Kurakani** ticked and click **Finish**.
 
@@ -27,7 +27,7 @@ Then click in any text box, hold **Right Ctrl**, speak, and release.
 
 ### Install on Mac (Apple Silicon)
 
-1. Download `Kurakani-1.4.0-mac.dmg` below and open it.
+1. Download `Kurakani-1.4.1-mac.dmg` below and open it.
 2. Drag **Kurakani** onto the **Applications** folder.
 3. Open Kurakani from your Applications folder.
 
@@ -60,6 +60,7 @@ Kurakani downloads its speech model, about 1.6 GB. A small window shows the prog
   - दसैँमा घर जाने ticket पैँतिस सय रुपियाँ पर्‍यो। becomes "dasaima ghar jane ticket 3500 rupiya paryo."
 
   This happens on your computer. If you spell a word another way, such as "chha" for "cha", add it to your personal dictionary.
+- **Checks what comes back:** only Nepali and English letters are typed. If a speech model gets stuck and writes the same word over and over, only one is kept.
 - **Personal dictionary** for names and terms that come out wrong.
 - **HUD and live preview:** a small overlay whose bars move with your voice, and optionally the words while you speak.
 - **Tray or menu bar icon and settings:** shows what Kurakani is doing, with a mute button and a settings window. Changes work without a restart.
