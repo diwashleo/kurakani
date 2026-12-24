@@ -219,6 +219,8 @@ speech model Scribe handles every dictation, in Nepali, English or a mix.
 
 - Only Nepali and English are typed. If ElevenLabs answers in the letters of another
   language, Kurakani asks once more, and turns what is left into Nepali letters.
+- Rarely, a speech model gets stuck and writes the same word hundreds of times. Kurakani
+  keeps only the first.
 - In Devanagari, common English words are still written in English letters: "त्यो
   file email मा पठाउ". That uses a list of about 2,300 words on your computer. Add others to
   your personal dictionary.
@@ -482,6 +484,7 @@ kurakani/
   scribe.py              Speech to text with ElevenLabs, for Nepali
   english_letters.py     Writes English words in Nepali text in English letters
   letters.py             Keeps out letters that are neither Nepali nor English
+  repeats.py             Cuts off a word that a speech model repeats without end
   romanize.py            Nepali in Roman letters, and the style of the spelling
   nepali_numbers.py      Spoken Nepali numbers as digits, for Roman letters
   nepali_cleanup.py      Takes sounds of thinking and corrections out of Nepali
@@ -528,6 +531,7 @@ tests/
   test_installed.py      First run, test folder and start on login of the installed app
   test_macos.py          The parts for macOS (most run on a Mac only)
   test_scribe.py         Nepali with ElevenLabs
+  test_repeats.py        Words repeated without end
   test_romanize.py       Nepali in Roman letters
   test_settings.py       Settings and live changes
   test_settings_window.py  The pages with the API keys

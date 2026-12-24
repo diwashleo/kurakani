@@ -21,6 +21,7 @@ from .cleanup import (
 )
 from .english_letters import has_devanagari, read_all_words, separate_endings, to_english_letters
 from .letters import foreign_letters, is_one_word_of_a_neighbour, to_nepali_letters
+from .repeats import cut_runaway
 from .transcribe import Heard
 
 log = logging.getLogger(__name__)
@@ -42,7 +43,8 @@ _FORM = [
     ("tag_audio_events", "false"),
     ("numbers_format", "digits"),
 ]
-# For a second try, after an answer in the letters of another language.
+# For a second try, after an answer in the letters of another language or one that got
+# stuck on a word.
 _FORM_NEPALI = [field for field in _FORM if field[0] != "secondary_language_codes"]
 
 
@@ -76,16 +78,20 @@ class Scribe:
         if wait > 0:
             raise Skipped(f"ElevenLabs refused, trying again in {wait:.0f} s")
         text = self._ask(key, audio, _FORM)
-        if foreign_letters(text) and not is_one_word_of_a_neighbour(text):
-            log.info("ElevenLabs answered in another language: asking again for Nepali")
+        stuck = cut_runaway(text) != text
+        if stuck or (foreign_letters(text) and not is_one_word_of_a_neighbour(text)):
+            log.info(
+                "ElevenLabs %s: asking again for Nepali",
+                "got stuck on a word" if stuck else "answered in another language",
+            )
             try:
                 again = self._ask(key, audio, _FORM_NEPALI)
             except ProviderError as exc:
                 log.warning("The second try failed: %s", exc)
             else:
-                if again and foreign_letters(again) < foreign_letters(text):
+                if again and _wrong_letters(again) < _wrong_letters(text):
                     text = again
-        text = in_english_letters(to_nepali_letters(text))
+        text = in_english_letters(to_nepali_letters(cut_runaway(text)))
         return Heard(text, 0.0 if text else 1.0)
 
     def _ask(self, key: str, audio: np.ndarray, form: list[tuple[str, str]]) -> str:
@@ -173,6 +179,11 @@ class Scribe:
 
     def _block(self, seconds: float) -> None:
         self._blocked_until = time.monotonic() + seconds
+
+
+def _wrong_letters(text: str) -> int:
+    kept = cut_runaway(text)
+    return len(text) - len(kept) + foreign_letters(kept)
 
 
 def _status_of(response: requests.Response) -> str:

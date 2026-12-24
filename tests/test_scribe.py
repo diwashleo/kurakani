@@ -134,6 +134,14 @@ class Request(unittest.TestCase):
         self.assertEqual(foreign_letters(text), 0)
         self.assertIn("मिठु खाना", text)
 
+    def test_stuck_on_a_word(self):
+        self.fake.answer = {"text": "हजुर" + "PCR" * 708}
+        self.fake.second = {"text": "हजुर, म आउँछु।"}
+        self.assertEqual(self.scribe.hear(AUDIO).text, "हजुर, म आउँछु।")
+        self.assertEqual(len(self.fake.requests), 2)
+        self.fake.second = None
+        self.assertLess(len(self.scribe.hear(AUDIO).text), 10)
+
     def test_the_second_try_may_fail(self):
         self.fake.answer = {"text": BENGALI}
         self.fake.second = {"unexpected": 1}

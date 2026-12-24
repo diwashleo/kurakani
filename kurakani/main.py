@@ -52,6 +52,7 @@ from .hotkey import HotkeyListener
 from .hud import HudLink, HudState, create_hud
 from .inject import Injector, PasteError
 from .logs import CONSOLE_ONLY, ensure_streams, hide_in_file, start_logging
+from .repeats import cut_runaway
 from .scribe import AUDIO_NOTE as SCRIBE_AUDIO_NOTE
 from .scribe import MODEL as SCRIBE_MODEL
 from .scribe import Scribe, failure_message
@@ -986,7 +987,9 @@ class App:
             "Audio %.1f s, capture %s, transcription %s",
             len(audio) / 16_000, _ms(captured - started), _ms(transcribed - captured),
         )
-        text = heard.text
+        text = cut_runaway(heard.text)
+        if text != heard.text:
+            log.info("Cut off a word that was repeated without end")
         if not text:
             return "no speech found", False
         hide_in_file(text)
