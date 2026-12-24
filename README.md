@@ -158,11 +158,13 @@ Double-click the tray icon on Windows. On a Mac, click the menu bar icon and cho
 settings**. Click **Save** or press Ctrl+S (Cmd+S on a Mac) to apply your changes.
 
 - **General:** hotkey, pre-roll (sound from just before you press the key), HUD, live
-  preview, start on login, and the check for updates.
+  preview, start on login, the check for updates, and **Clean up my text**.
 - **Transcription:** microphone, speech engine and the model on your computer. A new model is
   downloaded while the old one keeps working.
-- **Nepali:** your ElevenLabs key.
-- **Groq:** your Groq key, and **Clean up my text**.
+- **Nepali:** your ElevenLabs key, and the letters Nepali is written in.
+- **Groq:** your Groq key.
+- Both pages show whether a key is added, what it changes, and how to get one. A key is
+  added, changed or removed at once, without **Save**.
 - **Dictionary:** what Kurakani writes, and what it should be.
 
 The live preview needs one more download of about 40 MB. It is only a preview: the pasted
@@ -212,8 +214,8 @@ speech model Scribe handles every dictation, in Nepali, English or a mix.
 1. Create a free account at [elevenlabs.io](https://elevenlabs.io).
 2. Create an [API key](https://elevenlabs.io/app/developers/api-keys) with access to **Speech
    to Text**. It starts with `sk_` and is shown only once.
-3. Open the settings, go to **Nepali** and paste it into **API key**.
-4. Click **Test connection**, then **Save**. The test sends one second of silence.
+3. Open the settings, go to **Nepali**, paste it there and click **Add key**. Kurakani saves
+   it and checks it with one second of silence.
 
 - Nepali is written in Devanagari, and common English words in it in English letters: "त्यो
   file email मा पठाउ". That uses a list of about 2,300 words on your computer. Add others to
@@ -244,7 +246,7 @@ meant when you correct yourself. It uses:
    They always work: they remove um, uh, er, erm and hmm, and fix repeats, spacing and
    capitals.
 
-To paste exactly what the speech engine wrote, turn off **Clean up my text** under **Groq**
+To paste exactly what the speech engine wrote, turn off **Clean up my text** under **General**
 in the settings.
 
 Results from Groq are checked. If one has too many words that you did not say, the rules
@@ -253,9 +255,8 @@ are used instead. The check cannot catch every mistake.
 ### Set up Groq (optional)
 
 1. Create a free API key at [console.groq.com/keys](https://console.groq.com/keys).
-2. Open the settings, go to **Groq** and paste it into **API key**.
-3. Click **Test connection**, then **Save**. The test checks that Groq has both models
-   Kurakani uses, and shows a result for each. It sends no audio or text.
+2. Open the settings, go to **Groq**, paste it there and click **Add key**. Kurakani saves it
+   and checks that Groq has both models it uses. The check sends no audio or text.
 
 From then on, Groq transcribes your speech and cleans up the text.
 
@@ -504,6 +505,7 @@ kurakani/
   tray_macos.py          Menu bar icon and its menu on macOS
   settings.py            Checks and saves settings
   settings_window.py     The settings window
+  settings_keys.py       Its part for adding and removing an API key
   welcome_window.py      The window for new users, with the download progress
   ui.py                  Looks shared by these windows
   settings_process.py    Runs the settings window separately on macOS
@@ -524,6 +526,7 @@ tests/
   test_scribe.py         Nepali with ElevenLabs
   test_romanize.py       Nepali in Roman letters
   test_settings.py       Settings and live changes
+  test_settings_window.py  The pages with the API keys
   test_updates.py        The check for a new version
 ```
 

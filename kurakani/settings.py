@@ -24,6 +24,7 @@ NEPALI_LETTERS = {
     "romanized": "Romanized (namaste)",
 }
 ELEVENLABS_PAGE = "https://elevenlabs.io/app/developers/api-keys"
+GROQ_PAGE = "https://console.groq.com/keys"
 GROQ_AUDIO_NOTE = "Your audio is sent to Groq for better accuracy."
 
 # Settings that live in the config file.
@@ -167,11 +168,17 @@ def read_form(path: Path = CONFIG_PATH) -> Form:
     return Form(values, cleanup.has_groq_key(), scribe.has_key())
 
 
-def problem_in(form: Form) -> str | None:
-    """Why the form cannot be saved."""
-    changes = form.changes()
+def _chosen(form: Form, only: Iterable[str] | None) -> dict:
+    return {k: v for k, v in form.changes().items() if only is None or k in only}
+
+
+def problem_in(form: Form, only: Iterable[str] | None = None) -> str | None:
+    """Why the form, or only some of it, cannot be saved."""
+    changes = _chosen(form, only)
     if changes.get("groq_key") and not cleanup.looks_like_key(changes["groq_key"]):
-        return "That does not look like an API key."
+        return (
+            "That does not look like a Groq API key. Copy the whole key. It starts with gsk_."
+        )
     if changes.get("elevenlabs_key") and not scribe.is_key(changes["elevenlabs_key"]):
         return (
             "That is not an ElevenLabs API key: they start with sk_. Copy the key that "
@@ -180,13 +187,15 @@ def problem_in(form: Form) -> str | None:
     return None
 
 
-def save(form: Form, path: Path = CONFIG_PATH) -> tuple[dict, list[str]]:
-    """Save what was changed, and only that.
+def save(
+    form: Form, path: Path = CONFIG_PATH, only: Iterable[str] | None = None
+) -> tuple[dict, list[str]]:
+    """Save what was changed, and only that. With only, just the settings in it.
 
     Returns the changes that the app has to apply, and what went wrong. The app
     is told that the API key changed, not what it is.
     """
-    changes = form.changes()
+    changes = _chosen(form, only)
     done, errors = {}, []
 
     in_config = {k: v for k, v in changes.items() if k in IN_CONFIG}

@@ -4,11 +4,11 @@ Everything here runs on the UI thread. Results from other threads arrive through
 app.post().
 """
 
+import dataclasses
 import logging
 import sys
 import threading
 import tkinter as tk
-import webbrowser
 from collections.abc import Callable
 from tkinter import ttk
 
@@ -16,6 +16,7 @@ from . import __version__, cleanup, scribe, settings, transcribe, ui
 from .config import CONFIG_PATH, ConfigError
 from .desktop import COMPUTER, open_in_editor, show_message
 from .settings import Form, describe_key, hotkey_problem, row_problem
+from .settings_keys import KeyPanel, Service
 from .settings_process import state_of
 from .ui import BACKGROUND, DIM, LINE, SIDEBAR, TEXT, WARNING
 
@@ -32,7 +33,47 @@ MAX_PREROLL = 1000
 DEFAULT_MICROPHONE = "System default"
 CLEANUP_NOTE = (
     "Removes um and uh, fixes punctuation, and keeps only what you meant when you "
-    "correct yourself. Uses Groq if you added a key, otherwise simple built-in rules."
+    "correct yourself. English is cleaned up better with a Groq key."
+)
+ELEVENLABS = Service(
+    name="ElevenLabs", field="elevenlabs_key", remove="remove_elevenlabs_key",
+    saved="has_elevenlabs_key",
+    why="Kurakani uses ElevenLabs, an online service, to understand Nepali. The key "
+    "connects Kurakani to your own free account there.",
+    without=("English only", "Works offline", "No limit"),
+    with_key=(
+        "Nepali, English, or both in one sentence", "Needs internet: your audio is sent "
+        "to ElevenLabs", "The free plan has a limit and is for non-commercial use only",
+    ),
+    site="elevenlabs.io", page=settings.ELEVENLABS_PAGE,
+    steps=(
+        "Sign up for free, then create an API key with access to Speech to Text.",
+        "Copy the key. It starts with sk_ and is shown only once.",
+    ),
+    after_removing="Kurakani will then understand English only. You can add a key again "
+    "at any time.",
+    test=scribe.test_key,
+)
+GROQ = Service(
+    name="Groq", field="groq_key", remove="remove_key", saved="has_key",
+    why="Groq is an online service that makes English dictation faster and more "
+    "accurate. It is optional. The key connects Kurakani to your own free account there.",
+    without=(
+        f"This {COMPUTER} turns speech into text", "Simple cleanup by built-in rules",
+        "Works offline",
+    ),
+    with_key=(
+        "Faster and more accurate", "Better cleanup, also when you correct yourself",
+        "Needs internet: your audio and text are sent to Groq",
+    ),
+    site="console.groq.com", page=settings.GROQ_PAGE,
+    steps=(
+        "Sign up for free, then create an API key.",
+        "Copy the key. It starts with gsk_ and is shown only once.",
+    ),
+    after_removing=f"This {COMPUTER} will then turn your speech into text, and built-in "
+    "rules clean it up. You can add a key again at any time.",
+    test=lambda key: "",  # set by the window, which knows the models
 )
 
 
@@ -343,6 +384,8 @@ class SettingsWindow:
         self._checkbox(
             parent, 9, "check_updates", "Updates", "Tell me when there is a new version"
         )
+        self._checkbox(parent, 10, "clean_up_text", "Cleanup", "Clean up my text")
+        self._note(parent, 11, CLEANUP_NOTE)
 
     def _checkbox(self, parent, row: int, name: str, label: str, text: str):
         self._label(parent, row, label)
@@ -481,60 +524,31 @@ class SettingsWindow:
 
     def _build_nepali(self, parent: ttk.Frame) -> None:
         px = self.px
-
-        def text(row: int, content: str, style: str = "Dim.TLabel") -> None:
-            ttk.Label(
-                parent, text=content, style=style, wraplength=px(470), justify="left"
-            ).grid(row=row, column=0, columnspan=3, sticky="w", pady=(0, px(12)))
-
-        text(1, "Nepali: needs a free ElevenLabs key", "Bold.TLabel")
-        text(
-            2, "With a key, you can speak Nepali, English or both in one sentence. "
-            "Kurakani notices the language by itself, and writes common English words in "
-            "English letters.",
+        self._nepali_key = KeyPanel(parent, self, ELEVENLABS)
+        self._nepali_key.grid(row=1, column=0, columnspan=3, sticky="we")
+        # Only of use with a key, so only shown with one.
+        self._nepali_more = more = ttk.Frame(parent)
+        more.grid(row=2, column=0, columnspan=3, sticky="we", pady=(px(16), 0))
+        more.columnconfigure(1, weight=1)
+        tk.Frame(more, bg=LINE, height=1).grid(
+            row=0, column=0, columnspan=3, sticky="we", pady=(0, px(10))
         )
-        self._label(parent, 3, "API key", 6)
-        self._entry(parent, 3, "elevenlabs_key", show="•")
-        self._remove_elevenlabs = ttk.Button(
-            parent, text="Remove key", command=lambda: self._toggle_remove_key(
-                "elevenlabs_key", "remove_elevenlabs_key"
-            ),
-        )
-        self._remove_elevenlabs.grid(row=3, column=2, sticky="w", padx=(px(8), 0))
-        self._elevenlabs_state = self._note(parent, 4)
-        self._test_button(
-            parent, 5, "remove_elevenlabs_key",
-            lambda key: scribe.test_key(key or None),
-            lambda: (self._form["elevenlabs_key"],),
-        )
-        self._note(parent, 6, "The test sends one second of silence.", gap=6)
-        self._label(parent, 7, "Write Nepali as", 6)
+        self._label(more, 1, "Write Nepali as", 6)
         self._letters = ttk.Combobox(
-            parent, state="readonly", values=list(settings.NEPALI_LETTERS.values()), width=28
+            more, state="readonly", values=list(settings.NEPALI_LETTERS.values()), width=28
         )
         self._letters.current(
             list(settings.NEPALI_LETTERS).index(self._form["write_nepali_as"])
         )
-        self._letters.grid(row=7, column=1, sticky="w", pady=px(6))
+        self._letters.grid(row=1, column=1, sticky="w", pady=px(6))
         self._letters.bind("<<ComboboxSelected>>", self._on_letters)
-        self._letters_note = self._note(parent, 8, gap=5)
-        self._label(parent, 9, "Get a key", 6)
-        link = ttk.Button(
-            parent, text="Open elevenlabs.io",
-            command=lambda: webbrowser.open(settings.ELEVENLABS_PAGE),
-        )
-        link.grid(row=9, column=1, sticky="w", pady=px(6))
-        self._note(
-            parent, 10, "Create a free account, then an API key with access to Speech to "
-            "Text. It starts with sk_ and is shown only once.", gap=5,
-        )
-        self._label(parent, 11, "Good to know", 6)
-        self._nepali_note = ttk.Label(parent, wraplength=px(350), justify="left")
-        self._nepali_note.grid(row=11, column=1, columnspan=2, sticky="w", pady=px(6))
-        self._note(
-            parent, 12, "The free plan has a limit and is for non-commercial use only. "
-            "Without it or offline, Kurakani uses English only.",
-        )
+        self._letters_note = self._note(more, 2, gap=12)
+        self._label(more, 3, "Free plan", 6)
+        ttk.Label(
+            more, wraplength=px(350), justify="left", style="Dim.TLabel",
+            text="It has a limit and is for non-commercial use only. When the limit is "
+            "reached or you are offline, Kurakani understands English only.",
+        ).grid(row=3, column=1, columnspan=2, sticky="w", pady=px(8))
 
     def _on_letters(self, _event) -> None:
         self._letters.selection_clear()
@@ -543,95 +557,65 @@ class SettingsWindow:
     # --- Groq
 
     def _build_groq(self, parent: ttk.Frame) -> None:
-        ttk.Label(
-            parent, style="Dim.TLabel", wraplength=self.px(470), justify="left",
-            text="Groq is an online service that is more accurate and faster than the "
-            f"model on this {COMPUTER}. It is optional. Get a free key at console.groq.com.",
-        ).grid(row=1, column=0, columnspan=3, sticky="w", pady=(0, self.px(12)))
-        self._label(parent, 2, "API key", 6)
-        self._entry(parent, 2, "groq_key", show="•")
-        self._remove_button = ttk.Button(
-            parent, text="Remove key",
-            command=lambda: self._toggle_remove_key("groq_key", "remove_key"),
+        px = self.px
+        speech, clean = self._form["groq_speech_model"], self._form["groq_model"]
+        self._groq_key = KeyPanel(parent, self, dataclasses.replace(
+            GROQ, test=lambda key: cleanup.test_groq(speech, clean, key)
+        ))
+        self._groq_key.grid(row=1, column=0, columnspan=3, sticky="we")
+        self._groq_more = more = ttk.Frame(parent)
+        more.grid(row=2, column=0, columnspan=3, sticky="we", pady=(px(16), 0))
+        more.columnconfigure(1, weight=1)
+        tk.Frame(more, bg=LINE, height=1).grid(
+            row=0, column=0, columnspan=3, sticky="we", pady=(0, px(10))
         )
-        self._remove_button.grid(row=2, column=2, sticky="w", padx=(self.px(8), 0))
-        self._key_state = self._note(parent, 3)
         # Only in the config file. Kurakani replaces a model that Groq retires.
-        self._label(parent, 4, "Models", 6)
+        self._label(more, 1, "Models", 6)
         ttk.Label(
-            parent, justify="left",
-            text=f"Speech model: {self._form['groq_speech_model']}\n"
-            f"Cleanup model: {self._form['groq_model']}",
-        ).grid(row=4, column=1, columnspan=2, sticky="w", pady=self.px(6))
-        self._test_button(
-            parent, 5, "remove_key",
-            lambda speech, clean, key: cleanup.test_groq(speech, clean, key or None),
-            lambda: (
-                self._form["groq_speech_model"], self._form["groq_model"],
-                self._form["groq_key"],
-            ),
-        )
-        self._checkbox(parent, 6, "clean_up_text", "Cleanup", "Clean up my text")
-        self._note(parent, 7, CLEANUP_NOTE, gap=10)
-        self._groq_note = self._note(parent, 8, gap=14)
+            more, justify="left", text=f"Speech model: {speech}\nCleanup model: {clean}",
+        ).grid(row=1, column=1, columnspan=2, sticky="w", pady=px(8))
 
-    def _entry(self, parent, row: int, name: str, **options) -> None:
-        variable = tk.StringVar(self.window, self._form[name])
-        self._texts[name] = variable
-        ttk.Entry(parent, textvariable=variable, width=32, font=self.body, **options).grid(
-            row=row, column=1, sticky="w", pady=self.px(5)
-        )
-        variable.trace_add("write", lambda *_: self._on_text(name))
+    # --- For the parts with the keys (settings_keys.py)
 
-    def _on_text(self, name: str) -> None:
-        value = self._texts[name].get().strip()
-        remove_name = {
-            "groq_key": "remove_key", "elevenlabs_key": "remove_elevenlabs_key"
-        }.get(name)
-        if remove_name and value:
-            self._form[remove_name] = False
-        self._set(name, value)
+    @property
+    def form(self) -> Form:
+        return self._form
 
-    def _toggle_remove_key(self, name: str, remove_name: str) -> None:
-        remove = not self._form[remove_name]
-        self._form[remove_name] = remove
-        if remove:
-            self._texts[name].set("")
+    def refresh(self) -> None:
         self._refresh()
 
-    def _test_button(
-        self, parent, row: int, remove_name: str,
-        test: Callable[..., str], get_arguments: Callable[[], tuple],
-    ) -> None:
-        line = ttk.Frame(parent)
-        line.grid(row=row, column=1, columnspan=2, sticky="w", pady=self.px(4))
-        button = ttk.Button(line, text="Test connection")
-        button.pack(side="left")
-        result = ttk.Label(line, wraplength=self.px(230))
-        result.pack(side="left", padx=self.px(12))
+    def key_variable(self, name: str) -> tk.StringVar:
+        if name not in self._texts:
+            variable = self._texts[name] = tk.StringVar(self.window, self._form[name])
+            variable.trace_add("write", lambda *_: self._on_text(name))
+        return self._texts[name]
 
-        def start() -> None:
-            arguments = get_arguments()
-            if self._form[remove_name]:
-                show("No key saved")
-                return
-            button.state(["disabled"])
-            result.configure(text="Testing...", foreground=DIM)
+    def save_key(self, *names: str) -> str | None:
+        """Save only this key, at once. Returns what went wrong."""
+        problem = settings.problem_in(self._form, names)
+        if problem is not None:
+            return problem
+        done, errors = settings.save(self._form, only=names)
+        if done:
+            self._app.apply(done)
+            self._texts[names[0]].set("")  # it must not stay in the window
+        return "\n".join(errors) or None
 
-            def work() -> None:
-                text = test(*arguments)
-                self._app.post(lambda: self._open and show(text))
+    def post(self, action: Callable[[], None]) -> None:
+        """From another thread: run it on the UI thread, if the window is still open."""
+        self._app.post(lambda: self._open and action())
 
-            threading.Thread(target=work, name="test connection", daemon=True).start()
+    def ask(self, title: str, text: str, yes: str) -> bool:
+        if self._asking:
+            return False
+        self._asking = True
+        try:
+            return _ask_to_confirm(self, title, text, yes) and self._open
+        finally:
+            self._asking = False
 
-        def show(text: str) -> None:
-            button.state(["!disabled"])
-            good = all(
-                line.endswith(cleanup.WORKING) for line in text.splitlines()
-            )
-            result.configure(text=text, foreground="#1b7a3d" if good else WARNING)
-
-        button.configure(command=start)
+    def _on_text(self, name: str) -> None:
+        self._set(name, self._texts[name].get().strip())
 
     # --- Dictionary
 
@@ -736,9 +720,7 @@ class SettingsWindow:
         else:
             self._preview_note.grid_remove()
         sends_audio = form["speech_engine"] != "local"
-        nepali = bool(form["elevenlabs_key"]) or (
-            form.has_elevenlabs_key and not form["remove_elevenlabs_key"]
-        )
+        nepali = form.has_elevenlabs_key
         if not sends_audio:
             engine_note = f"Your audio never leaves this {COMPUTER}." + (
                 " Nepali is off, because it needs ElevenLabs." if nepali else ""
@@ -754,43 +736,24 @@ class SettingsWindow:
                 if form["speech_engine"] == "auto" else ""
             )
         self._engine_note.configure(text=engine_note)
-        if sends_audio:
-            self._nepali_note.configure(text=scribe.AUDIO_NOTE, style="TLabel")
-        else:
-            self._nepali_note.configure(
-                text=f'Nepali is off, because the speech engine is "On this {COMPUTER} '
-                'only". Change it under Transcription.', style="Warning.TLabel",
-            )
+        self._nepali_key.refresh(
+            "Kurakani understands Nepali, English, or both in one sentence. "
+            f"{scribe.AUDIO_NOTE}",
+            "" if sends_audio else f'Nepali is off, because the speech engine is "On this '
+            f'{COMPUTER} only". Change it under Transcription.',
+        )
+        self._groq_key.refresh(" ".join(
+            ([settings.GROQ_AUDIO_NOTE] if sends_audio else [])
+            + ([cleanup.PRIVACY_NOTE] if form["clean_up_text"] else [])
+        ) or "Groq is not used now: the speech engine and the cleanup do not need it.")
+        for more, there in (
+            (self._nepali_more, form.has_elevenlabs_key), (self._groq_more, form.has_key),
+        ):
+            more.grid() if there else more.grid_remove()
         letters_note = "Only for Nepali. English stays the same."
         if form["write_nepali_as"] == "romanized":
             letters_note = f"भोलि meeting छ becomes bholi meeting cha. {letters_note}"
         self._letters_note.configure(text=letters_note)
-        self._groq_note.configure(
-            text=" ".join(
-                ([settings.GROQ_AUDIO_NOTE] if sends_audio else [])
-                + ([cleanup.PRIVACY_NOTE] if form["clean_up_text"] else [])
-            )
-        )
-
-        for note, button, new, remove, saved, without in (
-            (self._key_state, self._remove_button, form["groq_key"],
-             form["remove_key"], form.has_key, "Groq is not used."),
-            (self._elevenlabs_state, self._remove_elevenlabs, form["elevenlabs_key"],
-             form["remove_elevenlabs_key"], form.has_elevenlabs_key,
-             "Kurakani understands English only."),
-        ):
-            if remove:
-                key_state = "The key will be removed when you save."
-            elif new:
-                key_state = "The new key is stored when you save."
-            elif saved:
-                key_state = "Key saved. Leave this empty to keep it."
-            else:
-                key_state = f"No key saved. {without}"
-            note.configure(text=key_state)
-            button.configure(text="Keep key" if remove else "Remove key")
-            button.state(["!disabled" if saved else "disabled"])
-
         changed = bool(form.changes())
         for button in (self._save_button, self._cancel_button):
             button.state(["!disabled" if changed else "disabled"])
@@ -889,6 +852,8 @@ class SettingsWindow:
         for name in ("groq_key", "elevenlabs_key"):
             if name in done:
                 self._texts[name].set("")  # it must not stay in the window
+                panel = self._groq_key if name == "groq_key" else self._nepali_key
+                panel.saved_with_the_window()
         if errors:
             self._show_news("notice", "\n".join(errors), warning=True)
         else:
@@ -944,6 +909,20 @@ class _Dialog:
     def close_with(self, result) -> None:
         self.result = result
         self.window.destroy()
+
+
+def _ask_to_confirm(parent: SettingsWindow, title: str, text: str, yes: str) -> bool:
+    dialog, px = _Dialog(parent, title), parent.px
+    ttk.Label(dialog.body, text=title, style="Bold.TLabel").pack(anchor="w")
+    ttk.Label(dialog.body, text=text, wraplength=px(340), justify="left").pack(
+        anchor="w", pady=(px(6), px(18))
+    )
+    buttons = ttk.Frame(dialog.body)
+    buttons.pack(anchor="e")
+    ttk.Button(buttons, text=yes, command=lambda: dialog.close_with(True)).pack(side="left")
+    cancel = ttk.Button(buttons, text="Cancel", command=dialog.window.destroy)
+    cancel.pack(side="left", padx=(px(8), 0))
+    return bool(dialog.ask(cancel))
 
 
 def _ask_to_save(parent: SettingsWindow) -> str:
