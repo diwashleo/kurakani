@@ -16,8 +16,35 @@ env:
   GRADLE: "9.9.4"
 
 jobs:
-  test:
-    name: Unit tests
+  parity:
+    name: The desktop app still writes the same
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951 # v10.4.2
+        with:
+          enable-cache: false
+      - run: >
+          uv run --no-project --python 3.11
+          --with numpy==2.4.6 --with requests==2.34.2 --with platformdirs==4.15.1 --with keyring==25.7.0
+          python -m unittest -v tests/test_parity.py
+
+  checks:
+    name: ${{ matrix.name }}
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - name: Unit tests
+            tasks: testDebugUnitTest
+          - name: Android's own checks
+            tasks: lintDebug
+          - name: Apps for the emulator
+            tasks: assembleDebug assembleDebugAndroidTest
+            apps: true
     runs-on: ubuntu-24.04
     timeout-minutes: 30
     steps:
@@ -32,47 +59,27 @@ jobs:
         with:
           gradle-version: ${{ env.GRADLE }}
 
-      - name: The desktop app still writes what the Android app is compared with
-        run: |
-          python3 - <<'END'
-          import re, sys
-          sys.path[:0] = [".", "tests"]
-          import unittest
-          tests = unittest.defaultTestLoader.loadTestsFromNames(["test_parity"])
-          sys.exit(not unittest.TextTestRunner(verbosity=2).run(tests).wasSuccessful())
-          END
-
-      - name: Unit tests
+      - run: gradle --no-daemon ${{ matrix.tasks }}
         working-directory: android
-        run: gradle --no-daemon testDebugUnitTest
-
-      - name: Android's own checks
-        working-directory: android
-        run: gradle --no-daemon lintDebug
-
-      - name: Apps for the emulator
-        working-directory: android
-        run: gradle --no-daemon assembleDebug assembleDebugAndroidTest
 
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        if: matrix.apps
         with:
           name: for-the-emulator
           path: android/app/build/outputs/apk/
           if-no-files-found: error
           retention-days: 3
-
       - name: Upload the reports
-        if: always()
+        if: always() && !matrix.apps
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
-          name: android-reports
+          name: report of ${{ matrix.tasks }}
           path: android/app/build/reports/
           if-no-files-found: ignore
           retention-days: 7
 
   build:
     name: Signed APK
-    needs: test
     runs-on: ubuntu-24.04
     timeout-minutes: 30
     steps:
@@ -121,7 +128,7 @@ jobs:
 
   emulator:
     name: Android ${{ matrix.api }}
-    needs: build
+    needs: [checks, build]
     strategy:
       fail-fast: false
       matrix:
