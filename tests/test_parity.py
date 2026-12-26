@@ -11,6 +11,17 @@ sys.path.insert(0, str(Path(__file__).resolve().parent / "parity"))
 import make_cases  # noqa: E402
 
 
+def rounded(value):
+    """The last digits of a sine differ between systems."""
+    if isinstance(value, float):
+        return round(value, 9)
+    if isinstance(value, list):
+        return [rounded(one) for one in value]
+    if isinstance(value, dict):
+        return {name: rounded(one) for name, one in value.items()}
+    return value
+
+
 class Parity(unittest.TestCase):
     maxDiff = 2000
 
@@ -21,7 +32,7 @@ class Parity(unittest.TestCase):
         for name in now:
             with self.subTest(name):
                 self.assertEqual(
-                    saved[name], now[name],
+                    rounded(saved[name]), rounded(now[name]),
                     "The rules changed. Run tests/parity/make_cases.py and change the "
                     "Android app too.",
                 )

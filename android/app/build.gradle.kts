@@ -15,7 +15,9 @@ fun versionNumber(): Int {
 
 android {
     namespace = "io.github.diwashleo.kurakani"
-    compileSdk = 37
+    compileSdk {
+        version = release(37) { minorApiLevel = 1 }
+    }
 
     defaultConfig {
         applicationId = "io.github.diwashleo.kurakani"
