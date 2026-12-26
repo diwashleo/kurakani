@@ -6,8 +6,8 @@ import androidx.test.ext.junit.runners.AndroidJUnit4
 import androidx.test.platform.app.InstrumentationRegistry
 import androidx.test.uiautomator.By
 import androidx.test.uiautomator.Configurator
-import androidx.test.uiautomator.Direction
 import androidx.test.uiautomator.UiDevice
+import androidx.test.uiautomator.UiObject2
 import androidx.test.uiautomator.Until
 import io.github.diwashleo.kurakani.audio.Message
 import io.github.diwashleo.kurakani.data.Service
@@ -51,19 +51,34 @@ class ScreensTest {
         shell("screencap -p /data/local/tmp/kurakani-$name.png")
     }
 
-    /** Like a tap on a message. Android makes apps themselves wait after the Home button. */
-    private fun open(page: Message.Page) =
-        shell("am start -W -n ${app.packageName}/${MainActivity::class.java.name} -f 0x14000000 --es page ${page.name}")
+    /** Again if the way to the home screen was still going on. */
+    private fun open(page: Message.Page) {
+        repeat(3) {
+            shell("am start -W -n ${app.packageName}/${MainActivity::class.java.name} -f 0x14000000 --es page ${page.name}")
+            device.waitForIdle()
+            Thread.sleep(500)
+            if (device.hasObject(By.pkg(app.packageName).text("Try it"))) return
+        }
+    }
 
     private fun find(text: String) = checkNotNull(device.wait(Until.findObject(By.text(text)), 10_000)) {
         shell("screencap -p /data/local/tmp/kurakani-failed-screens.png")
         "\"$text\" is not on the screen"
     }
 
-    /** Scrolls down until it is there. */
-    private fun scrollTo(text: String) = checkNotNull(
-        device.findObject(By.scrollable(true)).scrollUntil(Direction.DOWN, Until.findObject(By.text(text)))
-    ) { "\"$text\" is not on the page" }
+    /** Scrolls down until it is there, in small steps so that it is not passed. */
+    private fun scrollTo(text: String): UiObject2 {
+        repeat(25) {
+            // What the bar at the bottom covers cannot be tapped.
+            device.findObject(By.text(text))?.takeIf { it.visibleCenter.y < device.displayHeight * 0.8 }?.let { return it }
+            val x = device.displayWidth / 2
+            device.swipe(x, device.displayHeight * 6 / 10, x, device.displayHeight * 4 / 10, 25)
+            device.waitForIdle()
+            Thread.sleep(300)
+        }
+        shell("screencap -p /data/local/tmp/kurakani-failed-scroll.png")
+        throw AssertionError("\"$text\" is not on the page")
+    }
 
     @Test fun setup() {
         open(Message.Page.SETUP)
