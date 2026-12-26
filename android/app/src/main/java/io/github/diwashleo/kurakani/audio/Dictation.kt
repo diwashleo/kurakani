@@ -17,7 +17,7 @@ import java.util.concurrent.Executors
 
 /** Something to tell the user. page is where in the app it can be solved, if it can. */
 data class Message(val text: String, val page: Page? = null) {
-    enum class Page { SETUP, SETTINGS }
+    enum class Page(val title: String) { SETUP("Setup"), SETTINGS("Settings") }
 }
 
 /**
@@ -69,11 +69,9 @@ class Dictation(private val context: Context, private val speech: Speech) {
 
     private fun problem(): Message? {
         if (context.checkSelfPermission(Manifest.permission.RECORD_AUDIO) != PackageManager.PERMISSION_GRANTED) {
-            return Message(
-                "Kurakani may not use the microphone. Tap here to allow it.", Message.Page.SETUP,
-            )
+            return Message("Kurakani is not allowed to use the microphone.", Message.Page.SETUP)
         }
-        if (!speech.hasKey()) return Message("${Speech.NO_KEY} Tap here to add one.", Message.Page.SETTINGS)
+        if (!speech.hasKey()) return Message(Speech.NO_KEY, Message.Page.SETTINGS)
         if (context.getSystemService(ConnectivityManager::class.java).activeNetwork == null) {
             return Message("There is no internet connection. Kurakani needs it to understand you.")
         }

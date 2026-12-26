@@ -60,7 +60,7 @@ object EnglishCleanup {
     fun clean(raw: String): String {
         var text = Py.split(raw).joinToString(" ")
         text = removeFillers(text)
-        text = text.replace(repeated, ::collapseRepeat)
+        text = collapseRepeats(text)
         text = fixSpacing(text)
         return if (Py.anyAlnum(text)) addFullStop(capitalize(text)) else ""
     }
@@ -111,14 +111,24 @@ object EnglishCleanup {
 
     private fun isUpper(text: String): Boolean = text.any { it.isUpperCase() } && text.none { it.isLowerCase() }
 
-    private fun collapseRepeat(match: MatchResult): String {
-        val word = match.groupValues[1]
+    private fun collapseRepeats(text: String): String = buildString {
+        var position = 0
+        // Android does not see İ as an upper case i, unlike Python and Java.
+        for (match in repeated.findAll(text.replace('İ', 'i'))) {
+            append(text, position, match.range.first).append(collapseRepeat(match, text))
+            position = match.range.last + 1
+        }
+        append(text, position, text.length)
+    }
+
+    private fun collapseRepeat(match: MatchResult, text: String): String {
+        val word = text.substring(match.groups[1]!!.range)
         val lower = Py.lower(word)
         val keep = lower in validRepeats ||
             lower.split("-").any { it in numbers || it in scales } ||
             (word.length == 1 && isUpper(word) && word != "I") || // spelling: A A A
             ("," in match.groupValues[2] && lower !in stutters) // "location, location"
-        return if (keep) match.value else word
+        return if (keep) text.substring(match.range) else word
     }
 
     private fun fixSpacing(raw: String): String {

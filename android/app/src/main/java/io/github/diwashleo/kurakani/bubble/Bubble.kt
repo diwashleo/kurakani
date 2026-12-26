@@ -252,7 +252,7 @@ class Bubble(private val service: KurakaniService) : Dictation.Client {
         val screen = Screen.of(service)
         val space = (14 * screen.density).toInt()
         val view = TextView(service).apply {
-            text = message.text
+            text = message.page?.let { "${message.text} Tap here to open ${it.title}." } ?: message.text
             setTextColor(SoundBars.BAR)
             setTextSize(TypedValue.COMPLEX_UNIT_SP, 14f)
             setPadding(space, space * 3 / 4, space, space * 3 / 4)

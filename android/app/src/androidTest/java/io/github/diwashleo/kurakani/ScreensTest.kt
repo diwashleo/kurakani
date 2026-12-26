@@ -33,6 +33,7 @@ class ScreensTest {
         device = UiDevice.getInstance(instrumentation)
         Service.entries.forEach(app.keys::remove)
         app.settings.change { Settings() }
+        shell("settings put secure enabled_accessibility_services none")
     }
 
     @After fun tearDown() {
@@ -50,7 +51,9 @@ class ScreensTest {
         shell("screencap -p /data/local/tmp/kurakani-$name.png")
     }
 
-    private fun open(page: Message.Page) = app.startActivity(MainActivity.open(app, page))
+    /** Like a tap on a message. Android makes apps themselves wait after the Home button. */
+    private fun open(page: Message.Page) =
+        shell("am start -W -n ${app.packageName}/${MainActivity::class.java.name} -f 0x14000000 --es page ${page.name}")
 
     private fun find(text: String) = checkNotNull(device.wait(Until.findObject(By.text(text)), 10_000)) {
         shell("screencap -p /data/local/tmp/kurakani-failed-screens.png")
@@ -85,7 +88,7 @@ class ScreensTest {
         find("Speak")
         picture("e-try")
         find("Speak").click()
-        assertNotNull(device.wait(Until.findObject(By.textStartsWith("Kurakani")), 10_000) ?: find("Solve this"))
+        assertNotNull(device.wait(Until.findObject(By.textStartsWith("Open Set")), 10_000))
         picture("f-try-message")
     }
 

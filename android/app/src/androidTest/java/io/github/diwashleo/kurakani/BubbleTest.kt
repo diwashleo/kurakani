@@ -216,7 +216,7 @@ class BubbleTest {
         Thread.sleep(800)
         val bubble = waitForBubble("speak")
         val from = bubble.visibleCenter
-        device.drag(from.x, from.y, device.displayWidth / 4, from.y - 200, 30)
+        device.swipe(from.x, from.y, device.displayWidth / 4, from.y - 200, 30)
         waitFor("the new place") { (bubble("speak")?.visibleCenter?.x ?: device.displayWidth) < device.displayWidth / 2 }
         assertEquals(Dictation.State.IDLE, app.dictation.state.value)
         assertTrue(app.settings.now.bubbleAcross < 0.5f)

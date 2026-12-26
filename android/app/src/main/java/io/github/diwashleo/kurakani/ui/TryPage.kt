@@ -97,7 +97,7 @@ fun TryPage(app: KurakaniApp, modifier: Modifier, onPage: (Message.Page) -> Unit
         TryClient.message?.let { message ->
             Block {
                 Text(message.text)
-                message.page?.let { page -> TextButton({ onPage(page) }) { Text("Solve this") } }
+                message.page?.let { page -> TextButton({ onPage(page) }) { Text("Open ${page.title}") } }
             }
         }
         Block("In other apps") {
