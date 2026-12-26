@@ -8,6 +8,8 @@
 #ifndef DataArgs
   #define DataArgs ""
 #endif
+; Windows wants numbers only: 1.5.0 and not 1.5.0-beta.1
+#define Numbers (Pos("-", AppVersion) ? Copy(AppVersion, 1, Pos("-", AppVersion) - 1) : AppVersion)
 
 [Setup]
 ; Never change this ID. It is how a new version finds and replaces the old one.
@@ -19,7 +21,7 @@ AppPublisher=diwashleo
 AppPublisherURL=https://github.com/diwashleo/kurakani
 AppSupportURL=https://github.com/diwashleo/kurakani
 AppUpdatesURL=https://github.com/diwashleo/kurakani/releases/latest
-VersionInfoVersion={#AppVersion}
+VersionInfoVersion={#Numbers}
 PrivilegesRequired=lowest
 DefaultDirName={localappdata}\Programs\Kurakani
 DisableDirPage=yes
