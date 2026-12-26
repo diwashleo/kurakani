@@ -44,37 +44,27 @@ import io.github.diwashleo.kurakani.bubble.SoundBars
 object TryClient : Dictation.Client {
     var field by mutableStateOf(TextFieldValue())
     var message by mutableStateOf<Message?>(null)
-    var mine by mutableStateOf(false)
-        private set
-
-    private var dictation: Dictation? = null
 
     fun toggle(app: KurakaniApp) {
-        dictation = app.dictation
-        if (!mine) {
+        if (app.dictation.owner !== this) {
             message = null
-            mine = app.dictation.start(this)
+            app.dictation.start(this)
         } else if (app.dictation.state.value == Dictation.State.LISTENING) {
             app.dictation.finish()
         }
     }
 
     fun stop(app: KurakaniApp) {
-        if (mine && app.dictation.state.value == Dictation.State.LISTENING) {
-            app.dictation.cancel()
-            mine = false
-        }
+        if (app.dictation.owner === this) app.dictation.cancel()
     }
 
     override fun onText(text: String) {
-        mine = false
         val at = field.selection.max
         val added = Inserter.spaced(field.text.substring(0, at), text)
         field = TextFieldValue(field.text.replaceRange(at, at, added), TextRange(at + added.length))
     }
 
     override fun onMessage(message: Message) {
-        if (dictation?.state?.value == Dictation.State.IDLE) mine = false // else the text still comes
         this.message = message
     }
 }
@@ -89,7 +79,7 @@ fun TryPage(app: KurakaniApp, modifier: Modifier, onPage: (Message.Page) -> Unit
             placeholder = { Text("Your words appear here") },
         )
         Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-            SpeakButton(app, if (TryClient.mine) state else Dictation.State.IDLE)
+            SpeakButton(app, if (app.dictation.owner === TryClient) state else Dictation.State.IDLE)
             if (TryClient.field.text.isNotEmpty()) {
                 TextButton({ TryClient.field = TextFieldValue() }) { Text("Clear") }
             }

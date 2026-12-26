@@ -42,8 +42,10 @@ class Bubble(private val service: KurakaniService) : Dictation.Client {
     private var wanted = false // the keyboard is open in a text field
     private var target = "" // the app with the field, now
     private var startedIn = "" // and when the user began to speak
-    private var mine = false // the dictation that is going on was started here
     private var typingNow = false
+
+    /** Whether the bubble is busy with a dictation that was started here. */
+    private val mine: Boolean get() = typingNow || dictation.owner === this
 
     // --- Shown and hidden by the service
 
@@ -70,7 +72,6 @@ class Bubble(private val service: KurakaniService) : Dictation.Client {
 
     fun close() {
         if (mine) dictation.cancel()
-        mine = false
         wanted = false
         remove()
         removeMessage()
@@ -162,7 +163,6 @@ class Bubble(private val service: KurakaniService) : Dictation.Client {
                         dragging = true
                         main.removeCallbacks(held)
                         if (mine) dictation.cancel()
-                        mine = false
                     }
                     if (dragging) drag(x, y)
                 }
@@ -200,7 +200,7 @@ class Bubble(private val service: KurakaniService) : Dictation.Client {
         if (typingNow) return
         removeMessage()
         startedIn = target
-        mine = dictation.start(this)
+        dictation.start(this)
     }
 
     private fun drag(x: Float, y: Float) {
@@ -241,7 +241,6 @@ class Bubble(private val service: KurakaniService) : Dictation.Client {
     }
 
     private fun done() {
-        mine = false
         if (wanted) update() else remove()
     }
 

@@ -8,7 +8,7 @@
 #ifndef DataArgs
   #define DataArgs ""
 #endif
-; Windows wants numbers only: 1.5.0 and not 1.5.0-beta.1
+; Windows wants numbers only here, without -beta
 #define Numbers (Pos("-", AppVersion) ? Copy(AppVersion, 1, Pos("-", AppVersion) - 1) : AppVersion)
 
 [Setup]

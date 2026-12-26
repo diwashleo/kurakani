@@ -223,6 +223,16 @@ class BubbleTest {
         assertEquals("", textOf("message").orEmpty().removePrefix("Message"))
     }
 
+    @Test fun cancelledFromElsewhere() {
+        open("message")
+        waitForBubble("speak").click()
+        waitForBubble("stop and type")
+        instrumentation.runOnMainSync { app.dictation.cancel() }
+        open("middle")
+        open("message")
+        waitForBubble("speak")
+    }
+
     @Test fun messageWithoutKey() {
         app.keys.remove(Service.ELEVENLABS)
         open("message")
@@ -238,8 +248,11 @@ class BubbleTest {
         shell("svc wifi disable")
         shell("svc data disable")
         try {
-            waitFor("no internet", 30) {
-                app.getSystemService(android.net.ConnectivityManager::class.java).activeNetwork == null
+            var since = SystemClock.uptimeMillis()
+            waitFor("no internet", 40) { // for good, as it changes to mobile data first
+                val network = app.getSystemService(android.net.ConnectivityManager::class.java).activeNetwork
+                if (network != null) since = SystemClock.uptimeMillis()
+                SystemClock.uptimeMillis() - since > 4000
             }
             open("message")
             waitForBubble("speak").click()

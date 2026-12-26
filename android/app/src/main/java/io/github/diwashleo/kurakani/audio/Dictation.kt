@@ -43,9 +43,12 @@ class Dictation(private val context: Context, private val speech: Speech) {
     private val main = Handler(Looper.getMainLooper())
     private val worker = Executors.newSingleThreadExecutor()
     private var recorder: Recorder? = null
-    private var client: Client? = null
+
+    /** Who the dictation that is going on belongs to. */
+    var owner: Client? = null
+        private set
     private val timeUp = Runnable {
-        val client = client
+        val client = owner
         finish()
         client?.onMessage(Message("Kurakani stops after 5 minutes. Here is what you said until now."))
     }
@@ -58,7 +61,7 @@ class Dictation(private val context: Context, private val speech: Speech) {
             client.onMessage(problem)
             return false
         }
-        this.client = client
+        owner = client
         levels.clear()
         ListeningService.start(context)
         recorder = newRecorder().also { it.start(levels::add) }
@@ -81,7 +84,7 @@ class Dictation(private val context: Context, private val speech: Speech) {
     /** Stops listening. The client gets the text a moment later. */
     fun finish() {
         val recorder = recorder ?: return
-        val client = client
+        val client = owner
         end()
         _state.value = State.PROCESSING
         worker.execute {
@@ -105,6 +108,7 @@ class Dictation(private val context: Context, private val speech: Speech) {
                 message = Message("Something went wrong (${error.javaClass.simpleName}). Please try again.")
             }
             main.post {
+                owner = null
                 _state.value = State.IDLE
                 if (written.text.isNotEmpty()) client?.onText(written.text)
                 message?.let { client?.onMessage(it) }
@@ -118,13 +122,13 @@ class Dictation(private val context: Context, private val speech: Speech) {
         end()
         recorder.cancel()
         ListeningService.stop()
+        owner = null
         _state.value = State.IDLE
     }
 
     private fun end() {
         main.removeCallbacks(timeUp)
         recorder = null
-        client = null
     }
 
     private fun problemWith(recording: Recording): String? = when {

@@ -68,11 +68,11 @@ class ScreensTest {
 
     /** Scrolls down until it is there, in small steps so that it is not passed. */
     private fun scrollTo(text: String): UiObject2 {
-        repeat(25) {
+        repeat(40) {
             // What the bar at the bottom covers cannot be tapped.
             device.findObject(By.text(text))?.takeIf { it.visibleCenter.y < device.displayHeight * 0.83 }?.let { return it }
             val x = device.displayWidth / 2
-            device.swipe(x, device.displayHeight * 6 / 10, x, device.displayHeight * 4 / 10, 25)
+            device.swipe(x, device.displayHeight * 60 / 100, x, device.displayHeight * 45 / 100, 80)
             device.waitForIdle()
             Thread.sleep(300)
         }
