@@ -166,7 +166,7 @@ class SpeechTest {
         groqCleanup += cleaned("We go.")
         val written = speech.write(audio)
         assertEquals("We go.", written.text)
-        assertTrue(written.notice!!, "limit" in written.notice!! && "English only" in written.notice!!)
+        assertTrue(written.notice, "limit" in written.notice!! && "English only" in written.notice)
         // It is not asked again for a while.
         groqSpeech += whisper("We go.")
         groqCleanup += cleaned("We go.")
@@ -212,7 +212,7 @@ class SpeechTest {
         speech.elevenLabs = ElevenLabs(keys) { "https://nothing.invalid/" }
         assertEquals(Problem.NO_INTERNET, problem().problem)
         assertEquals("There is no internet connection.", problem().message)
-        repeat(3) { elevenLabs += MockResponse().setSocketPolicy(SocketPolicy.DISCONNECT_AT_START) }
+        repeat(3) { elevenLabs += MockResponse().setSocketPolicy(SocketPolicy.DISCONNECT_AFTER_REQUEST) }
         speech.elevenLabs = ElevenLabs(keys) { server.url("/v1/speech-to-text").toString() }
         assertEquals(Problem.NO_INTERNET, problem().problem)
     }

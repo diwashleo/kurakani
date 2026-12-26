@@ -25,7 +25,7 @@ object Places {
     // Most others say what they are: com.everestbankltd.mbanking, com.samsung.android.spay.
     private val anywhere = listOf("bank", "wallet", "remit", "paisa")
     private val partEnds = listOf("pay", "upi")
-    private val partStarts = listOf("paypal", "paytm", "payment")
+    private val partStarts = listOf("paypal", "paytm", "payment", "upi")
 
     fun isBankOrPayment(packageName: String): Boolean {
         val name = packageName.lowercase()

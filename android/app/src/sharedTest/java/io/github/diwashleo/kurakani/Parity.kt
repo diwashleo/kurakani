@@ -68,7 +68,7 @@ abstract class Parity {
     @Test fun dictionaryKeys() = same("key_of", 900, Dictionary::keyOf)
 
     @Test fun firstWordList() {
-        val first = EnglishLetters.readWords("english-words-v1")
+        val first = EnglishLetters.readWords("word_lists/english-words-v1.txt")
         same("first_list_only", 900) { EnglishLetters.toEnglishLetters(it, first) }
         assertEquals(cases.getInt("words"), EnglishLetters.words.size)
     }
