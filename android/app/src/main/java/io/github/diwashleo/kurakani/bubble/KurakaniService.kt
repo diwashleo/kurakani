@@ -23,7 +23,7 @@ class Target(val app: String, val node: AccessibilityNodeInfo?)
 class KurakaniService : AccessibilityService() {
     private val main = Handler(Looper.getMainLooper())
     private var bubble: Bubble? = null
-    private val refresh = Runnable(::refresh)
+    private val refresh = Runnable { refresh() }
 
     override fun onServiceConnected() {
         bubble = Bubble(this)
