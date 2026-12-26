@@ -22,12 +22,13 @@ from .cleanup import (
 from .english_letters import has_devanagari, read_all_words, separate_endings, to_english_letters
 from .letters import foreign_letters, is_one_word_of_a_neighbour, to_nepali_letters
 from .repeats import cut_runaway
+from .shared import RULES
 from .transcribe import Heard
 
 log = logging.getLogger(__name__)
 
-URL = "https://api.elevenlabs.io/v1/speech-to-text"
-MODEL = "scribe_v3"
+URL = RULES["elevenlabs"]["url"]
+MODEL = RULES["elevenlabs"]["model"]
 KEYRING_USER = "elevenlabs-api-key"
 AUDIO_NOTE = "Your audio is sent to ElevenLabs."
 SAMPLE_RATE = 16_000
@@ -35,14 +36,7 @@ SECONDS = 10  # plus a quarter of the length of the audio, for the upload
 # After the free limit or a rejected key, the next attempt. Until then no audio is
 # uploaded in vain, and no dictation has to wait for the refusal.
 BLOCKED_SECONDS = 3600
-_FORM = [
-    ("model_id", MODEL),
-    ("file_format", "pcm_s16le_16"),
-    ("language_code", "ne"),
-    ("secondary_language_codes", "en"),
-    ("tag_audio_events", "false"),
-    ("numbers_format", "digits"),
-]
+_FORM = list(RULES["elevenlabs"]["form"].items())
 # For a second try, after an answer in the letters of another language or one that got
 # stuck on a word.
 _FORM_NEPALI = [field for field in _FORM if field[0] != "secondary_language_codes"]

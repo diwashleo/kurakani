@@ -6,20 +6,18 @@ the letters of another language, most often a neighbour of Nepal: মিঠু f
 
 import re
 
+from .shared import RULES
+
 # Letters of other alphabets. Latin letters with accents, Greek ones (as in 5 µm) and
 # signs are left alone.
-_FOREIGN = (
-    "\u0400-\u08ff\u0980-\u1ccf\u2e80-\u2fff\u3001-\ua6ff\ua800-\ua8df\ua900-\uab2f"
-    "\uabc0-\ud7ff\uf900-\ufaff\ufb13-\ufdff\ufe70-\ufefe\uff66-\uffdc"
-)
+_TABLES = RULES["letters"]
+_FOREIGN = _TABLES["foreign"]
 _FOREIGN_LETTER = re.compile(f"[{_FOREIGN}]")
 # Unicode has the same letter at the same place in each of these alphabets, from Bengali
 # to Malayalam, as in Devanagari.
 _FIRST, _LAST, _SIZE, _DEVANAGARI = 0x0980, 0x0D7F, 0x80, 0x0900
-_SPECIAL = {
-    "ৎ": "त्", "ৰ": "र", "ৱ": "व", "ড়": "ड", "ঢ়": "ढ", "য়": "य", "ੰ": "ं", "ੱ": "",
-}
-_DOT_BELOW = "\u09bc\u0a3c\u0abc\u0b3c\u0cbc"  # not used in Nepali
+_SPECIAL = _TABLES["special"]
+_DOT_BELOW = _TABLES["dot_below"]  # not used in Nepali
 
 
 def foreign_letters(text: str) -> int:

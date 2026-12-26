@@ -1,6 +1,6 @@
 # New test sentences for the Nepali test tool: the hold-out set. For developers only.
 #
-# Written on 2026-12-21, after the word list (word_lists/english-words-v1.txt) was
+# Written on 2026-12-21, after the word list (shared/word_lists/english-words-v1.txt) was
 # frozen, and not checked against it. Their English words are not in the first 50
 # sentences. Do not change the word list to fit them: they measure how it does on
 # words it was not made for.

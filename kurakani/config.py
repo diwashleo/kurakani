@@ -11,6 +11,8 @@ from pathlib import Path
 
 from platformdirs import user_cache_dir, user_config_dir, user_log_dir
 
+from .shared import RULES
+
 log = logging.getLogger(__name__)
 
 APP_NAME = "kurakani"
@@ -93,10 +95,7 @@ class Config:
     groq_model: str = "openai/gpt-oss-20b"
     # Corrections made just before pasting. The examples show the format.
     dictionary: list[dict[str, str]] = field(
-        default_factory=lambda: [
-            {"wrong": "pie torch", "right": "PyTorch"},
-            {"wrong": "cloud code", "right": "Claude Code"},
-        ]
+        default_factory=lambda: [dict(entry) for entry in RULES["dictionary_examples"]]
     )
 
 

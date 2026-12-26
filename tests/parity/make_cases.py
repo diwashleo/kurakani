@@ -8,7 +8,6 @@ an emulator, check that it gives the same ones. So after a change of the rules: 
 look at what changed in cases.json, and change the Kotlin code until its tests pass.
 """
 
-import ast
 import json
 import random
 import re
@@ -25,8 +24,7 @@ from kurakani import (  # noqa: E402
     nepali_numbers, repeats, romanize, scribe, vocabulary,
 )
 
-TESTS = ("cleanup", "scribe", "romanize", "repeats", "dictionary", "nepali_tool")
-SENTENCES = ("nepali_sentences.txt", "nepali_sentences_new.txt")
+TEXTS = json.loads(Path(__file__).with_name("texts.json").read_text("utf-8"))
 ENTRIES = [
     {"wrong": "pie torch", "right": "PyTorch"}, {"wrong": "cloud code", "right": "Claude Code"},
     {"wrong": "cha", "right": "chha"}, {"wrong": "काठमाडौ", "right": "काठमाडौं"},
@@ -52,24 +50,14 @@ SPACES = (" ",) * 14 + ("  ", "\n", "\n\n", "\t", "\u00a0", "")
 
 
 def corpus() -> list[str]:
-    """Every text in the tests of the text code, and the sentences of the Nepali tool."""
-    found: dict[str, None] = {}
-    for name in TESTS:
-        tree = ast.parse((ROOT / f"tests/test_{name}.py").read_text("utf-8"))
-        for node in ast.walk(tree):
-            if isinstance(node, ast.Constant) and isinstance(node.value, str):
-                if len(node.value) < 400:
-                    found[node.value] = None
-    for name in SENTENCES:
-        for line in (ROOT / "tools" / name).read_text("utf-8").splitlines():
-            if line.strip() and not line.startswith(("#", "[")):
-                found[line.strip()] = None
-    # Runaway repeats, which the tests make with "*".
+    """From the tests of the desktop app and the sentences of the Nepali tool, and
+    runaway repeats."""
+    found = dict.fromkeys(TEXTS["texts"])
     for part in ("PCR", "ु", "no, ", "Thank you for watching. ", "a b ", "0", "हजुर ", "म-"):
         for times in (7, 8, 15, 16, 17, 40):
-            found["Well " + part * times + "end"] = None
-            found["हजुर" + part * times] = None
-            found[part * times + part[:-1]] = None
+            for text in ("Well " + part * times + "end", "हजुर" + part * times,
+                         part * times + part[:-1]):
+                found[text] = None
     return list(found)
 
 
@@ -104,7 +92,7 @@ def make() -> dict:
     listed = list(romanize.Words().exact)
     spellings = list(english_letters.read_all_words())
     dice = random.Random(2)
-    endings = list(romanize._ENDINGS)
+    endings = sorted(romanize._ENDINGS)
     table = english_letters.read_all_words()
     hint = vocabulary.build_hint([], vocabulary.estimate_tokens)
 
@@ -113,23 +101,11 @@ def make() -> dict:
         results = [(text, function(text)) for text in dict.fromkeys(inputs)]
         return [[text] if text == result else [text, result] for text, result in results]
 
-    answers = list(zip(both, both[1:] + both[:1])) + [
-        (text, cleanup.clean_by_rules(text)) for text in both
+    answers = [
+        *zip(both, both[1:]), *((text, cleanup.clean_by_rules(text)) for text in both),
+        *TEXTS["answers"],
     ]
-    guard = []
-    test_tree = ast.parse((ROOT / "tests/test_cleanup.py").read_text("utf-8"))
-    for node in ast.walk(test_tree):
-        if isinstance(node, ast.Call) and getattr(node.func, "attr", "") in ("accept", "reject"):
-            values = [a.value for a in node.args if isinstance(a, ast.Constant)]
-            if len(values) >= 2:
-                answers.append(tuple(values[:2]))
-        if isinstance(node, ast.Dict):
-            for key, value in zip(node.keys, node.values):
-                if isinstance(key, ast.Constant) and isinstance(value, ast.Constant):
-                    if isinstance(key.value, str) and isinstance(value.value, str):
-                        answers.append((key.value, value.value))
-    for raw, result in answers:
-        guard.append([raw, result, cleanup.why_rejected(raw, result)])
+    guard = [[raw, result, cleanup.why_rejected(raw, result)] for raw, result in answers]
 
     levels = [(i, 0.0004 * (i * 37 % 211)) for i in range(140)]
     return {
@@ -149,7 +125,7 @@ def make() -> dict:
             + [w for t in texts for w in re.findall("[\u0900-\u0963\u0970-\u097f\u200d]+", t)]
         )),
         "in_english_letters": each(scribe.in_english_letters, both + [
-            dice.choice(spellings) + dice.choice(["", *english_letters.ENDINGS, "गर्नु"])
+            dice.choice(spellings) + dice.choice(["", *sorted(english_letters.ENDINGS), "गर्नु"])
             for _ in range(900)
         ]),
         "first_list_only": each(english_letters.to_english_letters, texts),

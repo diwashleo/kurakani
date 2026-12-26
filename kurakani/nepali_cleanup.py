@@ -11,6 +11,7 @@ import re
 
 from .english_letters import fold
 from .nepali_numbers import NUMBERS
+from .shared import RULES
 
 _END = r"(?=[\s,।.!?…]|$)"
 _LATIN = r"u+h+m*|u+m+|h?mm+|erm+"
@@ -43,12 +44,8 @@ _MARKER = re.compile(
 _FINISHED = re.compile(
     "(?:छ|छु|छौ|छौँ|छौं|छन्|छस्|्यो|यो|यौ|यौँ|यौं|ए|एँ|ेँ|ें|े|िन|ैन|ेन|एन|ेको|एको|ेका|एका|न्|नन्|हो|ला|उ|ऊ|नु|ोस्|स्)$"
 )
-_DAYS = {
-    fold(word) for word in
-    "अस्ति हिजो आज भोलि पर्सि बिहान दिउँसो साँझ बेलुका राति आइतबार सोमबार मंगलबार मङ्गलबार "
-    "बुधबार बिहीबार शुक्रबार शनिबार".split()
-}
-_LONG_ENDINGS = ("हरूलाई", "लाई", "बाट", "सँग", "संग", "देखि", "सम्म")
+_DAYS = {fold(word) for word in RULES["nepali_cleanup"]["days"]}
+_LONG_ENDINGS = RULES["nepali_cleanup"]["long_endings"]
 
 
 def clean_nepali(text: str) -> str:

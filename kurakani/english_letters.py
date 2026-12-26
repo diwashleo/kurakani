@@ -2,7 +2,7 @@
 "त्यो file email मा पठाउ". Nepali speech engines write many English words in
 Devanagari, and Kurakani writes them in English letters.
 
-It uses two word lists on this computer (in word_lists): offline and instant, but it
+It uses two word lists on this computer (in shared/word_lists): offline and instant, but it
 only knows the words on them. The lists are frozen: their fingerprints are checked.
 The comparison in tools/nepali uses only the first one, so that its results stay
 comparable.
@@ -13,7 +13,9 @@ import re
 import unicodedata
 from pathlib import Path
 
-WORDS_PATH = Path(__file__).resolve().parent / "word_lists" / "english-words-v1.txt"
+from .shared import RULES, WORD_LISTS
+
+WORDS_PATH = WORD_LISTS / "english-words-v1.txt"
 MORE_WORDS_PATH = WORDS_PATH.with_name("english-words-v2.txt")
 # The fingerprint of each frozen list. A changed list needs a new version.
 FROZEN = {
@@ -22,24 +24,15 @@ FROZEN = {
 }
 _DEVANAGARI = re.compile("[\u0900-\u097f]")
 
+_TABLES = RULES["english_words"]
 # Endings that Nepali writes onto a word, longest first. Two can follow each other:
 # "फाइलहरूलाई".
-ENDINGS = sorted(
-    {
-        "हरू", "हरु", "लाई", "बाट", "देखि", "सम्म", "सँग", "संग", "सङ्ग", "सित", "भन्दा",
-        "तिर", "मा", "को", "का", "की", "ले", "नै", "मै", "वाला", "वाली", "चाहिँ", "चाहिं",
-    },
-    key=len, reverse=True,
-)
+ENDINGS = _TABLES["endings"]
 # A verb written onto the word: "रिस्टार्टगर्नु", "डाउनलोडभयो".
-VERBS = ("गर", "भय", "भए", "हुन", "हुँद")
-_PUNCTUATION = "।॥,.?!:;\"'()[]"
+VERBS = tuple(_TABLES["verbs"])
+_PUNCTUATION = _TABLES["punctuation"]
 
-_SAME = str.maketrans({
-    "ई": "इ", "ी": "ि", "ऊ": "उ", "ू": "ु", "ँ": "ं", "श": "स", "ष": "स", "व": "ब",
-    "ऐ": "ए", "ै": "े", "औ": "ओ", "ौ": "ो", "ण": "न", "ॅ": "े", "ॉ": "ो", "ऑ": "ओ",
-    "ऍ": "ए", "-": "",
-})
+_SAME = str.maketrans(_TABLES["same"])
 
 
 def has_devanagari(text: str) -> bool:

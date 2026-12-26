@@ -488,7 +488,6 @@ kurakani/
   romanize.py            Nepali in Roman letters, and the style of the spelling
   nepali_numbers.py      Spoken Nepali numbers as digits, for Roman letters
   nepali_cleanup.py      Takes sounds of thinking and corrections out of Nepali
-  word_lists/            The English words it knows
   vocabulary.py          The hint of words to expect
   nepali_words.py        Nepali places, names and brands for the hint
   compare.py             For developers: compares the engines (--compare)

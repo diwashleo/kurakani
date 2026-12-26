@@ -276,8 +276,8 @@ class WordList(unittest.TestCase):
     def test_both_apps_include_it(self):
         for name in ("kurakani.spec", "kurakani_mac.spec"):
             spec = Path(main.__file__).parents[1] / "installer" / name
-            self.assertIn("kurakani/word_lists/*.txt",
-                          spec.read_text("utf-8"))
+            for part in ("shared/word_lists/*.txt", "rules.json", "cleanup-prompt.txt"):
+                self.assertIn(part, spec.read_text("utf-8"))
 
 
 class Dictating(test_app.AppHarness):

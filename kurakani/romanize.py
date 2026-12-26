@@ -1,9 +1,9 @@
 """Nepali in casual Roman letters: "भोलि meeting छ।" as "bholi meeting cha."
 
 Each Nepali word is looked up in a list of common words with their usual spellings (in
-word_lists), and rules spell all others. It happens on this computer, takes less than a
-millisecond, and leaves English words, the order and the punctuation alone. Spoken
-numbers become digits (nepali_numbers.py).
+shared/word_lists), and rules spell all others. It happens on this computer, takes less
+than a millisecond, and leaves English words, the order and the punctuation alone.
+Spoken numbers become digits (nepali_numbers.py).
 Groq was tried for this, and was right less often.
 """
 
@@ -17,10 +17,12 @@ from pathlib import Path
 
 from .logs import CONSOLE_ONLY
 from .nepali_numbers import to_digits
+from .shared import RULES, WORD_LISTS
 
 log = logging.getLogger(__name__)
 
-WORDS_PATH = Path(__file__).resolve().parent / "word_lists" / "romanized-words-v1.txt"
+WORDS_PATH = WORD_LISTS / "romanized-words-v1.txt"
+_TABLES = RULES["romanized"]
 
 
 # --- The style. Everything that is a matter of taste is here ------------------------
@@ -32,59 +34,35 @@ class Style:
 
     The word list writes x for छ and X for च्छ, so that these also hold for its words.
     """
-    chha: str = "ch"  # छ: cha, huncha, garchu. "chh" or "x" are other habits
-    chchha: str = "chh"  # च्छ: achha
-    first_aa: str = "aa"  # आ at the start of a word: aaja, aama
-    pha: str = "f"  # फ: feri
-    ksha: str = "ksh"  # क्ष: kshetra
-    gya: str = "gy"  # ज्ञ: gyan
+    chha: str  # छ: "ch" for cha, huncha, garchu. "chh" or "x" are other habits
+    chchha: str  # च्छ: achha
+    first_aa: str  # आ at the start of a word: aaja, aama
+    pha: str  # फ: feri
+    ksha: str  # क्ष: kshetra
+    gya: str  # ज्ञ: gyan
 
 
-CASUAL = Style()
+CASUAL = Style(**_TABLES["style"])
 
 
 # --- The rules -------------------------------------------------------------------
 
-_CONSONANTS = {
-    "क": "k", "ख": "kh", "ग": "g", "घ": "gh", "ङ": "ng",
-    "च": "ch", "छ": "x", "ज": "j", "झ": "jh", "ञ": "n",
-    "ट": "t", "ठ": "th", "ड": "d", "ढ": "dh", "ण": "n",
-    "त": "t", "थ": "th", "द": "d", "ध": "dh", "न": "n",
-    "प": "p", "फ": "F", "ब": "b", "भ": "bh", "म": "m",
-    "य": "y", "र": "r", "ल": "l", "ळ": "l", "व": "w",
-    "श": "sh", "ष": "sh", "स": "s", "ह": "h",
-}
-_SIGNS = {
-    "ा": "a", "ि": "i", "ी": "i", "ु": "u", "ू": "u", "ृ": "ri", "ॄ": "ri",
-    "े": "e", "ै": "ai", "ो": "o", "ौ": "au", "ॅ": "e", "ॉ": "o", "ॆ": "e", "ॊ": "o",
-}
-_VOWELS = {
-    "अ": "a", "आ": "a", "इ": "i", "ई": "i", "उ": "u", "ऊ": "u", "ऋ": "ri",
-    "ए": "e", "ऐ": "ai", "ओ": "o", "औ": "au", "ऍ": "e", "ऑ": "o",
-}
+_CONSONANTS = _TABLES["consonants"]
+_SIGNS = _TABLES["signs"]
+_VOWELS = _TABLES["vowels"]
 _HALANT = "्"
-_LIPS = "पफबभम"
+_LIPS = _TABLES["lips"]
 # ँ is only heard as an n after "a" and before these: पाँच, but not in जाँदा or आउँछ.
-_NASAL_BEFORE = "कखगघचजझटठडढतथध"
+_NASAL_BEFORE = _TABLES["nasal_before"]
 
 # What Nepali writes onto a word, with the usual spelling.
-_ENDINGS = dict(sorted({
-    "हरू": "haru", "हरु": "haru", "लाई": "lai", "लाइ": "lai", "बाट": "bata",
-    "देखि": "dekhi", "सम्म": "samma", "सँग": "sanga", "संग": "sanga", "सङ्ग": "sanga",
-    "सँगै": "sangai", "संगै": "sangai", "सित": "sita", "भन्दा": "bhanda", "तिर": "tira",
-    "मा": "ma", "को": "ko", "का": "ka", "की": "ki", "ले": "le", "नै": "nai", "मै": "mai",
-    "पछि": "paxi", "अघि": "aghi", "मध्ये": "madhye", "भित्र": "bhitra", "बीच": "bich",
-    "मुनि": "muni", "माथि": "mathi", "सहित": "sahit", "अनुसार": "anusar", "भरि": "bhari",
-    "जस्तो": "jasto", "जस्तै": "jastai", "चाहिँ": "chahi", "चाहिं": "chahi", "कै": "kai",
-    "वाला": "wala", "वाली": "wali", "प्रति": "prati", "बारे": "bare", "मात्र": "matra",
-    "द्वारा": "dwara", "तर्फ": "tarFa", "स्वरूप": "swarup",
-}.items(), key=lambda item: -len(item[0])))
+_ENDINGS = dict(sorted(_TABLES["endings"].items(), key=lambda item: -len(item[0])))
 
 # Endings of verbs whose last "a" is spoken: गरेर, आएन, जाँदैन, गर्दिन, पठाउन, आउँछ.
 # And words like समय and भारतीय.
 _SPOKEN_END = re.compile("(?:[ेए]र|[ेए]न|दैन|[\u094dँ]दिन|[ाआोुउ]उन|छ|[इि]सक|[^ािीुूेैोौआ]य|ीय)$")
 # Only in words from other languages, where nothing follows: रिपोर्ट, फिल्म.
-_FOREIGN_ENDS = {"नट", "नड", "रट", "रड", "सट", "लट", "लड", "नस", "कस", "रस", "पस", "फट", "कट", "लम"}
+_FOREIGN_ENDS = set(_TABLES["foreign_ends"])
 _DEVANAGARI_WORD = re.compile("[\u0900-\u0963\u0970-\u097f\u200c\u200d]+")
 _DIGITS = str.maketrans("०१२३४५६७८९", "0123456789")
 
@@ -196,7 +174,7 @@ def _in_style(spelling: str, style: Style) -> str:
 # --- The word list -----------------------------------------------------------------
 
 
-_SAME = str.maketrans({"ी": "ि", "ई": "इ", "ू": "ु", "ऊ": "उ", "श": "स", "ष": "स", "ण": "न", "ँ": "ं"})
+_SAME = str.maketrans(_TABLES["same"])
 
 
 def _fold(word: str) -> str:

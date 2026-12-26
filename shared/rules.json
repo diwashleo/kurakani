@@ -1,0 +1,181 @@
+{
+  "letters": {
+    "foreign": "\u0400-\u08ff\u0980-\u1ccf\u2e80-\u2fff\u3001-\ua6ff\ua800-\ua8df\ua900-\uab2f\uabc0-\ud7ff\uf900-\ufaff\ufb13-\ufdff\ufe70-\ufefe\uff66-\uffdc",
+    "special": {"ৎ": "त्", "ৰ": "र", "ৱ": "व", "ড\u09bc": "ड", "ঢ\u09bc": "ढ", "য\u09bc": "य", "ੰ": "ं", "ੱ": ""},
+    "dot_below": "\u09bc\u0a3c\u0abc\u0b3c\u0cbc"
+  },
+  "english_words": {
+    "endings": [
+      "चाहिं", "चाहिँ", "भन्दा", "सम्म", "देखि", "सङ्ग", "वाला", "वाली", "लाई", "हरु", "संग",
+      "सित", "सँग", "तिर", "बाट", "हरू", "मा", "मै", "ले", "नै", "को", "की", "का"
+    ],
+    "verbs": ["गर", "भय", "भए", "हुन", "हुँद"],
+    "punctuation": "।॥,.?!:;\"'()[]",
+    "same": {
+      "ई": "इ", "ी": "ि", "ऊ": "उ", "ू": "ु", "ँ": "ं", "श": "स", "ष": "स", "व": "ब", "ऐ": "ए",
+      "ै": "े", "औ": "ओ", "ौ": "ो", "ण": "न", "ॅ": "े", "ॉ": "ो", "ऑ": "ओ", "ऍ": "ए", "-": ""
+    }
+  },
+  "romanized": {
+    "style": {"chha": "ch", "chchha": "chh", "first_aa": "aa", "pha": "f", "ksha": "ksh", "gya": "gy"},
+    "consonants": {
+      "क": "k", "ख": "kh", "ग": "g", "घ": "gh", "ङ": "ng", "च": "ch", "छ": "x", "ज": "j",
+      "झ": "jh", "ञ": "n", "ट": "t", "ठ": "th", "ड": "d", "ढ": "dh", "ण": "n", "त": "t",
+      "थ": "th", "द": "d", "ध": "dh", "न": "n", "प": "p", "फ": "F", "ब": "b", "भ": "bh", "म": "m",
+      "य": "y", "र": "r", "ल": "l", "ळ": "l", "व": "w", "श": "sh", "ष": "sh", "स": "s", "ह": "h"
+    },
+    "signs": {
+      "ा": "a", "ि": "i", "ी": "i", "ु": "u", "ू": "u", "ृ": "ri", "ॄ": "ri", "े": "e", "ै": "ai",
+      "ो": "o", "ौ": "au", "ॅ": "e", "ॉ": "o", "ॆ": "e", "ॊ": "o"
+    },
+    "vowels": {
+      "अ": "a", "आ": "a", "इ": "i", "ई": "i", "उ": "u", "ऊ": "u", "ऋ": "ri", "ए": "e", "ऐ": "ai",
+      "ओ": "o", "औ": "au", "ऍ": "e", "ऑ": "o"
+    },
+    "endings": {
+      "अनुसार": "anusar", "द्वारा": "dwara", "स्वरूप": "swarup", "भन्दा": "bhanda",
+      "मध्ये": "madhye", "भित्र": "bhitra", "जस्तो": "jasto", "जस्तै": "jastai", "चाहिँ": "chahi",
+      "चाहिं": "chahi", "प्रति": "prati", "मात्र": "matra", "देखि": "dekhi", "सम्म": "samma",
+      "सङ्ग": "sanga", "सँगै": "sangai", "संगै": "sangai", "मुनि": "muni", "माथि": "mathi",
+      "सहित": "sahit", "वाला": "wala", "वाली": "wali", "बारे": "bare", "तर्फ": "tarFa",
+      "हरू": "haru", "हरु": "haru", "लाई": "lai", "लाइ": "lai", "बाट": "bata", "सँग": "sanga",
+      "संग": "sanga", "सित": "sita", "तिर": "tira", "पछि": "paxi", "अघि": "aghi", "बीच": "bich",
+      "भरि": "bhari", "मा": "ma", "को": "ko", "का": "ka", "की": "ki", "ले": "le", "नै": "nai",
+      "मै": "mai", "कै": "kai"
+    },
+    "foreign_ends": ["कट", "कस", "नट", "नड", "नस", "पस", "फट", "रट", "रड", "रस", "लट", "लड", "लम", "सट"],
+    "lips": "पफबभम",
+    "nasal_before": "कखगघचजझटठडढतथध",
+    "same": {"ी": "ि", "ई": "इ", "ू": "ु", "ऊ": "उ", "श": "स", "ष": "स", "ण": "न", "ँ": "ं"}
+  },
+  "numbers": {
+    "words": {
+      "1": ["एक"], "2": ["दुई"], "3": ["तीन"], "4": ["चार"], "5": ["पाँच"], "6": ["छ"],
+      "7": ["सात"], "8": ["आठ"], "9": ["नौ"], "10": ["दश", "दस"], "11": ["एघार"], "12": ["बाह्र"],
+      "13": ["तेह्र"], "14": ["चौध"], "15": ["पन्ध्र"], "16": ["सोह्र"], "17": ["सत्र"],
+      "18": ["अठार"], "19": ["उन्नाइस"], "20": ["बीस"], "21": ["एक्काइस", "एक्काईस"],
+      "22": ["बाइस", "बाईस"], "23": ["तेइस", "तेईस"], "24": ["चौबीस"], "25": ["पच्चीस", "पचीस"],
+      "26": ["छब्बीस"], "27": ["सत्ताइस", "सत्ताईस"], "28": ["अट्ठाइस", "अठ्ठाइस", "अठ्ठाईस"],
+      "29": ["उनन्तीस", "उनान्तीस"], "30": ["तीस"], "31": ["एकतीस", "एकत्तीस"], "32": ["बत्तीस"],
+      "33": ["तेत्तीस", "तेतीस"], "34": ["चौँतीस", "चौतीस"], "35": ["पैँतीस", "पैतीस"],
+      "36": ["छत्तीस"], "37": ["सैँतीस", "सैतीस"], "38": ["अठतीस", "अठ्तीस", "अड्तीस"],
+      "39": ["उनन्चालीस", "उनान्चालीस"], "40": ["चालीस"], "41": ["एकचालीस"], "42": ["बयालीस"],
+      "43": ["त्रिचालीस"], "44": ["चवालीस", "चौवालीस"], "45": ["पैँतालीस", "पैतालीस"],
+      "46": ["छयालीस"], "47": ["सतचालीस", "सत्चालीस"], "48": ["अठचालीस", "अठ्चालीस", "अड्चालीस"],
+      "49": ["उनन्चास", "उनान्चास"], "50": ["पचास"], "51": ["एकाउन्न"], "52": ["बाउन्न"],
+      "53": ["त्रिपन्न"], "54": ["चउन्न", "चौवन्न"], "55": ["पचपन्न"], "56": ["छपन्न"],
+      "57": ["सन्ताउन्न"], "58": ["अन्ठाउन्न"], "59": ["उनन्साठी", "उनान्साठी"], "60": ["साठी"],
+      "61": ["एकसट्ठी", "एकसठ्ठी"], "62": ["बयसट्ठी", "बासट्ठी", "बयसठ्ठी"],
+      "63": ["त्रिसट्ठी", "त्रिसठ्ठी"], "64": ["चौसट्ठी", "चौसठ्ठी"],
+      "65": ["पैँसट्ठी", "पैसट्ठी", "पैँसठ्ठी"], "66": ["छयसट्ठी", "छयसठ्ठी"],
+      "67": ["सतसट्ठी", "सतसठ्ठी"], "68": ["अठसट्ठी", "अठसठ्ठी"],
+      "69": ["उनन्सत्तरी", "उनान्सत्तरी"], "70": ["सत्तरी"], "71": ["एकहत्तर"], "72": ["बहत्तर"],
+      "73": ["त्रिहत्तर"], "74": ["चौहत्तर"], "75": ["पचहत्तर"], "76": ["छयहत्तर"],
+      "77": ["सतहत्तर"], "78": ["अठहत्तर"], "79": ["उनासी"], "80": ["असी", "अस्सी"],
+      "81": ["एकासी"], "82": ["बयासी"], "83": ["त्रियासी"], "84": ["चौरासी"], "85": ["पचासी"],
+      "86": ["छयासी"], "87": ["सतासी"], "88": ["अठासी"], "89": ["उनान्नब्बे"], "90": ["नब्बे"],
+      "91": ["एकानब्बे"], "92": ["बयानब्बे"], "93": ["त्रियानब्बे"], "94": ["चौरानब्बे"],
+      "95": ["पन्चानब्बे"], "96": ["छयानब्बे"], "97": ["सन्तानब्बे"], "98": ["अन्ठानब्बे"],
+      "99": ["उनान्सय"]
+    },
+    "scales": {"सय": "S", "हजार": "H", "लाख": "L", "करोड": "K"},
+    "fractions": ["साढे", "साढ़े", "सवा", "पौने", "डेढ", "अढाई", "आधा"],
+    "behind": [
+      "हरू", "हरु", "लाई", "बाट", "देखि", "सम्म", "सँग", "संग", "भन्दा", "तिर", "मा", "को", "का",
+      "की", "ले", "नै", "पछि", "अघि", "भित्र", "वटा", "ओटा", "जना", "पटक"
+    ]
+  },
+  "nepali_cleanup": {
+    "days": [
+      "अस्ति", "हिजो", "आज", "भोलि", "पर्सि", "बिहान", "दिउँसो", "साँझ", "बेलुका", "राति",
+      "आइतबार", "सोमबार", "मंगलबार", "मङ्गलबार", "बुधबार", "बिहीबार", "शुक्रबार", "शनिबार"
+    ],
+    "long_endings": ["हरूलाई", "लाई", "बाट", "सँग", "संग", "देखि", "सम्म"]
+  },
+  "cleanup": {
+    "small_numbers": [
+      "zero", "one", "two", "three", "four", "five", "six", "seven", "eight", "nine", "ten",
+      "eleven", "twelve", "thirteen", "fourteen", "fifteen", "sixteen", "seventeen", "eighteen",
+      "nineteen"
+    ],
+    "ordinals": [
+      "zeroth", "first", "second", "third", "fourth", "fifth", "sixth", "seventh", "eighth",
+      "ninth", "tenth", "eleventh", "twelfth", "thirteenth", "fourteenth", "fifteenth",
+      "sixteenth", "seventeenth", "eighteenth", "nineteenth"
+    ],
+    "tens": ["twenty", "thirty", "forty", "fifty", "sixty", "seventy", "eighty", "ninety"],
+    "scales": {"hundred": 100, "thousand": 1000, "million": 1000000, "billion": 1000000000},
+    "introductions": [
+      "so", "well", "yes", "yeah", "no", "nope", "okay", "ok", "now", "anyway", "however", "also",
+      "hi", "hello", "hey", "thanks", "sorry", "actually", "basically", "right"
+    ],
+    "valid_repeats": [
+      "had", "that", "very", "really", "so", "no", "yes", "yeah", "bye", "ha", "haha", "blah",
+      "knock", "there", "now", "well", "far", "many", "much", "never", "please", "do", "long",
+      "too", "night", "more", "again", "go", "duran", "walla"
+    ],
+    "stutters": [
+      "the", "a", "an", "i", "to", "and", "of", "in", "is", "it", "we", "you", "he", "she",
+      "they", "but", "or", "for", "with", "on", "at", "my", "our", "your", "this", "if"
+    ],
+    "abbreviations": [
+      "e.g", "i.e", "etc", "vs", "mr", "mrs", "ms", "dr", "prof", "st", "no", "approx", "dept",
+      "inc", "ltd", "a.m", "p.m"
+    ],
+    "contractions": {
+      "won't": ["will", "not"], "can't": ["can", "not"], "shan't": ["shall", "not"],
+      "cannot": ["can", "not"], "let's": ["let", "us"], "gonna": ["going", "to"],
+      "wanna": ["want", "to"], "gotta": ["got", "to"], "kinda": ["kind", "of"],
+      "sorta": ["sort", "of"], "lemme": ["let", "me"], "gimme": ["give", "me"],
+      "dunno": ["do", "not", "know"], "cause": ["because"]
+    },
+    "endings": {
+      "'re": ["are"], "'ve": ["have"], "'ll": ["will"], "'m": ["am"], "'d": ["would", "had"],
+      "'s": ["is", "has"]
+    },
+    "max_growth": 1.5,
+    "extra_words": 2,
+    "max_new_share": 0.25
+  },
+  "expected_words": {
+    "places": [
+      "Kathmandu", "Pokhara", "Lalitpur", "Bhaktapur", "Biratnagar", "Chitwan", "Thamel", "Patan",
+      "Birgunj", "Dharan", "Butwal", "Bharatpur", "Janakpur", "Nepalgunj", "Dhangadhi", "Itahari",
+      "Hetauda", "Bhairahawa", "Lumbini", "Kirtipur", "Dhulikhel", "Baneshwor", "Koteshwor",
+      "Jhapa", "Kaski", "Kavre"
+    ],
+    "brands": [
+      "Kurakani", "eSewa", "Khalti", "Daraz", "Pathao", "Foodmandu", "Ncell", "Nepal Telecom",
+      "Fonepay", "IME Pay", "connectIPS", "Bhatbhateni", "Tootle", "WorldLink", "Nabil Bank"
+    ],
+    "names": [
+      "Shrestha", "Sharma", "Adhikari", "Thapa", "Magar", "Gurung", "Tamang", "Rai", "Limbu",
+      "Sherpa", "Karki", "Khadka", "Basnet", "Bhattarai", "Poudel", "Pokharel", "Koirala",
+      "Dahal", "Ghimire", "Gautam", "Acharya", "Joshi", "Pandey", "Regmi", "Rijal", "Subedi",
+      "Timilsina", "Bhandari", "Maharjan", "Shakya", "Bajracharya", "Tuladhar", "Pradhan",
+      "Chaudhary", "Yadav", "Lama", "Neupane", "Lamichhane", "Aryal", "Dhakal", "Khanal",
+      "Sapkota", "Aarav", "Aashish", "Abhishek", "Anish", "Anil", "Arjun", "Bibek", "Bikash",
+      "Binod", "Bishal", "Deepak", "Dipesh", "Ganesh", "Hari", "Kiran", "Krishna", "Manish",
+      "Nabin", "Niraj", "Prabin", "Pradeep", "Prakash", "Rajesh", "Ramesh", "Roshan", "Sagar",
+      "Sandeep", "Santosh", "Sujan", "Sunil", "Suraj", "Sushil", "Ujjwal", "Umesh", "Bishnu",
+      "Dinesh", "Mahesh", "Nirajan", "Rabin", "Saroj", "Aayusha", "Anjali", "Asmita", "Bina",
+      "Binita", "Kabita", "Kalpana", "Laxmi", "Manisha", "Nisha", "Pooja", "Pratiksha", "Prerana",
+      "Rachana", "Sabina", "Samjhana", "Sarita", "Shristi", "Sita", "Srijana", "Sunita",
+      "Sushmita", "Gita", "Rojina"
+    ]
+  },
+  "groq": {
+    "url": "https://api.groq.com/openai/v1",
+    "speech_models": ["whisper-large-v3-turbo", "whisper-large-v3"],
+    "cleanup_models": ["openai/gpt-oss-20b", "openai/gpt-oss-120b"]
+  },
+  "elevenlabs": {
+    "url": "https://api.elevenlabs.io/v1/speech-to-text",
+    "model": "scribe_v3",
+    "form": {
+      "model_id": "scribe_v3", "file_format": "pcm_s16le_16", "language_code": "ne",
+      "secondary_language_codes": "en", "tag_audio_events": "false", "numbers_format": "digits"
+    }
+  },
+  "dictionary_examples": [{"wrong": "pie torch", "right": "PyTorch"}, {"wrong": "cloud code", "right": "Claude Code"}]
+}
