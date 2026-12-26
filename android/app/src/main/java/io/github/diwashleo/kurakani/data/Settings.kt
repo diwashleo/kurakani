@@ -1,0 +1,90 @@
+package io.github.diwashleo.kurakani.data
+
+import android.content.Context
+import androidx.core.content.edit
+import io.github.diwashleo.kurakani.text.Dictionary
+import io.github.diwashleo.kurakani.text.Entry
+import io.github.diwashleo.kurakani.text.Shared
+import io.github.diwashleo.kurakani.text.strings
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.StateFlow
+import org.json.JSONArray
+import org.json.JSONObject
+
+enum class Language { AUTOMATIC, ENGLISH }
+
+data class Settings(
+    val language: Language = Language.AUTOMATIC,
+    /** Write Nepali as "namaste" and not as नमस्ते. */
+    val romanized: Boolean = true,
+    val cleanUp: Boolean = true,
+    /** 1 is the normal size of the bubble. */
+    val bubbleSize: Float = 1f,
+    /** Where the bubble is: 0 is the left edge and 1 the right one, and dp above the keyboard. */
+    val bubbleAcross: Float = 1f,
+    val bubbleAbove: Float = 72f,
+    val dictionary: List<Entry> = emptyList(),
+    val groqSpeechModel: String = groqModels("speech_models").first(),
+    val groqCleanupModel: String = groqModels("cleanup_models").first(),
+    /** Whether the user has agreed to how the accessibility service is used. */
+    val agreed: Boolean = false,
+)
+
+/** What replaces a retired Groq model, best first. */
+fun groqModels(kind: String): List<String> = Shared.table("groq").getJSONArray(kind).strings()
+
+interface SettingsSource {
+    val now: Settings
+    fun change(edit: (Settings) -> Settings)
+}
+
+class SettingsStore(context: Context) : SettingsSource {
+    private val file = context.getSharedPreferences("settings", Context.MODE_PRIVATE)
+    private val _all = MutableStateFlow(read())
+    val all: StateFlow<Settings> = _all
+    override val now: Settings get() = _all.value
+
+    @Synchronized
+    override fun change(edit: (Settings) -> Settings) {
+        val new = edit(now)
+        if (new == now) return
+        _all.value = new
+        file.edit {
+            putString("language", new.language.name)
+            putBoolean("romanized", new.romanized)
+            putBoolean("clean_up", new.cleanUp)
+            putFloat("bubble_size", new.bubbleSize)
+            putFloat("bubble_across", new.bubbleAcross)
+            putFloat("bubble_above", new.bubbleAbove)
+            putString("dictionary", write(new.dictionary))
+            putString("groq_speech_model", new.groqSpeechModel)
+            putString("groq_cleanup_model", new.groqCleanupModel)
+            putBoolean("agreed", new.agreed)
+        }
+    }
+
+    private fun read(): Settings {
+        val normal = Settings()
+        return Settings(
+            language = Language.entries.find { it.name == file.getString("language", null) } ?: normal.language,
+            romanized = file.getBoolean("romanized", normal.romanized),
+            cleanUp = file.getBoolean("clean_up", normal.cleanUp),
+            bubbleSize = file.getFloat("bubble_size", normal.bubbleSize),
+            bubbleAcross = file.getFloat("bubble_across", normal.bubbleAcross),
+            bubbleAbove = file.getFloat("bubble_above", normal.bubbleAbove),
+            dictionary = file.getString("dictionary", null)?.let(::parse) ?: Dictionary.examples,
+            groqSpeechModel = file.getString("groq_speech_model", null) ?: normal.groqSpeechModel,
+            groqCleanupModel = file.getString("groq_cleanup_model", null) ?: normal.groqCleanupModel,
+            agreed = file.getBoolean("agreed", normal.agreed),
+        )
+    }
+
+    /** The same format as in the config file of the desktop app. */
+    private fun write(entries: List<Entry>): String =
+        JSONArray(entries.map { JSONObject().put("wrong", it.wrong).put("right", it.right) }).toString()
+
+    private fun parse(text: String): List<Entry>? = runCatching {
+        val list = JSONArray(text)
+        List(list.length()) { i -> list.getJSONObject(i).let { Entry(it.getString("wrong"), it.getString("right")) } }
+    }.getOrNull()
+}

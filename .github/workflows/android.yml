@@ -1,0 +1,171 @@
+name: Android app
+
+on:
+  push:
+    branches: [main, android]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: android-${{ github.ref }}
+  cancel-in-progress: true
+
+env:
+  GRADLE: "9.9.4"
+
+jobs:
+  test:
+    name: Unit tests
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-java@d1374f8ac74474200d16ef8ecee22c7ae7a51880 # v6.3.0
+        with:
+          distribution: temurin
+          java-version: "17"
+      - uses: gradle/actions/setup-gradle@e8fca55a592a1b6a1217db26eec54c8faaf5aceb # v6.5.0
+        with:
+          gradle-version: ${{ env.GRADLE }}
+
+      - name: The desktop app still writes what the Android app is compared with
+        run: |
+          python3 - <<'END'
+          import re, sys
+          sys.path[:0] = [".", "tests"]
+          import unittest
+          tests = unittest.defaultTestLoader.loadTestsFromNames(["test_parity"])
+          sys.exit(not unittest.TextTestRunner(verbosity=2).run(tests).wasSuccessful())
+          END
+
+      - name: Unit tests
+        working-directory: android
+        run: gradle --no-daemon testDebugUnitTest
+
+      - name: Android's own checks
+        working-directory: android
+        run: gradle --no-daemon lintDebug
+
+      - name: Apps for the emulator
+        working-directory: android
+        run: gradle --no-daemon assembleDebug assembleDebugAndroidTest
+
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: for-the-emulator
+          path: android/app/build/outputs/apk/
+          if-no-files-found: error
+          retention-days: 3
+
+      - name: Upload the reports
+        if: always()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: android-reports
+          path: android/app/build/reports/
+          if-no-files-found: ignore
+          retention-days: 7
+
+  build:
+    name: Signed APK
+    needs: test
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-java@d1374f8ac74474200d16ef8ecee22c7ae7a51880 # v6.3.0
+        with:
+          distribution: temurin
+          java-version: "17"
+      - uses: gradle/actions/setup-gradle@e8fca55a592a1b6a1217db26eec54c8faaf5aceb # v6.5.0
+        with:
+          gradle-version: ${{ env.GRADLE }}
+
+      - name: Build and sign
+        working-directory: android
+        env:
+          KEYSTORE_BASE64: ${{ secrets.ANDROID_KEYSTORE_BASE64 }}
+          KURAKANI_KEYSTORE_PASSWORD: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
+          KURAKANI_KEYSTORE: ${{ runner.temp }}/kurakani.p12
+        run: |
+          trap 'rm -f "$KURAKANI_KEYSTORE"' EXIT
+          printf %s "$KEYSTORE_BASE64" | base64 --decode > "$KURAKANI_KEYSTORE"
+          # Without the configuration cache, which would keep the password on the disk.
+          gradle --no-daemon --no-build-cache --no-configuration-cache assembleRelease
+
+      - name: Check the signature
+        id: apk
+        run: |
+          tools=$(ls -d "$ANDROID_HOME"/build-tools/* | sort -V | tail -1)
+          apk=android/app/build/outputs/apk/release/app-release.apk
+          "$tools/apksigner" verify --verbose --print-certs "$apk" | tee signature.txt
+          grep -q "$(cat android/signing-certificate.sha256)" signature.txt
+          version=$("$tools/aapt2" dump badging "$apk" | sed -n "s/.*versionName='\([^']*\)'.*/\1/p" | head -1)
+          "$tools/aapt2" dump badging "$apk" | head -20
+          mkdir out
+          mv "$apk" "out/Kurakani-$version-android.apk"
+          (cd out && sha256sum *.apk | tee "Kurakani-$version-android.apk.sha256" && ls -l)
+
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: Kurakani-android
+          path: out/
+          if-no-files-found: error
+          compression-level: 0
+
+  emulator:
+    name: Android ${{ matrix.api }}
+    needs: build
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - api: 29 # Android 10, the oldest
+            target: default
+          - api: 33
+            target: google_apis
+          - api: 36
+            target: google_apis
+    runs-on: ubuntu-24.04
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: for-the-emulator
+          path: apk
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: Kurakani-android
+          path: release
+      - name: Allow the fast emulator
+        run: |
+          echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules
+          sudo udevadm control --reload-rules
+          sudo udevadm trigger --name-match=kvm
+      - name: Test on the emulator
+        uses: reactivecircus/android-emulator-runner@a421e43855164a8197daf9d8d40fe71c6996bb0d # v2.38.0
+        with:
+          api-level: ${{ matrix.api }}
+          target: ${{ matrix.target }}
+          arch: x86_64
+          profile: pixel_5
+          disable-animations: true
+          emulator-options: -no-window -gpu swiftshader_indirect -no-snapshot -no-audio -no-boot-anim
+          script: bash android/try_on_emulator.sh
+      - name: Upload the pictures and logs
+        if: always()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: emulator-${{ matrix.api }}
+          path: results/
+          if-no-files-found: ignore
+          retention-days: 7

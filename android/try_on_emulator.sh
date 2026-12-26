@@ -1,0 +1,58 @@
+#!/usr/bin/env bash
+# Runs the tests on the emulator that is running, and then tries the signed app itself.
+# Used by .github/workflows/android.yml. Expects the downloads in apk/ and release/.
+set -euo pipefail
+app=io.github.diwashleo.kurakani
+mkdir -p results
+
+finish() {
+  adb logcat -d > results/logcat.txt || true
+  for picture in $(adb shell ls /data/local/tmp/ | tr -d '\r' | grep '^kurakani-.*png$' || true); do
+    adb pull -q "/data/local/tmp/$picture" results/ || true
+  done
+}
+trap finish EXIT
+
+adb logcat -G 8M || true
+adb install -r -g "$(find apk -name 'app-debug.apk')"
+adb install -r -g "$(find apk -name 'app-debug-androidTest.apk')"
+adb shell am instrument -w "$app.test/androidx.test.runner.AndroidJUnitRunner" | tee results/tests.txt
+# am always says that all went well, so look at what it wrote.
+grep -q '^OK (' results/tests.txt
+
+echo "The signed app"
+adb uninstall "$app.test"
+adb uninstall "$app"
+adb logcat -c
+adb install -g release/*.apk
+adb shell am start -W -n "$app/.ui.MainActivity"
+adb shell appops set "$app" SYSTEM_ALERT_WINDOW allow
+adb shell settings put secure show_ime_with_hard_keyboard 1
+adb shell settings put secure enabled_accessibility_services "$app/$app.bubble.KurakaniService"
+adb shell settings put secure accessibility_enabled 1
+sleep 5
+
+look() { # writes what is on the screen, retrying while something still moves
+  for _ in 1 2 3 4 5; do
+    if adb shell uiautomator dump /data/local/tmp/window.xml > /dev/null 2>&1; then
+      adb shell cat /data/local/tmp/window.xml && return
+    fi
+    sleep 2
+  done
+}
+tap() { # the middle of the element with this text
+  local bounds
+  bounds=$(look | tr '>' '\n' | grep "text=\"$1\"" | head -1 | sed -E 's/.*bounds="\[([0-9]+),([0-9]+)\]\[([0-9]+),([0-9]+)\]".*/\1 \2 \3 \4/')
+  read -r left top right bottom <<< "$bounds"
+  adb shell input tap $(((left + right) / 2)) $(((top + bottom) / 2))
+}
+
+look | grep -q "Set up Kurakani"
+tap "Try it"
+sleep 2
+tap "Your words appear here"
+sleep 4
+adb shell screencap -p /data/local/tmp/kurakani-z-signed-app.png
+adb shell dumpsys window windows | grep -E "Window #.* Kurakani[} ]" # the bubble
+! adb logcat -d | grep -A 20 "FATAL EXCEPTION"
+echo "The signed app works."

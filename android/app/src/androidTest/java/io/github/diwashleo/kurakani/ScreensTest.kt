@@ -1,0 +1,125 @@
+package io.github.diwashleo.kurakani
+
+import android.app.UiAutomation
+import android.os.ParcelFileDescriptor
+import androidx.test.ext.junit.runners.AndroidJUnit4
+import androidx.test.platform.app.InstrumentationRegistry
+import androidx.test.uiautomator.By
+import androidx.test.uiautomator.Configurator
+import androidx.test.uiautomator.Direction
+import androidx.test.uiautomator.UiDevice
+import androidx.test.uiautomator.Until
+import io.github.diwashleo.kurakani.audio.Message
+import io.github.diwashleo.kurakani.data.Service
+import io.github.diwashleo.kurakani.data.Settings
+import io.github.diwashleo.kurakani.ui.MainActivity
+import org.junit.After
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNotNull
+import org.junit.Before
+import org.junit.Test
+import org.junit.runner.RunWith
+
+/** The screens of the app itself, with pictures to look at. */
+@RunWith(AndroidJUnit4::class)
+class ScreensTest {
+    private val instrumentation = InstrumentationRegistry.getInstrumentation()
+    private val app = instrumentation.targetContext.kurakani
+    private lateinit var device: UiDevice
+
+    @Before fun setUp() {
+        Configurator.getInstance().uiAutomationFlags = UiAutomation.FLAG_DONT_SUPPRESS_ACCESSIBILITY_SERVICES
+        device = UiDevice.getInstance(instrumentation)
+        Service.entries.forEach(app.keys::remove)
+        app.settings.change { Settings() }
+    }
+
+    @After fun tearDown() {
+        shell("cmd uimode night no")
+        device.pressHome()
+    }
+
+    private fun shell(command: String) = instrumentation
+        .getUiAutomation(UiAutomation.FLAG_DONT_SUPPRESS_ACCESSIBILITY_SERVICES).executeShellCommand(command)
+        .let { ParcelFileDescriptor.AutoCloseInputStream(it).use { out -> out.readBytes() } }
+
+    private fun picture(name: String) {
+        device.waitForIdle()
+        Thread.sleep(700)
+        shell("screencap -p /data/local/tmp/kurakani-$name.png")
+    }
+
+    private fun open(page: Message.Page) = app.startActivity(MainActivity.open(app, page))
+
+    private fun find(text: String) = checkNotNull(device.wait(Until.findObject(By.text(text)), 10_000)) {
+        shell("screencap -p /data/local/tmp/kurakani-failed-screens.png")
+        "\"$text\" is not on the screen"
+    }
+
+    /** Scrolls down until it is there. */
+    private fun scrollTo(text: String) = checkNotNull(
+        device.findObject(By.scrollable(true)).scrollUntil(Direction.DOWN, Until.findObject(By.text(text)))
+    ) { "\"$text\" is not on the page" }
+
+    @Test fun setup() {
+        open(Message.Page.SETUP)
+        find("Set up Kurakani")
+        find("Microphone")
+        picture("a-setup")
+        scrollTo("Turn it on")
+        picture("b-setup-below")
+        scrollTo("Turn it on").click()
+        // First Kurakani explains it, and nothing happens without a yes.
+        find("How Kurakani uses the Accessibility service")
+        picture("c-disclosure")
+        find("No, thanks").click()
+        assertFalse(app.settings.now.agreed)
+        scrollTo("Open App info")
+        picture("d-battery")
+    }
+
+    @Test fun tryIt() {
+        open(Message.Page.SETUP)
+        find("Try it").click()
+        find("Speak")
+        picture("e-try")
+        find("Speak").click()
+        assertNotNull(device.wait(Until.findObject(By.textStartsWith("Kurakani")), 10_000) ?: find("Solve this"))
+        picture("f-try-message")
+    }
+
+    @Test fun settings() {
+        open(Message.Page.SETTINGS)
+        find("ElevenLabs key")
+        picture("g-settings")
+        scrollTo("Write Nepali as")
+        scrollTo("Devanagari").click()
+        device.waitForIdle()
+        assertFalse(app.settings.now.romanized)
+        picture("h-settings-middle")
+        val before = app.settings.now.dictionary.size
+        scrollTo("Add a word").click()
+        find("When Kurakani writes")
+        val fields = device.findObjects(By.clazz("android.widget.EditText"))
+        fields[0].text = "pie torch"
+        fields[1].text = "PyTorch"
+        picture("i-dictionary")
+        find("Save").click()
+        device.wait(Until.gone(By.text("Save")), 5000)
+        assertEquals(before + 1, app.settings.now.dictionary.size)
+        assertEquals("PyTorch", app.settings.now.dictionary.last().right)
+        scrollTo("Privacy")
+        picture("j-privacy")
+    }
+
+    @Test fun inTheDark() {
+        shell("cmd uimode night yes")
+        open(Message.Page.SETUP)
+        find("Set up Kurakani")
+        picture("k-dark-setup")
+        find("Settings").click()
+        find("ElevenLabs key")
+        picture("l-dark-settings")
+    }
+}

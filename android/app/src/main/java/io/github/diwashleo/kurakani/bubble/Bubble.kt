@@ -1,0 +1,309 @@
+package io.github.diwashleo.kurakani.bubble
+
+import android.annotation.SuppressLint
+import android.graphics.PixelFormat
+import android.graphics.drawable.GradientDrawable
+import android.os.Handler
+import android.os.Looper
+import android.util.TypedValue
+import android.view.Gravity
+import android.view.HapticFeedbackConstants
+import android.view.MotionEvent
+import android.view.View
+import android.view.ViewConfiguration
+import android.view.WindowManager
+import android.widget.TextView
+import io.github.diwashleo.kurakani.audio.Dictation
+import io.github.diwashleo.kurakani.audio.Message
+import io.github.diwashleo.kurakani.kurakani
+import io.github.diwashleo.kurakani.ui.MainActivity
+import java.util.concurrent.Executors
+import kotlin.math.hypot
+import kotlin.math.roundToInt
+
+/**
+ * The floating bubble. Tap to start and to stop, or hold it while speaking. It can be dragged to
+ * another place, and stays there above the keyboard. Only for the main thread.
+ */
+class Bubble(private val service: KurakaniService) : Dictation.Client {
+    private val app = service.kurakani
+    private val dictation = app.dictation
+    private val windows = service.getSystemService(WindowManager::class.java)
+    private val main = Handler(Looper.getMainLooper())
+    private val typing = Executors.newSingleThreadExecutor()
+    private val inserter = Inserter(service)
+
+    private var view: BubbleView? = null
+    private val place = overlay()
+    private var message: View? = null
+    private val hideMessage = Runnable(::removeMessage)
+
+    private var keyboardTop = 0
+    private var wanted = false // the keyboard is open in a text field
+    private var target = "" // the app with the field, now
+    private var startedIn = "" // and when the user began to speak
+    private var mine = false // the dictation that is going on was started here
+    private var typingNow = false
+
+    // --- Shown and hidden by the service
+
+    fun show(keyboardTop: Int, app: String) {
+        this.keyboardTop = keyboardTop
+        target = app
+        wanted = true
+        if (view == null) {
+            val new = BubbleView(service, dictation.levels)
+            listenToTouch(new)
+            view = new
+            update(add = true)
+        } else if (!dragging) {
+            update()
+        }
+    }
+
+    fun hide() {
+        if (!wanted && !mine) return remove()
+        wanted = false
+        if (mine && dictation.state.value == Dictation.State.LISTENING) dictation.finish() // nothing gets lost
+        if (!mine) remove()
+    }
+
+    fun close() {
+        if (mine) dictation.cancel()
+        mine = false
+        wanted = false
+        remove()
+        removeMessage()
+        typing.shutdown()
+    }
+
+    private fun remove() {
+        main.removeCallbacks(held)
+        view?.let { runCatching { windows.removeView(it) } }
+        view = null
+        pressed = false
+        dragging = false
+    }
+
+    // --- Look and place
+
+    private fun look(): BubbleView.Look = when {
+        !mine || (pressed && !holding) -> BubbleView.Look.READY // a press may still become a drag
+        dictation.state.value == Dictation.State.LISTENING -> BubbleView.Look.LISTENING
+        else -> BubbleView.Look.WORKING
+    }
+
+    private fun update(add: Boolean = false) {
+        val view = view ?: return
+        val screen = Screen.of(service)
+        val settings = app.settings.now
+        view.unit = screen.density * SCALE * settings.bubbleSize
+        view.look = look()
+        place.width = (view.look.width * view.unit).roundToInt()
+        place.height = (SoundBars.HEIGHT * view.unit).roundToInt()
+        // The round button decides the place, and the wider one grows away from the edge.
+        val small = SoundBars.HEIGHT * view.unit
+        val margin = MARGIN * screen.density
+        val left = margin + settings.bubbleAcross * (screen.width - small - 2 * margin)
+        val x = if (settings.bubbleAcross > 0.5f) left + small - place.width else left
+        place.x = x.roundToInt().coerceIn(0, maxOf(0, screen.width - place.width))
+        val y = keyboardTop - settings.bubbleAbove * screen.density - place.height
+        place.y = y.roundToInt().coerceIn((40 * screen.density).toInt(), maxOf((40 * screen.density).toInt(), keyboardTop - place.height))
+        try {
+            if (add) windows.addView(view, place) else windows.updateViewLayout(view, place)
+        } catch (_: RuntimeException) {
+            this.view = null // the permission was taken away
+        }
+        view.invalidate()
+    }
+
+    // --- Touch
+
+    private var pressed = false
+    private var holding = false
+    private var dragging = false
+    private var downX = 0f
+    private var downY = 0f
+    private var fromX = 0
+    private var fromY = 0
+    private val held = Runnable {
+        if (pressed && mine && !dragging) {
+            holding = true
+            view?.performHapticFeedback(HapticFeedbackConstants.LONG_PRESS)
+            update()
+        }
+    }
+
+    @SuppressLint("ClickableViewAccessibility") // a tap also calls performClick()
+    private fun listenToTouch(view: BubbleView) {
+        val slop = ViewConfiguration.get(service).scaledTouchSlop
+        view.setOnClickListener { toggle() } // for TalkBack
+        view.setOnTouchListener { _, event ->
+            when (event.actionMasked) {
+                MotionEvent.ACTION_DOWN -> {
+                    downX = event.rawX
+                    downY = event.rawY
+                    fromX = place.x
+                    fromY = place.y
+                    if (mine) {
+                        toggle() // stops at once
+                    } else {
+                        pressed = true
+                        holding = false
+                        // Already listens now, so that the first word is not cut off.
+                        start()
+                        main.postDelayed(held, HOLD_MS)
+                    }
+                }
+                MotionEvent.ACTION_MOVE -> if (pressed && !holding) {
+                    val x = event.rawX - downX
+                    val y = event.rawY - downY
+                    if (!dragging && hypot(x, y) > slop) {
+                        dragging = true
+                        main.removeCallbacks(held)
+                        if (mine) dictation.cancel()
+                        mine = false
+                    }
+                    if (dragging) drag(x, y)
+                }
+                MotionEvent.ACTION_UP, MotionEvent.ACTION_CANCEL -> if (pressed) {
+                    main.removeCallbacks(held)
+                    pressed = false
+                    val wasHeld = holding
+                    holding = false
+                    when {
+                        dragging -> {
+                            dragging = false
+                            savePlace()
+                        }
+                        wasHeld -> if (mine) dictation.finish()
+                        else -> view.performHapticFeedback(HapticFeedbackConstants.VIRTUAL_KEY)
+                    }
+                    update()
+                }
+            }
+            true
+        }
+    }
+
+    private fun toggle() {
+        if (!mine) {
+            start()
+        } else if (dictation.state.value == Dictation.State.LISTENING) {
+            dictation.finish()
+            view?.performHapticFeedback(HapticFeedbackConstants.VIRTUAL_KEY)
+        }
+        update()
+    }
+
+    private fun start() {
+        if (typingNow) return
+        removeMessage()
+        startedIn = target
+        mine = dictation.start(this)
+    }
+
+    private fun drag(x: Float, y: Float) {
+        val screen = Screen.of(service)
+        place.x = (fromX + x).roundToInt().coerceIn(0, screen.width - place.width)
+        place.y = (fromY + y).roundToInt().coerceIn(0, maxOf(0, keyboardTop - place.height))
+        view?.let { runCatching { windows.updateViewLayout(it, place) } }
+    }
+
+    private fun savePlace() {
+        val screen = Screen.of(service)
+        val margin = MARGIN * screen.density
+        val across = (place.x - margin) / (screen.width - place.width - 2 * margin)
+        val above = (keyboardTop - place.y - place.height) / screen.density
+        app.settings.change { it.copy(bubbleAcross = across.coerceIn(0f, 1f), bubbleAbove = above.coerceAtLeast(0f)) }
+    }
+
+    // --- Results
+
+    override fun onText(text: String) {
+        if (typing.isShutdown) return // the service was turned off in the meantime
+        typingNow = true
+        typing.execute {
+            val result = runCatching { inserter.insert(text, startedIn) }.getOrDefault(Inserter.Result.COPIED)
+            main.post {
+                typingNow = false
+                done()
+                if (result == Inserter.Result.COPIED) {
+                    onMessage(Message("Kurakani could not type here. The text is copied: hold a text field and choose Paste."))
+                }
+            }
+        }
+    }
+
+    override fun onMessage(message: Message) {
+        if (!typingNow && dictation.state.value == Dictation.State.IDLE) done()
+        showMessage(message)
+    }
+
+    private fun done() {
+        mine = false
+        if (wanted) update() else remove()
+    }
+
+    // --- Messages
+
+    private fun showMessage(message: Message) {
+        removeMessage()
+        val screen = Screen.of(service)
+        val space = (14 * screen.density).toInt()
+        val view = TextView(service).apply {
+            text = message.text
+            setTextColor(SoundBars.BAR)
+            setTextSize(TypedValue.COMPLEX_UNIT_SP, 14f)
+            setPadding(space, space * 3 / 4, space, space * 3 / 4)
+            maxWidth = minOf((300 * screen.density).toInt(), screen.width - 2 * space)
+            background = GradientDrawable().apply {
+                setColor(SoundBars.BACKGROUND)
+                cornerRadius = 14 * screen.density
+                setStroke(screen.density.roundToInt(), 0x3CF5F3EF)
+            }
+            accessibilityLiveRegion = View.ACCESSIBILITY_LIVE_REGION_POLITE
+            setOnClickListener {
+                removeMessage()
+                message.page?.let { page -> service.startActivity(MainActivity.open(service, page)) }
+            }
+        }
+        view.measure(View.MeasureSpec.UNSPECIFIED, View.MeasureSpec.UNSPECIFIED)
+        val where = overlay().apply {
+            width = WindowManager.LayoutParams.WRAP_CONTENT
+            height = WindowManager.LayoutParams.WRAP_CONTENT
+            x = (screen.width - view.measuredWidth) / 2
+            y = maxOf((40 * screen.density).toInt(), place.y - view.measuredHeight - space)
+        }
+        if (runCatching { windows.addView(view, where) }.isSuccess) {
+            this.message = view
+            main.postDelayed(hideMessage, MESSAGE_MS)
+        }
+    }
+
+    private fun removeMessage() {
+        main.removeCallbacks(hideMessage)
+        message?.let { runCatching { windows.removeView(it) } }
+        message = null
+    }
+
+    private fun overlay() = WindowManager.LayoutParams(
+        WindowManager.LayoutParams.TYPE_APPLICATION_OVERLAY,
+        // Never takes the focus from the field, and lets touches next to it through.
+        WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE or WindowManager.LayoutParams.FLAG_NOT_TOUCH_MODAL or
+            WindowManager.LayoutParams.FLAG_LAYOUT_IN_SCREEN or WindowManager.LayoutParams.FLAG_LAYOUT_NO_LIMITS,
+        PixelFormat.TRANSLUCENT,
+    ).apply {
+        gravity = Gravity.TOP or Gravity.LEFT
+        title = "Kurakani"
+        layoutInDisplayCutoutMode = WindowManager.LayoutParams.LAYOUT_IN_DISPLAY_CUTOUT_MODE_SHORT_EDGES
+        if (android.os.Build.VERSION.SDK_INT >= 30) fitInsetsTypes = 0
+    }
+
+    private companion object {
+        const val SCALE = 1.35f // makes the bars of the HUD large enough for a finger
+        const val MARGIN = 8f
+        const val HOLD_MS = 300L
+        const val MESSAGE_MS = 7000L
+    }
+}

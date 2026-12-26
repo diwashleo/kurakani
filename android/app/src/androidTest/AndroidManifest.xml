@@ -1,0 +1,12 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- A small app with text fields, to dictate into another app. -->
+<manifest xmlns:android="http://schemas.android.com/apk/res/android">
+    <application>
+        <activity
+            android:name="io.github.diwashleo.kurakani.HostActivity"
+            android:exported="true"
+            android:label="Another app"
+            android:theme="@android:style/Theme.DeviceDefault.Light"
+            android:windowSoftInputMode="stateHidden|adjustResize" />
+    </application>
+</manifest>

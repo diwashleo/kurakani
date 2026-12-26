@@ -474,7 +474,12 @@ requirements-build-mac.txt  Exact versions of everything in the Mac app
 build.ps1                Builds the Windows installer
 build_mac.sh             Builds the Mac disk image
 installer/               What the builds use: PyInstaller, Inno Setup and Mac files, licences
-.github/workflows/       Builds and checks the Mac app on GitHub
+.github/workflows/       Builds and checks the Mac and Android apps on GitHub
+android/                 The Android app, in Kotlin
+shared/                  Used by the desktop and the Android app
+  word_lists/            English words as they are spelled in Nepali letters
+  rules.json             The tables of the text rules, places, brands and services
+  cleanup-prompt.txt     The instructions for the cleanup with Groq
 kurakani/
   __init__.py            The version number
   main.py                Starts the app and controls each dictation
@@ -482,6 +487,7 @@ kurakani/
   transcribe.py          Downloads and runs the Whisper model
   groq_speech.py         Speech to text with Groq
   scribe.py              Speech to text with ElevenLabs, for Nepali
+  shared.py              Finds the files of the shared folder
   english_letters.py     Writes English words in Nepali text in English letters
   letters.py             Keeps out letters that are neither Nepali nor English
   repeats.py             Cuts off a word that a speech model repeats without end
@@ -530,6 +536,8 @@ tests/
   test_installed.py      First run, test folder and start on login of the installed app
   test_macos.py          The parts for macOS (most run on a Mac only)
   test_scribe.py         Nepali with ElevenLabs
+  test_parity.py         What the Android app must write too
+  parity/                Thousands of texts, and what the desktop app makes of them
   test_repeats.py        Words repeated without end
   test_romanize.py       Nepali in Roman letters
   test_settings.py       Settings and live changes

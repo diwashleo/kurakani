@@ -1,0 +1,8 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="app_name" translatable="false">Kurakani</string>
+    <string name="accessibility_summary">Shows the bubble and types what you say</string>
+    <string name="accessibility_description">Kurakani uses this to see when you are in a text field and the keyboard is open, so that it can show its bubble there, and to type what you said at your cursor.\n\nIt does not collect what is on your screen or what you type. The bubble stays away from password fields and from banking and payment apps.</string>
+    <string name="listening_channel">Listening</string>
+    <string name="listening_title">Kurakani is listening</string>
+</resources>

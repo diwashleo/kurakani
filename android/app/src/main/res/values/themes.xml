@@ -1,0 +1,8 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <color name="kurakani_dark">#17181C</color>
+    <color name="kurakani_light">#F5F3EF</color>
+    <style name="Theme.Kurakani" parent="android:Theme.Material.Light.NoActionBar">
+        <item name="android:windowBackground">@color/kurakani_light</item>
+    </style>
+</resources>
