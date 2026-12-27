@@ -44,6 +44,19 @@ object Access {
 
     fun openAccessibility(context: Context) = open(context, Intent(Settings.ACTION_ACCESSIBILITY_SETTINGS))
 
+    /** The makers do not describe this page and sometimes move or close it. Then App info has the switch. */
+    fun openAutostart(context: Context, maker: Maker) {
+        for (page in maker.autostart) {
+            try {
+                context.startActivity(Intent().setComponent(page).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
+                return
+            } catch (_: ActivityNotFoundException) {
+            } catch (_: SecurityException) {
+            }
+        }
+        openAppInfo(context)
+    }
+
     fun openWeb(context: Context, address: String) = open(context, Intent(Intent.ACTION_VIEW, Uri.parse(address)))
 
     private fun open(context: Context, intent: Intent) {
@@ -56,19 +69,52 @@ object Access {
     }
 }
 
-/** How a maker of phones calls the settings that let an app keep running, on the page App info. */
-enum class Maker(val title: String, private val names: List<String>, val steps: List<String>) {
-    SAMSUNG("Samsung", listOf("samsung"), listOf("Tap Battery, and choose Unrestricted.")),
+/** How a maker of phones calls the settings that let an app keep running, and where its page Autostart may be. */
+enum class Maker(
+    val title: String, private val names: List<String>, val steps: List<String>, val autostart: List<ComponentName> = emptyList(),
+) {
+    SAMSUNG(
+        "Samsung", listOf("samsung"),
+        listOf(
+            "Open App info with the button below. Tap Battery, and choose Unrestricted.",
+            "Open your recent apps, tap the Kurakani icon above its picture, and choose \"Keep open\".",
+        ),
+    ),
     XIAOMI(
         "Xiaomi, Redmi, POCO", listOf("xiaomi", "redmi", "poco"),
-        listOf("Turn on Autostart, also called Background autostart.", "Tap Battery saver, and choose No restrictions."),
+        listOf(
+            AUTOSTART, "Open App info. Tap Battery saver, and choose No restrictions.",
+            "Open your recent apps, hold the picture of Kurakani, and tap the lock.",
+        ),
+        listOf(ComponentName("com.miui.securitycenter", "com.miui.permcenter.autostart.AutoStartManagementActivity")),
     ),
-    VIVO("Vivo, iQOO", listOf("vivo", "iqoo"), listOf("Tap Battery, and allow background use.", "Turn on Autostart, if it is there.")),
+    VIVO(
+        "Vivo, iQOO", listOf("vivo", "iqoo"),
+        listOf(AUTOSTART, "Open App info. Tap Battery, and allow background use.", LOCK),
+        listOf(
+            ComponentName("com.vivo.permissionmanager", "com.vivo.permissionmanager.activity.BgStartUpManagerActivity"),
+            ComponentName("com.iqoo.secure", "com.iqoo.secure.ui.phoneoptimize.BgStartUpManager"),
+        ),
+    ),
     OPPO(
         "Oppo, Realme, OnePlus", listOf("oppo", "realme", "oneplus"),
-        listOf("Tap Battery usage.", "Turn on \"Allow background activity\" and \"Allow auto launch\"."),
+        listOf(
+            AUTOSTART, "Open App info. Tap Battery usage, and turn on \"Allow background activity\" and \"Allow auto launch\".", LOCK,
+        ),
+        listOf(
+            ComponentName("com.coloros.safecenter", "com.coloros.safecenter.permission.startup.StartupAppListActivity"),
+            ComponentName("com.coloros.safecenter", "com.coloros.safecenter.startupapp.StartupAppListActivity"),
+            ComponentName("com.oppo.safe", "com.oppo.safe.permission.startup.StartupAppListActivity"),
+            ComponentName("com.oneplus.security", "com.oneplus.security.chainlaunch.view.ChainLaunchAppListActivity"),
+        ),
     ),
-    STOCK("Other phones (Pixel, Motorola, Nokia...)", emptyList(), listOf("Tap App battery usage (or Battery), and choose Unrestricted."));
+    STOCK(
+        "Other phones (Pixel, Motorola, Nokia...)", emptyList(),
+        listOf(
+            "Open App info with the button below. Tap App battery usage (or Battery), and choose Unrestricted.",
+            "Do not close Kurakani with \"Force stop\", or with an app that cleans the memory.",
+        ),
+    );
 
     companion object {
         fun ofThisPhone(): Maker {
@@ -77,3 +123,6 @@ enum class Maker(val title: String, private val names: List<String>, val steps: 
         }
     }
 }
+
+private const val AUTOSTART = "Open Autostart with the button below, and turn on Kurakani. If App info opens instead, look for Autostart there."
+private const val LOCK = "Open your recent apps, and lock Kurakani there, so that it is not closed."

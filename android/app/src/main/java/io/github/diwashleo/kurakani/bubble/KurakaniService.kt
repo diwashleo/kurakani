@@ -29,6 +29,7 @@ class KurakaniService : AccessibilityService() {
     override fun onServiceConnected() {
         bubble = Bubble(this)
         _running.value = true
+        kurakani.settings.change { it.copy(wasOn = true) }
         look()
     }
 

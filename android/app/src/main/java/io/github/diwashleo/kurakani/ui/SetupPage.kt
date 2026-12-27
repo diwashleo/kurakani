@@ -118,7 +118,7 @@ fun SetupPage(modifier: Modifier, onTry: () -> Unit) {
     }
 
     SetupScreen(
-        done, stopped, mayBeBlocked,
+        done, stopped, settings.wasOn && Step.ACCESSIBILITY !in allowed, mayBeBlocked,
         if (!mayBeBlocked) emptySet() else if (stopped) tried - Step.ACCESSIBILITY else tried, settings.dictated,
         pausedUntil(context, settings), modifier,
         SetupActions(
@@ -152,7 +152,10 @@ fun SetupPage(modifier: Modifier, onTry: () -> Unit) {
     if (disappears) {
         Sheet("If the bubble disappears", { disappears = false }) {
             var maker by rememberSaveable { mutableStateOf(Maker.ofThisPhone()) }
-            DisappearsSheetContent(maker, onMaker = { maker = it }, onOpen = { Access.openAppInfo(context) })
+            DisappearsSheetContent(
+                maker, onMaker = { maker = it }, onAutostart = { Access.openAutostart(context, maker) },
+                onAppInfo = { Access.openAppInfo(context) },
+            )
         }
     }
     if (asking) {
@@ -175,7 +178,8 @@ private fun allowedNow(context: android.content.Context): Set<Step> = buildSet {
 
 @Composable
 fun SetupScreen(
-    done: Set<Step>, stopped: Boolean, mayBeBlocked: Boolean, tried: Set<Step>, dictated: Boolean, pausedUntil: String?,
+    done: Set<Step>, stopped: Boolean, turnedOff: Boolean, mayBeBlocked: Boolean, tried: Set<Step>, dictated: Boolean,
+    pausedUntil: String?,
     modifier: Modifier = Modifier, actions: SetupActions = SetupActions(),
 ) {
     val missing = Step.entries - done
@@ -193,7 +197,9 @@ fun SetupScreen(
             )
             Dim("${done.size} of $count done")
         }
-        for (step in missing) StepCard(step, first = step == missing.first(), stopped, mayBeBlocked, step in tried, actions)
+        for (step in missing) {
+            StepCard(step, first = step == missing.first(), stopped, turnedOff, mayBeBlocked, step in tried, actions)
+        }
         if (done.isNotEmpty()) {
             Section("Done") {
                 Step.entries.filter { it in done }.forEachIndexed { i, step ->
@@ -210,13 +216,16 @@ fun SetupScreen(
 
 @Composable
 private fun StepCard(
-    step: Step, first: Boolean, stopped: Boolean, mayBeBlocked: Boolean, tried: Boolean, actions: SetupActions,
+    step: Step, first: Boolean, stopped: Boolean, turnedOff: Boolean, mayBeBlocked: Boolean, tried: Boolean,
+    actions: SetupActions,
 ) {
+    // It worked before, so Android does not block it. Some phones stop it, or turn it off.
+    val lost = step == Step.ACCESSIBILITY && (stopped || turnedOff)
     Panel {
         val link = when {
             step == Step.KEY -> "I only speak English" to actions.onEnglishOnly
             step == Step.MICROPHONE -> null
-            step == Step.ACCESSIBILITY && stopped -> "It keeps stopping?" to actions.onDisappears
+            lost -> if (tried) "It keeps turning off?" to actions.onDisappears else null
             first && mayBeBlocked && !tried -> "The switch is grey or blocked?" to { actions.onBlocked(step) }
             else -> null
         }
@@ -229,14 +238,18 @@ private fun StepCard(
                 Text(step.title, style = MaterialTheme.typography.titleMedium)
                 Dim(step.why)
             }
-            if (step == Step.ACCESSIBILITY && stopped) {
-                Result("It is turned on, but Android has stopped it. Turn it off and on again.", false)
+            if (lost && !tried) {
+                Result(
+                    if (stopped) "It is turned on, but your phone has stopped it. Turn it off and on again."
+                    else "It was on, but it is off now. Some phones turn it off when you close Kurakani.",
+                    false,
+                )
             }
             val text = when (step) {
                 Step.KEY -> "Add your key"
                 Step.MICROPHONE -> "Allow the microphone"
                 Step.OVERLAY -> "Allow the bubble"
-                Step.ACCESSIBILITY -> "Turn it on"
+                Step.ACCESSIBILITY -> if (lost) "Turn it on again" else "Turn it on"
             }
             val wide = Modifier.fillMaxWidth()
             if (tried) {
@@ -248,6 +261,7 @@ private fun StepCard(
                 if (first) MainButton(text, wide) { actions.onStep(step) } else QuietButton(text, wide) { actions.onStep(step) }
                 if (first && step == Step.MICROPHONE) Dim("If no question appears, tap Permissions and then Microphone on the page that opens.")
             }
+            if (lost && !tried) QuietButton("Keep it on", wide, onClick = actions.onDisappears)
             if (step == Step.ACCESSIBILITY && (first || tried)) {
                 Dim("Tap Kurakani in the list. On some phones it is under Installed apps or Downloaded apps.")
             }
@@ -318,7 +332,8 @@ fun ReviewSheetContent(done: Set<Step>, onStep: (Step) -> Unit = {}) {
 /** Only for those who need it: most phones leave Kurakani alone. */
 @Composable
 fun DisappearsSheetContent(
-    maker: Maker, choosing: Boolean = false, onMaker: (Maker) -> Unit = {}, onOpen: () -> Unit = {},
+    maker: Maker, choosing: Boolean = false, onMaker: (Maker) -> Unit = {}, onAutostart: () -> Unit = {},
+    onAppInfo: () -> Unit = {},
 ) {
     var others by rememberSaveable { mutableStateOf(choosing) }
     if (others) {
@@ -334,12 +349,20 @@ fun DisappearsSheetContent(
         }
         return
     }
-    Dim("Some phones close apps to save battery. If the bubble always comes back, you do not need this.")
-    Numbered(1, "Open App info with the button below.")
-    maker.steps.forEachIndexed { i, step -> Numbered(i + 2, step) }
+    Dim(
+        "Some phones turn off Accessibility for Kurakani when you close it, or after a while. " +
+            "Android does not let Kurakani turn it on again by itself. To keep it on:"
+    )
+    maker.steps.forEachIndexed { i, step -> Numbered(i + 1, step) }
     Dim("Your phone: ${maker.title}. Names can differ. If you cannot find one of them, leave it out.")
     Column {
-        MainButton("Open App info", Modifier.fillMaxWidth(), onClick = onOpen)
+        val wide = Modifier.fillMaxWidth()
+        if (maker.autostart.isEmpty()) {
+            MainButton("Open App info", wide, onClick = onAppInfo)
+        } else {
+            MainButton("Open Autostart", wide, onClick = onAutostart)
+            QuietButton("Open App info", wide.padding(top = 8.dp), onClick = onAppInfo)
+        }
         Link("I have another phone") { others = true }
     }
 }

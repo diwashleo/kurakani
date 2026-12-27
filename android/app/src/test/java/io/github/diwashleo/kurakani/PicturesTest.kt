@@ -107,8 +107,8 @@ class PicturesTest {
     @Composable
     private fun Setup(
         done: Set<Step>, modifier: Modifier, stopped: Boolean = false, dictated: Boolean = false, paused: String? = null,
-        tried: Set<Step> = emptySet(),
-    ) = SetupScreen(done, stopped, mayBeBlocked = true, tried, dictated, paused, modifier)
+        tried: Set<Step> = emptySet(), turnedOff: Boolean = false,
+    ) = SetupScreen(done, stopped, turnedOff, mayBeBlocked = true, tried, dictated, paused, modifier)
 
     @Test @Config(qualifiers = "+h1210dp")
     fun setupNothingDone() = page("setup-1-start", Tab.SETUP) { Setup(emptySet(), it) }
@@ -119,6 +119,10 @@ class PicturesTest {
     @Test @Config(qualifiers = "+h900dp")
     fun setupStopped() = page("setup-3-stopped", Tab.SETUP) { Setup(Step.entries.toSet() - Step.ACCESSIBILITY, it, stopped = true) }
 
+    @Test @Config(qualifiers = "+h900dp")
+    fun setupTurnedOff() =
+        page("setup-4-turned-off", Tab.SETUP) { Setup(Step.entries.toSet() - Step.ACCESSIBILITY, it, turnedOff = true) }
+
     @Test fun allSet() = page("setup-5-all-set", Tab.SETUP) { Setup(Step.entries.toSet(), it) }
 
     @Test fun allSetAndPaused() =
@@ -128,6 +132,9 @@ class PicturesTest {
 
     @Test fun disappears() =
         sheet("setup-8-disappears", "If the bubble disappears", Tab.SETUP) { DisappearsSheetContent(Maker.XIAOMI) }
+
+    @Test fun disappearsOnSamsung() =
+        sheet("setup-e-samsung", "If the bubble disappears", Tab.SETUP) { DisappearsSheetContent(Maker.SAMSUNG) }
 
     @Test fun otherPhones() =
         sheet("setup-9-phones", "If the bubble disappears", Tab.SETUP) { DisappearsSheetContent(Maker.XIAOMI, choosing = true) }

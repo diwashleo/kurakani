@@ -54,5 +54,22 @@ tap "Your words appear here"
 sleep 4
 adb shell screencap -p /data/local/tmp/kurakani-z-signed-app.png
 adb shell dumpsys window windows | grep -E "Window #.* Kurakani[} ]" # the bubble
+
+echo "Closing it"
+on() { adb shell settings get secure enabled_accessibility_services | grep -q "$app/"; }
+adb shell input keyevent KEYCODE_APP_SWITCH
+sleep 4
+adb shell screencap -p /data/local/tmp/kurakani-z-recent-apps.png
+adb shell input swipe 540 1200 540 100 200
+sleep 4
+on # Android itself leaves it on when the app is swiped away
+# Some makers of phones do this when an app is swiped away, and then it is off.
+adb shell am force-stop "$app"
+sleep 3
+! on
+adb shell am start -W -n "$app/.ui.MainActivity"
+sleep 4
+adb shell screencap -p /data/local/tmp/kurakani-z-turned-off.png
+look | grep -q "Turn it on again"
 ! adb logcat -d | grep -A 20 "FATAL EXCEPTION"
 echo "The signed app works."
