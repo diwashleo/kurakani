@@ -28,6 +28,8 @@ data class Settings(
     val groqCleanupModel: String = groqModels("cleanup_models").first(),
     /** Whether the user has agreed to how the accessibility service is used. */
     val agreed: Boolean = false,
+    /** Whether a dictation has ever worked, here or in another app. */
+    val dictated: Boolean = false,
 )
 
 /** What replaces a retired Groq model, best first. */
@@ -60,6 +62,7 @@ class SettingsStore(context: Context) : SettingsSource {
             putString("groq_speech_model", new.groqSpeechModel)
             putString("groq_cleanup_model", new.groqCleanupModel)
             putBoolean("agreed", new.agreed)
+            putBoolean("dictated", new.dictated)
         }
     }
 
@@ -76,6 +79,7 @@ class SettingsStore(context: Context) : SettingsSource {
             groqSpeechModel = file.getString("groq_speech_model", null) ?: normal.groqSpeechModel,
             groqCleanupModel = file.getString("groq_cleanup_model", null) ?: normal.groqCleanupModel,
             agreed = file.getBoolean("agreed", normal.agreed),
+            dictated = file.getBoolean("dictated", normal.dictated),
         )
     }
 

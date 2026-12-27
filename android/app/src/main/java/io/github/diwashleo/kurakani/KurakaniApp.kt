@@ -26,7 +26,7 @@ class KurakaniApp : Application() {
         keys = Keys(this)
         settings = SettingsStore(this)
         speech = Speech(keys, settings)
-        dictation = Dictation(this, speech)
+        dictation = Dictation(this, speech) { settings.change { it.copy(dictated = true) } }
         // Reads the word lists now, so that the first dictation does not wait for them.
         thread(name = "word lists", priority = Thread.MIN_PRIORITY) {
             Writing.finish(Writing.fromElevenLabs("नमस्ते"), romanized = true, entries = emptyList())

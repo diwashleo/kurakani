@@ -20,7 +20,7 @@ if str(ROOT) not in sys.path:
     sys.path.insert(0, str(ROOT))
 
 from kurakani import (  # noqa: E402
-    cleanup, dictionary, english_letters, hud_geometry, letters, nepali_cleanup,
+    cleanup, dictionary, english_letters, hud_geometry, letters, names, nepali_cleanup,
     nepali_numbers, repeats, romanize, scribe, vocabulary,
 )
 
@@ -33,6 +33,7 @@ ENTRIES = [
     {"wrong": "don", "right": "Don"}, {"wrong": "ÉLAN", "right": "Elan"},
     {"wrong": "...", "right": "x"}, {"wrong": "", "right": "x"}, {"wrong": "it’s", "right": "It's"},
 ]
+OWN_WORDS = [entry["right"] for entry in ENTRIES]
 PIECES = """
 um uh er erm hmm ER UM uh-huh so well yes no I i i'm i’ll the the a a had had that that very
 apples pears, plums and or 10 5 5:30 p.m. a.m. 1,000 1st 21st twenty five hundred thousand
@@ -46,6 +47,16 @@ stop! why? ... … , . ! ? ; : — – - ( ) (um) "quoted" “curly” it’s it
 মিঠু ਪੰਜਾਬ ગુજરાતી 안녕 привет 你好 مرحبا 😀 👍🏽 µ é ñ ß İ ﬁ ² ½ Ⅷ ٣
 pie torch pie-torch cloud code's cloud cha e mail see plus plus élan
 """.split()
+NAME_PIECES = """
+Weather Meeting Meetings Planned Planning Slowly Parties Don't It’s I'm A I Sarah Sarah's Anisha Ram
+Kathmandu Kathmanduko Pokharama Nepalbata Sitalai Ramle Laptopko laptopsamma officema Single Comma
+Nabil Nepal Bank Hospital School Airport Doctor Sharma South Korea President Google Maps Maps World Cup
+Bill Gates Steve Jobs New York PyTorch Claude Code Code Word Excel Main.py Weather.com @Weather Follow-Up
+Wi-Fi T-Shirt X-Ray R&D Weather/Rain #Meeting e.g. a.m. "Weather “Office” (Office) 'Office' OK WhatsApp
+काठमाडौंको पोखराबाट सीतालाई रामले नेपालसम्म भारतसँग स्कुलमा गिलासको पार्कहरूमा घरमा laptopको Weatherमा
+कस्तो छ भोलि ठूलो को मा । । ? ! . , : ; - … ... 10 5:30 é Écafé Cafés 😀 İstanbul ß
+""".split()
+FORMS = ["", "s", "es", "ed", "ing", "ly", "'s", "n’t", "son"]
 SPACES = (" ",) * 14 + ("  ", "\n", "\n\n", "\t", "\u00a0", "")
 
 
@@ -61,13 +72,13 @@ def corpus() -> list[str]:
     return list(found)
 
 
-def mixtures(count: int, seed: int) -> list[str]:
+def mixtures(count: int, seed: int, pieces: list[str] = PIECES) -> list[str]:
     """The same ones each time."""
     dice = random.Random(seed)
     texts = []
     for _ in range(count):
         size = dice.randint(1, 14)
-        texts.append("".join(dice.choice(PIECES) + dice.choice(SPACES) for _ in range(size)))
+        texts.append("".join(dice.choice(pieces) + dice.choice(SPACES) for _ in range(size)))
     return texts
 
 
@@ -81,7 +92,7 @@ def pipeline(heard: str, clean: bool, romanized: bool) -> str:
                 else cleanup.clean_by_rules(text))
     if romanized and english_letters.has_devanagari(text):
         only = [e for e in ENTRIES if english_letters.has_devanagari(e["wrong"])]
-        text = romanize.by_rules(dictionary.apply_dictionary(text, only)[0])
+        text = romanize.by_rules(dictionary.apply_dictionary(text, only)[0], own_words=OWN_WORDS)
     return dictionary.apply_dictionary(text, ENTRIES)[0]
 
 
@@ -94,6 +105,7 @@ def make() -> dict:
     dice = random.Random(2)
     endings = sorted(romanize._ENDINGS)
     table = english_letters.read_all_words()
+    ordinary = names._known().ordinary
     hint = vocabulary.build_hint([], vocabulary.estimate_tokens)
 
     def each(function, inputs) -> list:
@@ -118,6 +130,13 @@ def make() -> dict:
         "clean_nepali": each(nepali_cleanup.clean_nepali, both),
         "to_digits": each(nepali_numbers.to_digits, both),
         "by_rules": each(romanize.by_rules, both),
+        "names": each(
+            lambda text: romanize.by_rules(text, own_words=OWN_WORDS),
+            mixtures(1200, 3, NAME_PIECES),
+        ),
+        "is_ordinary": each(names.is_ordinary, [
+            word + dice.choice(FORMS) for word in sorted(ordinary)
+        ] + sorted(names._known().names)),
         "spell_word": each(romanize.spell_word, (
             listed
             + [dice.choice(listed) + dice.choice(endings) for _ in range(700)]

@@ -1,0 +1,362 @@
+# Ordinary English words. In Romanized Nepali, Kurakani writes them with a small letter in
+# the middle of a sentence: "kasto cha weather". It also knows the words of the other lists
+# here, and forms such as meetings, planned and slowly.
+#
+# Words that are also names or brands are left out on purpose, such as Will, Mark, May,
+# Rose, Apple, Slack and Python: those keep the letters the speech service has chosen.
+
+# Small words
+the an and or but if so than then that this these those there here where when why how what
+who whom whose which while until unless because since although though however therefore
+whether either neither both each every all any some many much more most few fewer less least
+several other another such same own only just also too very quite rather almost already
+always never ever often sometimes usually maybe perhaps again still yet now soon later
+before after during between among about above across against along around at behind below
+beneath beside besides beyond by down for from in inside into near of off on onto out outside
+over past through throughout to toward towards under up upon with within without via per
+not no yes yeah okay please thanks thank sorry hello hi hey bye goodbye welcome wow oh well
+we you he she it they me him her us them my your his its our their mine yours hers ours theirs
+myself yourself himself herself itself ourselves themselves someone somebody something
+somewhere anyone anybody anything anywhere everyone everybody everything everywhere nobody
+nothing nowhere none one ones as like unlike instead otherwise anyway else even once twice
+together apart away back forward ahead abroad upstairs downstairs indoor outdoor maybe
+is am are was were be been being do does did done doing have has had having can could shall
+should would might must ought cannot can't won't isn't let's gonna wanna
+
+# Numbers, order and amount
+zero two three four five six seven eight nine ten eleven twelve thirteen fourteen fifteen
+sixteen seventeen eighteen nineteen twenty thirty forty fifty sixty seventy eighty ninety
+hundred thousand million billion first second third fourth fifth sixth seventh eighth ninth
+tenth half quarter double triple single pair couple dozen percent percentage total amount
+number numeric digit count average minimum maximum extra enough plenty lot bit piece part
+portion share section whole full empty entire partial rest remaining bunch pack packet set
+series list row column line item
+
+# Verbs
+accept access accuse achieve act adapt add adjust admire admit adopt advise afford agree aim
+allow announce annoy answer apologize apologise appear apply appoint appreciate approach
+approve argue arise arrange arrest arrive ask assign assist assume attach attack attempt attend
+attract avoid award bake balance ban bathe bear beat become beg begin behave believe belong
+bend bet bind bite blame bleed bless blink block blow boil book borrow bother bounce bow break
+breathe breed bring broadcast brush build burn burst bury buy calculate call calm cancel care
+carry carve cast catch cause celebrate change charge chat cheat check cheer chew choose chop
+claim clap clean clear click climb close collapse collect combine come comfort comment commit
+communicate compare compete complain complete concentrate concern conclude confirm confuse
+congratulate connect consider consist construct consult consume contact contain continue
+contribute control convert convince cook cool cope copy correct cost cough cover crack crash
+crawl create cross crush cry cure cut damage dance dare deal debate decide declare decorate
+decrease defeat defend define delay delete deliver demand deny depend describe deserve
+design desire destroy detect determine develop die differ dig disagree disappear disappoint
+discover discuss dislike display distribute disturb dive divide download drag draw dream dress
+drink drop drown dry earn eat edit educate eliminate email embarrass emerge employ enable
+encourage end enjoy enter entertain escape establish estimate evaluate examine exceed exchange
+excite excuse exercise exist expand expect explain explode explore export express extend face
+fail faint fall fear feed feel fight fill find finish fire fit fix float flow fly fold follow
+force forget forgive form forward freeze fry gain gather generate get give glow glue go grab
+grind grow guarantee guard guess guide handle hang happen harm hate heal hear heat help hesitate
+hide hire hit hold hope hug hunt hurry hurt identify ignore imagine implement import impress
+improve include increase indicate influence inform inherit injure insist inspect inspire install
+insult intend interrupt introduce invent invest investigate invite involve iron irritate jog join
+joke judge jump justify keep kick kill kiss kneel knit knock know lack land last laugh launch lay
+lead lean leap learn leave lend let lie lift light limit link listen live load lock look lose love
+lower maintain make manage march marry match matter mean measure meet melt mention mess migrate
+mind miss mix modify monitor mourn move multiply need neglect negotiate nod note notice notify
+obey object observe obtain occupy occur offend offer open operate oppose order organize organise
+overcome owe pack paint park participate pass paste pause pay peel perform permit persuade phone
+pick pinch place plan plant play plead plug point poke pour practice practise pray preach predict
+prefer prepare present preserve press pretend prevent print proceed process produce promise promote
+pronounce propose protect protest prove provide publish pull pump punch punish purchase push put
+qualify quarrel quit race rain raise reach react read realize realise receive recognize recognise
+recommend record recover recycle reduce refer reflect refresh refund refuse regard register regret
+reject relate relax release rely remain remember remind remove renew rent repair repeat replace
+reply report represent request require rescue research reserve reset resign resist resolve respect
+respond restart restore restrict result retire return reveal reverse review reward ride ring rise
+roast rob roll rub ruin rule run rush sail satisfy save say scan scare scatter schedule scold score
+scratch scream scroll search see seek seem select sell send separate serve settle sew shake shape
+shave shelter shift shine shiver shock shoot shop shout show shrink shut sigh sign sing sink sip
+sit skip slap sleep slice slide slip slow smash smell smile smoke snatch sneeze snore solve sort
+sound spare speak spell spend spill spin spit split spoil spread squeeze stand stare start starve
+state stay steal steer step stick sting stir stitch stop store stretch strike strip struggle study
+stumble submit subscribe subtract succeed suck suffer suggest suit supply support suppose surprise
+surrender surround survive suspect suspend swallow swear sweat sweep swell swim swing switch take
+talk tap taste teach tear tease tell tempt tend terrify test text thank think threaten throw tick
+tickle tie tighten touch tour trace trade train transfer transform translate transport trap travel
+treat tremble trick trip trouble trust try tune turn twist type understand undo unite unlock unpack
+update upgrade upload urge use vanish vary view visit vote wait wake walk want warm warn wash waste
+watch water wave wear weave weep weigh whisper whistle win wipe wish withdraw wonder work worry
+wrap wreck write yawn yell zoom
+ate bought broke broken brought built came caught chose chosen dealt drank drawn drew driven drove
+drunk eaten fallen fed fell felt flew flown forgot forgotten fought found froze frozen gave given
+gone got gotten grew grown heard held hid hidden kept knew known laid led left lent lit lost made
+meant met paid ran rode rung said sang sat saw seen sent shook shot showed shown slept sold sought
+spent spoke spoken spun stole stolen stood stuck sung swam taken taught thought threw thrown told
+took tore torn understood woke woken won wore worn wound written wrote
+
+# Describing
+able absent abstract academic acceptable accurate active actual addicted additional adequate
+advanced afraid aggressive alive alone alternative amazing ancient angry annual anonymous anxious
+apparent appropriate artificial ashamed asleep attractive automatic available awake aware awesome
+awful awkward bad basic beautiful beginner best better big bitter black blank blind blue bold boring
+brave brief bright brilliant broad brown busy capable careful careless casual central certain cheap
+cheerful chemical chief childish civil classic classical clever clinical closed cloudy cold colorful
+comfortable commercial common compact competent competitive complex complicated compulsory confident
+confidential conscious consistent constant content continuous convenient conventional corporate
+costly crazy creative critical crowded crucial cruel cultural curious current customary cute daily
+damp dangerous dark dead deaf dear decent deep definite delicate delicious democratic dense dental
+dependent desperate different difficult digital direct dirty disabled distant distinct domestic
+dramatic due dull dusty eager early eastern easy economic economical educational effective efficient
+elderly elected electric electrical electronic elegant eligible emotional enormous environmental
+equal essential eternal ethical ethnic evil exact excellent exciting exclusive exhausted existing
+exotic expensive experienced experimental expert explicit external extreme fair false familiar
+famous fancy fantastic far fashionable fast fat fatal favorite favourite federal female few final
+financial fine firm flat flexible fluent fond foolish foreign formal former fortunate fragile free
+frequent fresh friendly front frozen frustrated functional funny furious future general generous
+gentle genuine giant glad global golden good gorgeous gradual grand grateful great green grey gray
+gross guilty handsome handy happy hard harmful harsh healthy heavy helpful helpless hidden high
+historic historical holy honest horrible hostile hot huge human humble hungry ideal identical
+illegal immediate immense immune impatient important impossible impressive inadequate incorrect
+incredible independent indirect individual industrial inevitable infected informal initial inner
+innocent insecure intact intelligent intense interactive interesting intermediate internal
+international invisible irregular irrelevant jealous joint junior keen key kind large late latest
+lazy legal legitimate liberal light likely limited liquid literary little live lively local logical
+lonely long loose loud lovely low loyal lucky mad magic main major male mandatory manual married
+massive mature mechanical medical medium mental mere mild military minor missing mobile moderate
+modern modest monthly moral multiple municipal musical mutual mysterious narrow nasty national
+native natural naughty neat necessary negative nervous neutral new next nice noisy normal northern
+notable nuclear numerous obvious occasional odd offensive official offline old online open opposite
+optimistic optional oral orange ordinary organic original orthodox outer overall overnight painful
+pale particular passive patient peaceful perfect permanent personal physical pink plain plastic
+pleasant pleased polite political poor popular portable positive possible potential powerful
+practical precious precise pregnant premium presidential previous primary prime primitive private
+probable productive professional profitable prominent proper proud psychological public pure purple
+quick quiet radical random rapid rare raw ready real realistic reasonable recent red regional
+regular related relative relevant reliable religious reluctant remarkable remote residential
+responsible restless rich ridiculous right rigid ripe risky romantic rotten rough round royal rude
+rural sacred sad safe salty satisfied scared scientific secondary secret secure selfish senior
+sensible sensitive serious severe sexual shallow sharp short shy sick significant silent silly
+silver similar simple sincere skilled skinny sleepy slim slippery small smart smooth sober social
+soft solar solid sore sour southern spare special specific spicy spiritual stable stale standard
+steady steep sticky stiff strange strategic strict strong stubborn stupid subsequent substantial
+subtle successful sudden sufficient suitable sunny super superior supreme sure suspicious sweet
+swollen sympathetic systematic talented tall tasty technical temporary tender tense terrible thick
+thin thirsty tidy tight tiny tired top tough toxic traditional tragic transparent tropical true
+typical ugly ultimate unable uncomfortable unconscious unemployed unexpected unfair unfortunate
+unhappy unhealthy uniform unique universal unknown unlikely unnecessary unpleasant unusual upper
+upset urban urgent useful useless usual vague valid valuable various vast verbal vertical viable
+vibrant violent viral virtual visible visual vital vocal voluntary vulnerable warm weak wealthy
+weekly weird western wet white wicked wide wild willing windy wise wonderful wooden worldwide worse
+worst worth worthy wrong yellow yearly young
+
+# How and when
+absolutely accordingly actually approximately basically briefly certainly clearly completely
+constantly correctly currently definitely directly easily especially essentially eventually exactly
+extremely fairly finally fortunately frequently generally gradually hardly highly honestly hopefully
+immediately increasingly indeed initially literally mainly merely mostly nearly necessarily normally
+obviously occasionally originally otherwise particularly possibly practically precisely previously
+primarily probably properly quickly rarely readily really recently regularly relatively seriously
+significantly similarly simply slightly slowly specifically strongly successfully suddenly surely
+totally truly typically unfortunately
+today tonight tomorrow yesterday morning noon afternoon evening night midnight dawn dusk day week
+weekend weekday month year decade century hour minute moment second time date season spring summer
+autumn winter monsoon birthday anniversary holiday vacation festival deadline schedule calendar
+period era age stage phase
+
+# People and family
+adult ancestor artist athlete aunt author baby bachelor boss boy boyfriend bride brother
+businessman businesswoman buyer candidate captain carpenter cashier celebrity champion chef child
+children citizen classmate cleaner client coach colleague consultant contractor cousin crew criminal
+crowd customer dad dancer daughter dealer dentist designer developer director doctor driver
+economist editor electrician employee employer engineer entrepreneur expert family fan farmer father
+fellow fiance fiancee fighter firefighter foreigner founder friend gang gardener genius gentleman
+girl girlfriend graduate grandfather grandmother grandson granddaughter grandpa grandma groom guardian
+guest guy hero host housewife human husband immigrant infant inspector instructor investor
+journalist judge kid king labour labor landlord lady lawyer leader lecturer listener lover maid
+mama man manager mayor mechanic member men merchant messenger minister mom mother mum musician
+neighbor neighbour nephew newborn niece nurse officer official operator opponent owner painter
+papa parent participant partner passenger patient people person philosopher photographer physician
+pilot player plumber poet police politician prime president priest principal prisoner producer
+professor programmer publisher pupil queen reader receptionist refugee relative reporter
+representative researcher resident rider rival sailor salesman scholar scientist secretary seller
+servant shopkeeper singer sir sister soldier son speaker specialist spectator staff stranger student
+supervisor supplier surgeon survivor tailor teacher teenager tenant thief tourist trader trainer
+translator traveler traveller twin uncle user vendor victim villager visitor volunteer voter waiter
+waitress widow wife winner witness woman women worker writer youth
+
+# Body and health
+allergy ankle appetite arm artery asthma back bandage beard belly bladder blood body bone brain
+breast breath bruise cancer cheek chest chin cold cough covid cramp dehydration diabetes diagnosis
+diarrhea diet disease disorder dizzy dose drug ear elbow emergency epidemic exercise eye eyebrow
+face fever finger fingerprint fist flu foot feet forehead fracture gland hair hand head headache
+health heart heel height hip hospital hygiene illness immunity infection injury insomnia insulin
+intestine itch jaw joint kidney knee leg lip liver lung medicine migraine mouth muscle nail neck
+nerve nose nutrition operation organ overdose pain palm pandemic paralysis pill pneumonia pregnancy
+prescription pressure pulse rash recovery remedy rib scar shoulder sickness skeleton skin skull
+sleep spine stomach stool stress stroke sugar surgery swelling symptom syringe tablet therapy
+thigh throat thumb tissue toe tongue tooth teeth treatment tumor ulcer urine vaccine vein virus
+vitamin voice vomit waist weight wrist wound
+
+# Food and home
+almond apron bakery bamboo banana barley basin basket bathroom batter beans bed bedroom bedsheet
+beef beverage biscuit blade blanket bottle bowl box bread breakfast broccoli broom brush bucket
+bulb butter button cabbage cabinet cake candle candy carpet carrot cauliflower ceiling cereal chair
+cheese cherry chicken chili chilli chips chocolate cloth clothes coconut coffee comb cookie corn
+corridor couch cream cucumber cup cupboard curd curtain curry cushion dessert detergent dinner dish
+door drawer duck egg eggplant fan faucet fireplace fish floor flour food fork fridge fruit furniture
+garage garden garlic ginger glass grain grape gravy grocery guava hammer handle honey household ice
+ingredient jam jug juice kettle keychain kitchen knife ladder ladle lamb lamp laundry leftovers
+lemon lentil lettuce light lime lunch mango mat mattress meal meat menu milk mirror mop mug mushroom
+mustard mutton napkin needle noodle nut oil onion oven pan pantry pasta peach peanut pear peas
+pepper pickle pillow pineapple pipe pizza plate plum pork porridge pot potato pumpkin quilt radish
+recipe refrigerator rice roof room rope rug salad salt sandwich sauce sausage scissors seafood
+shelf shower sink snack soap sofa soup spice spinach spoon stairs steak stove strawberry straw
+supper syrup table tea thread tile toast toilet tomato toothbrush toothpaste towel toy trash tray
+turmeric umbrella utensil vegetable vegetarian vinegar wall wardrobe watermelon wheat window wine
+yard yogurt
+
+# Clothes and things
+album bag ball balloon band bangle battery bead bell belt bicycle bike board boat bomb boot bottle
+bracelet bullet camera cap card cart cash chain coat coin collar cooler cosmetics costume cotton
+crown dagger diary diamond doll dress drum earring envelope equipment fabric fashion flag flute
+frame gadget gift glove gold guitar gun hat helmet hook instrument iron item jacket jeans jewelry
+jewellery kite lace leather lens lipstick lock locker luggage machine magnet makeup mask matches
+medal metal microphone money necklace newspaper notebook novel ornament package painting pants
+paper parcel pen pencil perfume photo photograph picture plastic pocket poster powder purse puzzle
+racket raincoat razor ribbon ring rod rubber ruler sandal scale scarf screw shampoo sheet shirt
+shoe shorts sketch skirt sleeve slipper sock souvenir spectacles stamp statue sticker stone string
+suitcase sunglasses sweater sword tape textile thermometer ticket tool torch trophy trousers trunk
+uniform vase vehicle wallet wheel whistle wire wood wool zipper
+
+# Nature and weather
+air animal ant atmosphere avalanche beach bear bee bird branch breeze bug bush butterfly calf camel
+cat cave chicken cliff climate cloud coast cow crocodile crop crow cyclone deer desert dew dirt dog
+donkey drought dust eagle earth earthquake eclipse elephant erosion farm feather fern field fire
+flood flower fog forecast forest fox frog fungus gas glacier goat goose grass gravity ground hail
+hay heat hen herb hill horizon horse humidity insect island jungle kitten lake lamb landslide leaf
+leaves lightning lion lizard mist monkey moon mosquito moss mountain mouse mud nature nest ocean owl
+ox parrot peak pebble pig pigeon plain planet plant pollen pollution pond puppy rabbit rain rainbow
+rainfall rat ray river rock root sand scenery sea seed shade sheep shore sky smog snake snow snowfall
+soil species spider star storm stream sun sunlight sunrise sunset swamp temperature thunder thunderstorm
+tide tiger tornado tree trekking tsunami valley vapor volcano water waterfall weather weed whale
+wildlife wind wing wolf worm zone
+
+# Places and travel
+accommodation address aeroplane airplane airport alley apartment area arrival avenue balcony bank
+barrier basement border boundary bridge building bus bypass cab cabin cafe camp campus capital car
+castle cemetery center centre church cinema city clinic college corner cottage country countryside
+county court crossing customs deck departure destination direction distance district dock downtown
+elevator embassy engine entrance escalator exit factory fare ferry flight footpath fuel gallery gate
+gym hall harbor helicopter highway home hostel hotel house hut inn intersection jail jeep journey
+junction laboratory lane lawn library lobby location lodge lorry mall map market metro mosque
+motorbike motorcycle municipality museum neighborhood neighbourhood palace park parking parlour path
+pavement petrol pharmacy pier platform playground plot pole pool port post prison province railway
+region reservation restaurant restroom road route sanctuary school scooter seat shop shuttle sidewalk
+signal site space spot square stadium station street suburb subway supermarket taxi temple terminal
+territory theater theatre tower town track traffic trail train transit tunnel university van venue
+village visa warehouse ward way workshop world zebra zoo
+
+# Work, money and law
+ability account accountant accounting achievement act action activity advance advantage advertisement
+advice agenda agency agent agreement allowance ambition analysis analyst application appointment
+approval arrangement asset assignment assistance assistant association attendance attorney auction
+audit authority background bankruptcy bargain base basis beginning behavior behaviour benefit bid
+bill bond bonus branch brand bribe broker budget bureau business campaign capacity career case
+category cause ceremony certificate challenge chance charity check cheque chairman circumstance
+claim clause code collaboration commerce commission commitment committee community company
+comparison compensation competition complaint compliance concept condition conference confidence
+conflict congress consequence consumer contract contribution cooperation copyright corporation
+corruption council courage creation credit crime crisis criticism currency debt decision decline
+defense degree delegate delivery democracy department deposit development difference difficulty
+dimension discipline discount discussion disaster dispute dividend division document donation
+draft duty economy education effect efficiency effort election element employment energy enquiry
+enterprise environment equality error estate evaluation event evidence exam examination example
+exception excuse executive exhibition existence expense experience experiment expiry explanation
+export extension facility fact factor failure fault feature fee feedback figure file finance fine
+focus formula foundation freedom function fund gap goal goods government growth guideline habit
+headquarters history honor honour hope idea identity image impact import improvement incident income
+increment independence industry inflation information infrastructure initiative innovation inquiry
+insurance intention interest internship interview introduction inventory investment invoice
+involvement issue job justice knowledge law lawsuit lease legislation lesson level liability license
+licence loan logistics loss management manner margin marketing mass material maximum meeting
+membership memory merger message method mission mistake model mortgage motivation movement
+negotiation network news notice objective obligation occasion occupation offer office operation
+opinion opportunity option organization organisation outcome output overtime ownership panel
+paperwork parliament party patent payment payroll penalty pension performance permission permit
+personality perspective petition philosophy plan plenty policy politics population position
+possession possibility poverty power practice presentation prevention price pride priority privacy
+privilege prize problem procedure product production profession profile profit program programme
+progress project promotion proof property proposal prospect protection purpose qualification quality
+quantity question quota rate ratio reality reason receipt recession recognition recommendation
+reference reform registration regulation rejection relation relationship religion remittance reminder
+reputation requirement resignation resolution resource response responsibility resume retail
+retirement revenue revolution rights risk role routine salary sale sanction satisfaction scale
+scandal scheme scholarship scope sector security seminar sense service session settlement shareholder
+shift shortage significance situation size skill society solution source specification speech speed
+sponsor stability standard startup statement statistics status stock strategy strength strike
+structure struggle style subject subsidy success suggestion summary summit supply survey system
+talent target tariff task tax team technique technology tendency tender term theory threat title
+topic tourism trade tradition training transaction transition trend trial turnover union unit vacancy
+value venture version victory violation violence vision wage wealth welfare wholesale workforce
+workplace
+
+# School, science and media
+academy acid alphabet angle answer architecture article assembly atom audience audio biology blog
+book bookstore broadcast calculator cartoon cell chapter character chart chemistry chess circle
+class classroom column comedy comic competition composition concert conversation course culture curve
+data debate definition degree dictionary diploma discovery documentary drama drawing editor electricity
+encyclopedia engineering entertainment episode equation essay exam experiment expression fiction film
+finals folk formula fraction game genre geography geometry grade grammar graph headline homework
+horror hypothesis idiom illustration interview invention joke journal kindergarten language lecture
+length lesson letter literature logic lyrics magazine magnet mathematics math maths matter measurement
+media mineral molecule movie music mystery myth noun nursery observation orchestra oxygen page
+paragraph passage pattern phrase physics pixel poem poetry pressure principle pronunciation proverb
+psychology quiz quotation radiation radio reading referee remark research rhyme rhythm satellite
+scene scholarship science script semester sentence sequence shape singing song spelling sport square
+statistics story studio subject syllabus symbol syllable telescope television test textbook theme
+thesis triangle tuition tutorial universe variety verb verse video vocabulary volume width word
+
+# Phones and computers
+algorithm alarm alert android app application archive attachment audio authentication backend backup
+bandwidth battery blog bluetooth bookmark broadband browser browsing bug button cable cache calculator
+call caller camera caption channel charger chat chatbot chip click clipboard cloud code coding
+command comment compiler component computer configuration connection connectivity content cookie
+copy cursor cyber dashboard data database debug default demo deploy deployment desktop device digital
+directory disk display document domain download draft emoji encryption error ethernet export extension
+feature feed file filter firewall firmware flash folder follower font footage format forum framework
+frontend function gallery gamer gaming gigabyte group hack hacker hardware hashtag headphone
+headphones headset homepage hosting hotspot icon image inbox input install installation intelligence
+interface internet keyboard keyword laptop layout link livestream login logout loop malware
+maintenance megabyte memory menu message messaging microphone mobile modem module monitor mouse
+multimedia network notification offline online output page password payload pendrive phishing phone
+photo platform playlist plugin podcast popup post printer privacy processor profile program
+programming prompt protocol query recharge recording reel refresh reminder repository reply reset
+ringtone robot router scan scanner screen screenshot script scroll sensor server settings setup
+smartphone smartwatch software spam speaker storage story streaming subscriber subscription swipe
+sync syntax tab tablet tag template text timeline timer touchscreen tracking troubleshooting
+tutorial typing uninstall update upload url username variable verification video virus voicemail
+volume wallpaper webcam webinar webpage website widget wifi wireless workflow
+
+# Feelings, sport and the rest
+accident adventure affair affection amusement anger anxiety applause argument arrow aspect
+assumption attack attention attitude attraction awareness battle beauty belief bench blessing
+boredom bottom boxing burden canal celebration charm choice coincidence combination comfort
+companion compassion compliment compromise confusion connection consideration contest context
+contrast corner courtesy cricket criteria crossword curiosity curse cycle cycling danger darkness
+deal death defeat depth depression desire despair destiny detail determination devotion dignity
+disagreement disappointment disgust distraction doubt dream edge ego embarrassment emotion empathy
+encouragement end enemy enthusiasm envy excitement expectation exposure extent fairness fame fantasy
+fate favor favour fight fitness football forgiveness fortune friendship frustration fun funeral
+generation gesture gossip gratitude greed grief grip guess guilt gymnastics happiness hatred hell
+heritage hobby hockey honesty horror hostility humor humour hunger imagination impression impulse
+influence insight inspiration instance instinct instruction invitation jealousy jersey joy justice
+kindness laughter layer leadership league leisure liberty life lifestyle lives loneliness loyalty
+luck luxury marathon marriage massage match maturity meaning mercy middle miracle misery mood motion
+motive murder necessity noise nonsense north opening opposition origin pace panic paradise passion
+patience peace penalty personality picnic pity pleasure plot politeness praise prayer prejudice
+presence preparation pressure proposal punishment pursuit rage reaction recreation reflection regret
+relief respect revenge rhythm ritual rugby running sacrifice sadness scope selection sensation
+shadow shame side silence sin skiing smile soccer sorrow soul south spirit stamina stadium
+strength stupidity surprise suspense swimming sympathy talent tears teamwork temper temptation tennis
+tension terror thing thought thrill tiredness tournament toss touch trace tradition tragedy trap
+treasure treaty trouble trust truth understanding unity upcoming urge vibe victory viewpoint virtue
+volleyball vow war weakness weapon wedding west east whistle wicket willingness wisdom workout worship
+wrestling yoga youth zeal

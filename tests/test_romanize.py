@@ -13,8 +13,10 @@ from kurakani import romanize, scribe
 from kurakani.config import Config, ConfigError, load_config
 from kurakani.dictionary import Dictionary
 from kurakani.english_letters import has_devanagari
+from kurakani.names import is_ordinary
 from kurakani.nepali_numbers import NUMBERS
 from kurakani.romanize import CASUAL, Words, by_rules, convert, spell_word
+from kurakani.shared import RULES
 
 
 class Rules(unittest.TestCase):
@@ -49,14 +51,86 @@ class Rules(unittest.TestCase):
         })
 
     def test_names_get_a_capital_letter(self):
-        self.check({"काठमाडौँमा": "Kathmanduma", "सुनिताले": "Sunitale", "प्रकाश": "prakash"})
+        self.check({"काठमाडौँ": "Kathmandu", "सुनिता": "Sunita", "प्रकाश": "prakash"})
 
     def test_a_space_after_english_words(self):
         self.check({
             "होस्टलको मेसमा चिकन": "hostel ko mess ma chicken",
             "पिरामिडहरूमा": "pyramid haruma", "चर्चको चर्चा": "church ko charcha",
-            "जापानको": "Japan ko", "घरमा": "gharma",
+            "जापानको": "Japan ko",
         })
+
+    def test_postpositions_after_names_are_words_of_their_own(self):
+        self.check({
+            "काठमाडौंको": "Kathmandu ko", "काठमाडौँमा": "Kathmandu ma", "सुनिताले": "Sunita le",
+            "सीतालाई": "Sita lai", "पोखराबाट": "Pokhara bata", "हरिसँग": "Hari sanga",
+            "नेपालसम्म": "Nepal samma", "Kathmanduको": "Kathmandu ko",
+        })
+
+    def test_postpositions_after_english_words_are_words_of_their_own(self):
+        self.check({
+            "laptopको": "laptop ko", "officeमा": "office ma", "managerले": "manager le",
+            "teamलाई": "team lai", "bankबाट": "bank bata", "clientसँग": "client sanga",
+            "meetingसम्म": "meeting samma",
+        })
+        for heard, written in (("ल्यापटपको", "laptop ko"), ("अफिसमा", "office ma")):
+            self.assertEqual(by_rules(scribe.in_english_letters(heard)), written)
+
+    def test_postpositions_that_are_already_in_english_letters(self):
+        self.check({
+            "Kathmanduko": "Kathmandu ko", "Pokharama": "Pokhara ma", "Sitale": "Sita le",
+            "Nepalsamma": "Nepal samma", "Laptopko": "Laptop ko", "officebata": "office bata",
+        })
+        for word in ("single", "Single", "comma", "handle", "Sample", "drama", "Tokyo", "Oscarko",
+                     "Kathmanduko.com", "@Nepalko"):
+            with self.subTest(word):
+                self.assertEqual(by_rules(word), word)
+
+    def test_postpositions_stay_on_nepali_words(self):
+        self.check({
+            "घरमा": "gharma", "हामीलाई": "hamilai", "मान्छेले": "manchele", "गाउँबाट": "gaubata",
+            "साथीसँग": "sathisanga", "आजसम्म": "aajasamma", "आजको": "aajako",
+        })
+
+    def test_no_capital_letter_inside_a_sentence(self):
+        self.check({
+            "kasto cha Weather Kathmanduko?": "kasto cha weather Kathmandu ko?",
+            "कस्तो छ Weather काठमाडौंको?": "kasto cha weather Kathmandu ko?",
+            "भोलि Meeting छ, Report पठाऊ": "bholi meeting cha, report pathau",
+            "मेरो Meetings Cancelled भयो": "mero meetings cancelled bhayo",
+            "त्यो Don't भन्यो": "tyo don't bhanyo", "एउटा T-Shirt": "euta T-shirt",
+        })
+
+    def test_a_sentence_can_start_with_a_capital_letter(self):
+        self.check({
+            "Weather कस्तो छ? Meeting छ। Report छ\nOffice": "Weather kasto cha? Meeting cha. Report cha\nOffice",
+            "उनले भने “Weather राम्रो छ”": "unle bhane “Weather ramro cha”",
+        })
+
+    def test_names_and_brands_keep_their_capital_letters(self):
+        for text in ("म Sarah Google Samsung WhatsApp PDF Monday English I'm OK",
+                     "म Nabil Bank Patan Hospital", "म Google Maps New York World Cup Bill Gates",
+                     "म Doctor Sharma South Korea", "म Main.py @Weather #Meeting Weather.com",
+                     "म Word Excel Teams"):
+            with self.subTest(ascii(text)):
+                self.assertEqual(by_rules(text), "ma" + text[1:])
+        self.check({
+            "Sita Hospital गइन्": "Sita hospital gain", "काठमाडौंको Bank": "Kathmandu ko bank",
+            "त्यो Doctor South Bill": "tyo doctor south bill",
+        })
+
+    def test_words_of_the_dictionary_keep_their_capital_letters(self):
+        text = "यो Daily Report हो, Report"
+        self.assertEqual(by_rules(text), "yo daily report ho, report")
+        self.assertEqual(by_rules(text, own_words=["Daily Report", " "]), "yo Daily Report ho, report")
+
+    def test_ordinary_words(self):
+        for word in ("weather", "Meetings", "planned", "Parties", "slowly", "doesn’t", "boxes"):
+            self.assertTrue(is_ordinary(word), word)
+        for word in ("James", "Sarah", "Samsung", "Ahmed", "Emily", "Word", "Friday", "Ram"):
+            self.assertFalse(is_ordinary(word), word)
+        for name in (name for names in RULES["expected_words"].values() for name in names):
+            self.assertFalse(is_ordinary(name), name)
 
     def test_numbers_become_digits(self):
         self.check({
@@ -179,6 +253,12 @@ class Dictating(test_app.AppHarness):
         self.begin([("cha", "chha"), ("भोलि", "पर्सि")], write_nepali_as="romanized")
         self.dictate()
         self.assertEqual(self.injector.pasted, ["parsi meeting chha."])
+
+    def test_words_of_the_dictionary_keep_their_capital_letters(self):
+        self.fake.answer = {"text": "मेरो Daily Report काठमाडौंको Office मा छ"}
+        self.begin([("dayly", "Daily Report")], write_nepali_as="romanized")
+        self.dictate()
+        self.assertEqual(self.injector.pasted, ["mero Daily Report Kathmandu ko office ma cha"])
 
     def test_changing_it_works_at_once(self):
         self.begin(write_nepali_as="devanagari")

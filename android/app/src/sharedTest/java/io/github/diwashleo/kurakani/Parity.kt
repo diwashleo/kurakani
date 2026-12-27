@@ -8,6 +8,7 @@ import io.github.diwashleo.kurakani.text.EnglishLetters
 import io.github.diwashleo.kurakani.text.Entry
 import io.github.diwashleo.kurakani.text.Guard
 import io.github.diwashleo.kurakani.text.Letters
+import io.github.diwashleo.kurakani.text.Names
 import io.github.diwashleo.kurakani.text.NepaliCleanup
 import io.github.diwashleo.kurakani.text.NepaliNumbers
 import io.github.diwashleo.kurakani.text.Repeats
@@ -57,7 +58,9 @@ abstract class Parity {
     @Test fun englishCleanup() = same("clean_by_rules", 1000, EnglishCleanup::clean)
     @Test fun nepaliCleanup() = same("clean_nepali", 1000, NepaliCleanup::clean)
     @Test fun nepaliNumbers() = same("to_digits", 1000, NepaliNumbers::toDigits)
-    @Test fun romanized() = same("by_rules", 1000, Romanize::byRules)
+    @Test fun romanized() = same("by_rules", 1000) { Romanize.byRules(it) }
+    @Test fun namesAndCapitals() = same("names", 1000) { Romanize.byRules(it, entries.map(Entry::right)) }
+    @Test fun ordinaryWords() = same("is_ordinary", 4000, Names::isOrdinary)
     @Test fun romanizedWords() = same("spell_word", 4000, Romanize::spellWord)
     @Test fun englishWords() = same("in_english_letters", 2000, EnglishLetters::inEnglishLetters)
     @Test fun nepaliLetters() = same("to_nepali_letters", 1000, Letters::toNepaliLetters)

@@ -8,6 +8,7 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ColumnScope
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -76,8 +77,15 @@ fun SetupPage(modifier: Modifier, onKeys: () -> Unit, onTry: () -> Unit) {
         if (done.all { it }) {
             Block {
                 Text("Kurakani is ready.", style = MaterialTheme.typography.titleMedium)
-                Dim("Tap a text field in any app. When the keyboard opens, tap the bubble and speak.")
-                Button(onTry) { Text("Try it here first") }
+                if (settings.dictated) {
+                    Text("Open WhatsApp, Messenger or any app, tap a text field and tap the bubble.")
+                    OutlinedButton(onTry, contentPadding = PaddingValues(horizontal = 14.dp, vertical = 4.dp)) {
+                        Text("Try it again", style = MaterialTheme.typography.labelMedium)
+                    }
+                } else {
+                    Dim("Tap a text field in any app. When the keyboard opens, tap the bubble and speak.")
+                    Button(onTry) { Text("Try it here first") }
+                }
             }
         } else {
             Dim("${done.count { it }} of ${done.size} steps done. Then you can speak instead of typing, in any app.")

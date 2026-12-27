@@ -1002,7 +1002,7 @@ class App:
         hide_in_file(text)
         if self._config.write_nepali_as == "romanized" and has_devanagari(text):
             text = self._dictionary.correct(text, only_devanagari=True)
-            text = romanize.convert(text)
+            text = romanize.convert(text, self._dictionary.right_words())
             hide_in_file(text)
         text = self._dictionary.correct(text)
         hide_in_file(text)

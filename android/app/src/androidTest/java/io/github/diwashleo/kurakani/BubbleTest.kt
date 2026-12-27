@@ -24,8 +24,10 @@ import io.github.diwashleo.kurakani.audio.Recording
 import io.github.diwashleo.kurakani.bubble.KurakaniService
 import io.github.diwashleo.kurakani.data.Service
 import io.github.diwashleo.kurakani.data.Settings
+import io.github.diwashleo.kurakani.data.SettingsStore
 import io.github.diwashleo.kurakani.speech.ElevenLabs
 import io.github.diwashleo.kurakani.speech.Groq
+import io.github.diwashleo.kurakani.ui.MainActivity
 import okhttp3.mockwebserver.Dispatcher
 import okhttp3.mockwebserver.MockResponse
 import okhttp3.mockwebserver.MockWebServer
@@ -150,6 +152,7 @@ class BubbleTest {
         Thread.sleep(500)
         picture("3-working")
         waitFor("the text") { textOf("message") == "namaste meeting" }
+        waitFor("the first success to be remembered") { app.settings.now.dictated }
         waitForBubble("speak")
         picture("4-typed")
         // The next words do not stick to the last ones.
@@ -159,6 +162,42 @@ class BubbleTest {
         waitFor("the second text") { textOf("message") == "namaste meeting bholi" }
         device.pressBack()
         waitFor("the bubble to go") { bubble("speak") == null }
+    }
+
+    @Test fun setupCardAfterTheFirstDictation() {
+        val next = "Open WhatsApp, Messenger or any app, tap a text field and tap the bubble."
+        fun openSetup() = app.startActivity(MainActivity.open(app, Message.Page.SETUP))
+        openSetup()
+        waitFor("the card before") { device.hasObject(By.text("Try it here first")) }
+        assertFalse(device.hasObject(By.text("Try it again")))
+        assertFalse(device.hasObject(By.text(next)))
+        picture("7-card-before")
+        // Nothing was heard, so this is not a success yet.
+        heard = ""
+        device.findObject(By.text("Try it here first")).click()
+        speakInTheApp()
+        waitFor("nothing heard") { device.hasObject(By.textStartsWith("Nothing was heard")) }
+        assertFalse(app.settings.now.dictated)
+        heard = "नमस्ते"
+        speakInTheApp()
+        waitFor("the words in the app") { device.hasObject(By.text("namaste")) }
+        openSetup()
+        waitFor("the card afterwards") { device.hasObject(By.text("Try it again")) }
+        assertTrue(device.hasObject(By.text("Kurakani is ready.")))
+        assertTrue(device.hasObject(By.text(next)))
+        assertFalse(device.hasObject(By.text("Try it here first")))
+        picture("8-card-after")
+        assertTrue("It is not saved", SettingsStore(app).now.dictated)
+        device.findObject(By.text("Try it again")).click()
+        waitFor("the page to try it") { device.hasObject(By.text("Speak")) }
+        device.findObject(By.text("Clear")).click()
+    }
+
+    private fun speakInTheApp() {
+        for (button in listOf("Speak", "Stop")) {
+            waitFor(button) { device.hasObject(By.text(button)) }
+            device.findObject(By.text(button)).click()
+        }
     }
 
     @Test fun holdWhileSpeaking() {
@@ -238,6 +277,7 @@ class BubbleTest {
         open("message")
         waitForBubble("speak").click()
         waitFor("the message") { device.hasObject(By.textContains("Add your ElevenLabs or Groq key first")) }
+        assertFalse(app.settings.now.dictated)
         picture("6-no-key")
         device.findObject(By.textContains("Add your ElevenLabs")).click()
         assertNotNull(device.wait(Until.findObject(By.text("ElevenLabs key")), 10_000))

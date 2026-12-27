@@ -17,7 +17,7 @@ object Writing {
         if (romanized && EnglishLetters.hasDevanagari(text)) {
             // Entries for words in Devanagari would no longer be found afterwards.
             text = Dictionary.apply(text, entries.filter { EnglishLetters.hasDevanagari(it.wrong) })
-            text = Romanize.byRules(text)
+            text = Romanize.byRules(text, entries.map { it.right })
         }
         return Dictionary.apply(text, entries)
     }

@@ -24,7 +24,9 @@ data class Message(val text: String, val page: Page? = null) {
  * One dictation after the other: idle, listening, processing, idle. Used by the bubble and by
  * the test area of the app. Only for the main thread.
  */
-class Dictation(private val context: Context, private val speech: Speech) {
+class Dictation(
+    private val context: Context, private val speech: Speech, private val onSuccess: () -> Unit = {},
+) {
     enum class State { IDLE, LISTENING, PROCESSING }
 
     /** Who started it, and gets the result. */
@@ -110,7 +112,10 @@ class Dictation(private val context: Context, private val speech: Speech) {
             main.post {
                 owner = null
                 _state.value = State.IDLE
-                if (written.text.isNotEmpty()) client?.onText(written.text)
+                if (written.text.isNotEmpty()) {
+                    client?.onText(written.text)
+                    onSuccess()
+                }
                 message?.let { client?.onMessage(it) }
             }
         }

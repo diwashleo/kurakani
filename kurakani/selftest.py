@@ -98,8 +98,8 @@ def check_english_letters():
 def check_roman_letters():
     from .romanize import Words, by_rules
 
-    text = by_rules("भोलि meeting छ।")
-    assert text == "bholi meeting cha.", ascii(text)
+    text = by_rules("भोलि काठमाडौंमा Meeting छ।")
+    assert text == "bholi Kathmandu ma meeting cha.", ascii(text)
     return f"{len(Words().exact)} Nepali words"
 
 

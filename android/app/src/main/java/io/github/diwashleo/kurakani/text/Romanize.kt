@@ -48,9 +48,13 @@ object Romanize {
 
     private val words by lazy { Words() }
 
-    /** Every Nepali word in Roman letters, and numbers in digits. Leaves the rest alone. */
-    fun byRules(text: String): String =
-        NepaliNumbers.toDigits(plainSigns(text)).replace(devanagariWord) { spellWord(it.value) }
+    /** Every Nepali word in Roman letters, and numbers in digits. English words only change
+     * their first letter: see Names. */
+    fun byRules(text: String, ownWords: List<String> = emptyList()): String {
+        val roman = NepaliNumbers.toDigits(plainSigns(EnglishLetters.separateEndings(text)))
+            .replace(devanagariWord) { spellWord(it.value) }
+        return Names.smallLettersInside(Names.separatePostpositions(roman), ownWords)
+    }
 
     fun spellWord(word: String): String {
         val roman = roman(normal(word))
@@ -89,8 +93,9 @@ object Romanize {
             val stem = word.dropLast(ending.length)
             if (stem.length > 1 && stem.last() != HALANT) {
                 val start = roman(stem)
-                // "mess ma", as with English words in English letters: "Zoom ma".
-                val space = if (start.startsWith("+") && " " !in start) " " else ""
+                // "mess ma" and "Kathmandu ma", as with English words in English letters:
+                // "Zoom ma". But "gharma", and "file haruma".
+                val space = if (start[0] in "^+" && " " !in start) " " else ""
                 return start + space + roman
             }
         }

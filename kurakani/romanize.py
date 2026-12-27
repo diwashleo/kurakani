@@ -2,7 +2,7 @@
 
 Each Nepali word is looked up in a list of common words with their usual spellings (in
 shared/word_lists), and rules spell all others. It happens on this computer, takes less
-than a millisecond, and leaves English words, the order and the punctuation alone.
+than a millisecond, and leaves the order and the punctuation alone.
 Spoken numbers become digits (nepali_numbers.py).
 Groq was tried for this, and was right less often.
 """
@@ -12,10 +12,13 @@ import logging
 import re
 import time
 import unicodedata
+from collections.abc import Iterable
 from dataclasses import dataclass
 from pathlib import Path
 
+from .english_letters import separate_endings
 from .logs import CONSOLE_ONLY
+from .names import separate_postpositions, small_letters_inside
 from .nepali_numbers import to_digits
 from .shared import RULES, WORD_LISTS
 
@@ -223,8 +226,9 @@ def _roman(word: str, words: Words) -> str:
         stem = word[: -len(ending)]
         if word.endswith(ending) and len(stem) > 1 and stem[-1] != _HALANT:
             stem = _roman(stem, words)
-            # "mess ma", as with English words in English letters: "Zoom ma".
-            space = " " if stem.startswith("+") and " " not in stem else ""
+            # "mess ma" and "Kathmandu ma", as with English words in English letters:
+            # "Zoom ma". But "gharma", and "file haruma".
+            space = " " if stem[0] in "^+" and " " not in stem else ""
             return stem + space + roman
     if word.startswith("न") and len(word) > 3:
         rest = words.exact.get(word[1:], "+")
@@ -251,19 +255,21 @@ def _plain_signs(text: str) -> str:
     return re.sub("[।॥]+", ".", text)
 
 
-def by_rules(text: str, style: Style = CASUAL) -> str:
-    """The text with every Nepali word in Roman letters, and numbers in digits. Leaves
-    everything else alone."""
-    return _DEVANAGARI_WORD.sub(
-        lambda match: spell_word(match.group(), style), to_digits(_plain_signs(text))
+def by_rules(text: str, style: Style = CASUAL, own_words: Iterable[str] = ()) -> str:
+    """The text with every Nepali word in Roman letters, and numbers in digits. English
+    words only change their first letter: see names.py."""
+    text = _DEVANAGARI_WORD.sub(
+        lambda match: spell_word(match.group(), style),
+        to_digits(_plain_signs(separate_endings(text))),
     )
+    return small_letters_inside(separate_postpositions(text), own_words)
 
 
-def convert(text: str) -> str:
+def convert(text: str, own_words: Iterable[str] = ()) -> str:
     """by_rules() for a dictation. Never raises: at worst, the text stays as it is."""
     started = time.perf_counter()
     try:
-        result = by_rules(text)
+        result = by_rules(text, own_words=own_words)
     except Exception:
         log.exception("Could not write the Nepali in Roman letters")
         return text
