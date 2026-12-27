@@ -132,7 +132,7 @@ fun SetupPage(modifier: Modifier, onTry: () -> Unit) {
     key?.let { KeySheet(app, it) { key = null } }
     if (restricted) Sheet("If the setting is grey", { restricted = false }) { RestrictedSheetContent { Access.openAppInfo(context) } }
     if (battery) {
-        Sheet("Keep the bubble there", { battery = false }) {
+        Sheet("Keep the bubble running", { battery = false }) {
             var maker by rememberSaveable { mutableStateOf(Maker.ofThisPhone()) }
             BatterySheetContent(
                 maker, onMaker = { maker = it }, onOpen = { Access.openAppInfo(context) },
@@ -178,7 +178,7 @@ fun SetupScreen(
         Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
             Dim(
                 if (missing == listOf(Step.BATTERY)) "The bubble works now. One last tip, so that it stays."
-                else "Then you can speak instead of typing, in any app."
+                else "A few steps, and you can speak instead of typing."
             )
             LinearProgressIndicator(
                 { done.size / count.toFloat() }, Modifier.fillMaxWidth().clearAndSetSemantics {},
@@ -204,7 +204,17 @@ fun SetupScreen(
 @Composable
 private fun StepCard(step: Step, first: Boolean, stopped: Boolean, restricted: Boolean, actions: SetupActions) {
     Panel {
-        Column(Modifier.padding(SPACE), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+        val link = when (step) {
+            Step.KEY -> "I only speak English" to actions.onEnglishOnly
+            Step.OVERLAY, Step.ACCESSIBILITY -> if (first && restricted) "The setting is grey?" to actions.onRestricted else null
+            Step.BATTERY -> "Skip this" to actions.onSkipBattery
+            Step.MICROPHONE -> null
+        }
+        Column(
+            // A link has space around it already.
+            Modifier.padding(start = SPACE, end = SPACE, top = SPACE, bottom = if (link == null) SPACE else 4.dp),
+            verticalArrangement = Arrangement.spacedBy(12.dp),
+        ) {
             Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
                 Text(step.title, style = MaterialTheme.typography.titleMedium)
                 Dim(step.why)
@@ -222,16 +232,9 @@ private fun StepCard(step: Step, first: Boolean, stopped: Boolean, restricted: B
             val wide = Modifier.fillMaxWidth()
             // Red leads to the next thing to do.
             if (first) MainButton(text, wide) { actions.onStep(step) } else QuietButton(text, wide) { actions.onStep(step) }
-            when (step) {
-                Step.KEY -> Link("I only speak English", actions.onEnglishOnly)
-                Step.MICROPHONE -> if (first) Dim("If no question appears, tap Permissions and then Microphone on the page that opens.")
-                Step.OVERLAY -> if (restricted) Link("The setting is grey?", actions.onRestricted)
-                Step.ACCESSIBILITY -> {
-                    if (first) Dim("Tap Kurakani in the list. On some phones it is under Installed apps or Downloaded apps.")
-                    if (restricted) Link("The setting is grey?", actions.onRestricted)
-                }
-                Step.BATTERY -> Link("Skip this", actions.onSkipBattery)
-            }
+            if (first && step == Step.MICROPHONE) Dim("If no question appears, tap Permissions and then Microphone on the page that opens.")
+            if (first && step == Step.ACCESSIBILITY) Dim("Tap Kurakani in the list. On some phones it is under Installed apps or Downloaded apps.")
+            if (link != null) Link(link.first, link.second)
         }
     }
 }
@@ -347,6 +350,7 @@ fun AccessibilityDisclosure(onAgree: () -> Unit, onDecline: () -> Unit) {
                 Text("If you do not agree, you can still try dictation inside the Kurakani app.")
             }
         },
+        containerColor = MaterialTheme.colorScheme.surfaceContainerLow,
         confirmButton = { MainButton("I agree", onClick = onAgree) },
         dismissButton = { TextButton(onDecline, Modifier.heightIn(min = 48.dp)) { Text("No, thanks") } },
     )

@@ -13,6 +13,7 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.selection.toggleable
 import androidx.compose.foundation.verticalScroll
@@ -29,6 +30,8 @@ import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
@@ -38,11 +41,23 @@ import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import io.github.diwashleo.kurakani.R
 
 /** The distance between things, and from the edges. */
 val SPACE = 16.dp
+
+/** How far rows stay away from the edges of what they are in. A sheet has its own margin. */
+private val LocalRowInset = staticCompositionLocalOf { SPACE }
+
+/** Whether the user has chosen letters so large that not much fits next to each other. */
+val largeLetters: Boolean
+    @Composable get() = LocalDensity.current.fontScale > 1.2f
+
+/** For a control next to its title, or as wide as the row if it is below it. */
+@Composable
+fun Modifier.controlWidth(normal: Dp): Modifier = if (largeLetters) fillMaxWidth() else width(normal)
 
 @Composable
 fun Page(
@@ -94,11 +109,11 @@ fun SettingRow(
     title: String, line: String?, modifier: Modifier = Modifier, onClick: (() -> Unit)? = null,
     before: @Composable (() -> Unit)? = null, wide: Boolean = false, control: @Composable RowScope.() -> Unit = {},
 ) {
-    val below = wide && LocalDensity.current.fontScale > 1.2f
+    val below = wide && largeLetters
     Row(
         modifier.fillMaxWidth()
             .then(if (onClick != null) Modifier.clickable(role = Role.Button, onClick = onClick) else Modifier)
-            .heightIn(min = 64.dp).padding(horizontal = SPACE, vertical = 12.dp),
+            .heightIn(min = 64.dp).padding(horizontal = LocalRowInset.current, vertical = 12.dp),
         verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(SPACE),
     ) {
         before?.invoke()
@@ -119,7 +134,9 @@ fun SwitchRow(title: String, line: String, on: Boolean, onChange: (Boolean) -> U
 }
 
 @Composable
-fun RowDivider() = HorizontalDivider(Modifier.padding(horizontal = SPACE), color = MaterialTheme.colorScheme.outlineVariant)
+fun RowDivider() = HorizontalDivider(
+    Modifier.padding(horizontal = LocalRowInset.current), color = MaterialTheme.colorScheme.outlineVariant,
+)
 
 @Composable
 fun Dim(text: String, modifier: Modifier = Modifier, textAlign: TextAlign? = null) {
@@ -176,7 +193,7 @@ fun Sheet(title: String, onClose: () -> Unit, content: @Composable ColumnScope.(
             verticalArrangement = Arrangement.spacedBy(SPACE),
         ) {
             Text(title, Modifier.semantics { heading() }, style = MaterialTheme.typography.titleLarge)
-            content()
+            CompositionLocalProvider(LocalRowInset provides 0.dp) { content() }
         }
     }
 }

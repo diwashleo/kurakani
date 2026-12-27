@@ -181,7 +181,9 @@ fun KeySheetContent(
         val entering = state != KeyState.CONNECTED || changing
         if (entering) {
             if (state == KeyState.NOT_ADDED) Text(about.steps)
-            QuietButton("Get a free key", Modifier.fillMaxWidth()) { onOpen(about.page) }
+            // Red leads to the next thing to do: first get a key, then save it.
+            if (typed.isBlank()) MainButton("Get a free key", Modifier.fillMaxWidth()) { onOpen(about.page) }
+            else QuietButton("Get a free key", Modifier.fillMaxWidth()) { onOpen(about.page) }
             OutlinedTextField(
                 typed, onType, Modifier.fillMaxWidth(), singleLine = true, enabled = !testing,
                 label = { Text("Your key") }, visualTransformation = PasswordVisualTransformation(),

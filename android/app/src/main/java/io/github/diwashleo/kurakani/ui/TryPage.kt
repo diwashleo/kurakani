@@ -208,7 +208,7 @@ private fun SpeakButton(state: Dictation.State, size: Dp, onClick: () -> Unit, b
             if (idle) {
                 Icon(painterResource(R.drawable.ic_mic), contentDescription = null, Modifier.size(size * 0.4f), tint = accents.onRed)
             } else {
-                Box(Modifier.size(size * 0.76f, size * 0.76f * SoundBars.HEIGHT / SoundBars.WIDTH)) { bars() }
+                Box(Modifier.size(size * 0.6f)) { bars() }
             }
         }
     }
@@ -231,17 +231,22 @@ private fun MovingBars(app: KurakaniApp, state: Dictation.State) {
     Bars(if (listening) voice else SoundBars.settle(voice, (now - since) / 1000.0), listening)
 }
 
-/** The same bars as in the bubble, as wide as there is room. */
+/** The newest bars of the bubble, as wide as there is room. */
 @Composable
 fun Bars(reaches: List<Double>, listening: Boolean) {
     Canvas(Modifier.fillMaxSize()) {
-        val unit = size.width / SoundBars.WIDTH
-        for (bar in SoundBars.bars(reaches, listening)) {
-            val width = bar.width.toFloat() * unit
+        val bars = SoundBars.bars(reaches, listening).takeLast(SHOWN)
+        val left = bars.first().x - bars.first().width / 2
+        val unit = size.width / (bars.last().x + bars.last().width / 2 - left)
+        for (bar in bars) {
+            val width = bar.width * unit
+            val height = (bar.bottom - bar.top) * unit
             drawRoundRect(
-                Color(bar.color), Offset(bar.x.toFloat() * unit - width / 2, bar.top.toFloat() * unit),
-                Size(width, (bar.bottom - bar.top).toFloat() * unit), CornerRadius(width / 2),
+                Color(bar.color), Offset(((bar.x - left) * unit - width / 2).toFloat(), ((size.height - height) / 2).toFloat()),
+                Size(width.toFloat(), height.toFloat()), CornerRadius(width.toFloat() / 2),
             )
         }
     }
 }
+
+private const val SHOWN = 11

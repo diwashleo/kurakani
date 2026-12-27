@@ -68,15 +68,21 @@ class PicturesTest {
     private fun show(content: @Composable () -> Unit) = compose.setContent { KurakaniTheme(dark, content) }
 
     private fun picture(name: String) {
-        for (mode in listOf("light", "dark")) {
+        val different = listOf("light", "dark").mapNotNull { mode ->
             dark = mode == "dark"
             compose.waitForIdle()
-            captureScreenRoboImage(
-                "src/test/pictures/$name-$mode.png",
-                // Letters may be drawn a tiny bit differently on another computer.
-                RoborazziOptions(compareOptions = RoborazziOptions.CompareOptions(changeThreshold = 0.002f)),
-            )
+            try {
+                captureScreenRoboImage(
+                    "src/test/pictures/$name-$mode.png",
+                    // Letters may be drawn a tiny bit differently on another computer.
+                    RoborazziOptions(compareOptions = RoborazziOptions.CompareOptions(changeThreshold = 0.002f)),
+                )
+                null
+            } catch (error: AssertionError) {
+                error // after both pictures
+            }
         }
+        different.firstOrNull()?.let { throw it }
     }
 
     private fun page(name: String, tab: Tab, content: @Composable (Modifier) -> Unit) {
@@ -118,10 +124,10 @@ class PicturesTest {
 
     @Test fun review() = sheet("setup-7-review", "Permissions", Tab.SETUP) { ReviewSheetContent(Step.entries.toSet() - Step.BATTERY) }
 
-    @Test fun battery() = sheet("setup-8-battery", "Keep the bubble there", Tab.SETUP) { BatterySheetContent(Maker.XIAOMI) }
+    @Test fun battery() = sheet("setup-8-battery", "Keep the bubble running", Tab.SETUP) { BatterySheetContent(Maker.XIAOMI) }
 
     @Test fun otherPhones() =
-        sheet("setup-9-phones", "Keep the bubble there", Tab.SETUP) { BatterySheetContent(Maker.XIAOMI, choosing = true) }
+        sheet("setup-9-phones", "Keep the bubble running", Tab.SETUP) { BatterySheetContent(Maker.XIAOMI, choosing = true) }
 
     @Test fun restricted() = sheet("setup-a-grey", "If the setting is grey", Tab.SETUP) { RestrictedSheetContent() }
 
@@ -180,7 +186,7 @@ class PicturesTest {
     @Test @Config(qualifiers = "+h1620dp")
     fun settingsChanged() = page("settings-2-changed", Tab.SETTINGS) { OtherSettings(it) }
 
-    @Test @Config(qualifiers = "+w360dp-h2100dp", fontScale = 1.5f)
+    @Test @Config(qualifiers = "+w360dp-h2360dp", fontScale = 1.5f)
     fun settingsInLargeLetters() = page("settings-3-large-letters", Tab.SETTINGS) { OtherSettings(it) }
 
     @Test fun privacy() {

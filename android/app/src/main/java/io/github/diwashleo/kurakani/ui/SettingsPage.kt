@@ -12,7 +12,6 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.relocation.BringIntoViewRequester
 import androidx.compose.foundation.relocation.bringIntoViewRequester
 import androidx.compose.foundation.rememberScrollState
@@ -161,7 +160,7 @@ fun SettingsScreen(
                 )
             }
             RowDivider()
-            SwitchRow("Clean up my text", "Removes \"um\" and \"uh\" and fixes punctuation", settings.cleanUp) { on ->
+            SwitchRow("Clean up my text", "Fixes commas and removes \"um\"", settings.cleanUp) { on ->
                 onChange { it.copy(cleanUp = on) }
             }
             RowDivider()
@@ -173,7 +172,7 @@ fun SettingsScreen(
             SettingRow("Size", "Drag to change it", wide = true) {
                 Slider(
                     settings.bubbleSize, { size -> onChange { it.copy(bubbleSize = size) } },
-                    Modifier.width(168.dp).semantics { contentDescription = "Size of the bubble" },
+                    Modifier.controlWidth(168.dp).semantics { contentDescription = "Size of the bubble" },
                     valueRange = SMALLEST..LARGEST, steps = 7,
                 )
             }
@@ -191,7 +190,7 @@ fun SettingsScreen(
             KeyRow(Service.GROQ, "Optional: faster English and cleanup", keys, onKey)
         }
         Section("Dictionary") {
-            SettingRow("Your words", "Names and words that come out wrong", onClick = onDictionary) {
+            SettingRow("Your words", "Names that come out wrong", onClick = onDictionary) {
                 val count = settings.dictionary.size
                 Status(if (count == 1) "1 word" else "$count words", null, MaterialTheme.colorScheme.onSurfaceVariant)
             }
@@ -212,11 +211,15 @@ fun SettingsScreen(
 
 @Composable
 private fun Styles(romanized: Boolean, onChoose: (Boolean) -> Unit) {
-    SingleChoiceSegmentedButtonRow(Modifier.width(204.dp)) {
+    SingleChoiceSegmentedButtonRow(Modifier.controlWidth(204.dp)) {
         listOf("Romanized" to true, "नेपाली" to false).forEachIndexed { i, (name, value) ->
             SegmentedButton(
                 romanized == value, { onChoose(value) }, SegmentedButtonDefaults.itemShape(i, 2),
                 Modifier.height(48.dp), icon = {},
+                colors = SegmentedButtonDefaults.colors(
+                    activeContainerColor = MaterialTheme.colorScheme.primary,
+                    activeContentColor = MaterialTheme.colorScheme.onPrimary,
+                ),
             ) { Text(name, maxLines = 1, softWrap = false) }
         }
     }
@@ -260,7 +263,7 @@ private fun BubblePreview(size: Float) {
 
 @Composable
 private fun KeyRow(service: Service, line: String, keys: Map<Service, KeyState>, onKey: (Service) -> Unit) {
-    SettingRow(service.title, line, onClick = { onKey(service) }) { KeyStatus(keys.getValue(service)) }
+    SettingRow(service.title, line, onClick = { onKey(service) }, wide = true) { KeyStatus(keys.getValue(service)) }
 }
 
 /** On the right of a row that opens something, with what there is now. */

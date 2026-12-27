@@ -157,11 +157,13 @@ class ScreensTest {
         find("PyTorch")
     }
 
-    private fun leaveTheDictionary() = repeat(3) { // the first time may only close the keyboard
-        if (!device.hasObject(By.text("Add a word"))) return
-        device.pressBack()
-        device.waitForIdle()
-        Thread.sleep(700)
+    private fun leaveTheDictionary() {
+        repeat(3) { // the first time may only close the keyboard
+            if (!device.hasObject(By.text("Add a word"))) return
+            device.pressBack()
+            device.waitForIdle()
+            Thread.sleep(700)
+        }
     }
 
     @Test fun keySheet() {
