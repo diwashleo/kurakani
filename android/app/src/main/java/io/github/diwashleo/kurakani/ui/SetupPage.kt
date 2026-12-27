@@ -51,13 +51,12 @@ enum class Step(val title: String, val why: String) {
     MICROPHONE("Microphone", "Lets Kurakani hear you, only while the bubble shows that it is listening."),
     OVERLAY("Display over other apps", "Lets Kurakani show its small bubble above your keyboard."),
     ACCESSIBILITY("Accessibility", "Lets Kurakani see that you are in a text field, and type what you said there."),
-    BATTERY("Battery", "Some phones close apps to save battery, and then the bubble disappears. This keeps it there."),
 }
 
 /** What can be tapped on the page. */
 class SetupActions(
     val onStep: (Step) -> Unit = {}, val onEnglishOnly: () -> Unit = {}, val onBlocked: (Step) -> Unit = {},
-    val onSkipBattery: () -> Unit = {}, val onTry: () -> Unit = {}, val onReview: () -> Unit = {}, val onResume: () -> Unit = {},
+    val onDisappears: () -> Unit = {}, val onTry: () -> Unit = {}, val onReview: () -> Unit = {}, val onResume: () -> Unit = {},
 )
 
 @Composable
@@ -81,7 +80,7 @@ fun SetupPage(modifier: Modifier, onTry: () -> Unit) {
     val settings by app.settings.all.collectAsStateWithLifecycle()
     var asking by rememberSaveable { mutableStateOf(false) }
     var key by rememberSaveable { mutableStateOf<Service?>(null) }
-    var battery by rememberSaveable { mutableStateOf(false) }
+    var disappears by rememberSaveable { mutableStateOf(false) }
     val mayBeBlocked = remember { Access.mayBeRestricted(context) }
     // Android does not tell whether it blocks a setting. But who went there and comes back without it may need help.
     var tried by rememberSaveable { mutableStateOf(emptySet<Step>()) }
@@ -99,7 +98,6 @@ fun SetupPage(modifier: Modifier, onTry: () -> Unit) {
         addAll(allowed)
         if (keys.isNotEmpty()) add(Step.KEY)
         if (stopped) remove(Step.ACCESSIBILITY)
-        if (settings.batterySeen) add(Step.BATTERY)
     }
     LaunchedEffect(done) { if (blocked in done) blocked = null }
 
@@ -117,7 +115,6 @@ fun SetupPage(modifier: Modifier, onTry: () -> Unit) {
             Access.openOverlay(context)
         }
         Step.ACCESSIBILITY -> if (settings.agreed) openAccessibility() else asking = true
-        Step.BATTERY -> battery = true
     }
 
     SetupScreen(
@@ -128,7 +125,7 @@ fun SetupPage(modifier: Modifier, onTry: () -> Unit) {
             onStep = ::open,
             onEnglishOnly = { key = Service.GROQ },
             onBlocked = { blocked = it },
-            onSkipBattery = { app.settings.change { it.copy(batterySeen = true) } },
+            onDisappears = { disappears = true },
             onTry = onTry,
             onReview = { reviewing = true },
             onResume = { app.settings.change { it.copy(pausedUntil = 0) } },
@@ -152,17 +149,10 @@ fun SetupPage(modifier: Modifier, onTry: () -> Unit) {
             )
         }
     }
-    if (battery) {
-        Sheet("Keep the bubble running", { battery = false }) {
+    if (disappears) {
+        Sheet("If the bubble disappears", { disappears = false }) {
             var maker by rememberSaveable { mutableStateOf(Maker.ofThisPhone()) }
-            BatterySheetContent(
-                maker, onMaker = { maker = it }, onOpen = { Access.openAppInfo(context) },
-                onList = { Access.openBattery(context) },
-                onDone = {
-                    battery = false
-                    app.settings.change { it.copy(batterySeen = true) }
-                },
-            )
+            DisappearsSheetContent(maker, onMaker = { maker = it }, onOpen = { Access.openAppInfo(context) })
         }
     }
     if (asking) {
@@ -181,7 +171,6 @@ private fun allowedNow(context: android.content.Context): Set<Step> = buildSet {
     if (Access.microphone(context)) add(Step.MICROPHONE)
     if (Access.overlay(context)) add(Step.OVERLAY)
     if (Access.accessibility(context)) add(Step.ACCESSIBILITY)
-    if (Access.battery(context)) add(Step.BATTERY)
 }
 
 @Composable
@@ -197,17 +186,14 @@ fun SetupScreen(
     Page("Set up Kurakani", modifier) {
         val count = Step.entries.size
         Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
-            Dim(
-                if (missing == listOf(Step.BATTERY)) "The bubble works now. One last tip, so that it stays."
-                else "A few steps, and you can speak instead of typing."
-            )
+            Dim("A few steps, and you can speak instead of typing.")
             LinearProgressIndicator(
                 { done.size / count.toFloat() }, Modifier.fillMaxWidth().clearAndSetSemantics {},
                 trackColor = MaterialTheme.colorScheme.surfaceContainerHighest, drawStopIndicator = {},
             )
             Dim("${done.size} of $count done")
         }
-        for (step in missing) StepCard(step, first = step == missing.first(), stopped, mayBeBlocked, step in tried, actions)
+        for (step in missing) StepCard(step, first = step == missing.first(), stopped, mayBeBlocked, step in tried, dictated, actions)
         if (done.isNotEmpty()) {
             Section("Done") {
                 Step.entries.filter { it in done }.forEachIndexed { i, step ->
@@ -224,15 +210,17 @@ fun SetupScreen(
 
 @Composable
 private fun StepCard(
-    step: Step, first: Boolean, stopped: Boolean, mayBeBlocked: Boolean, tried: Boolean, actions: SetupActions,
+    step: Step, first: Boolean, stopped: Boolean, mayBeBlocked: Boolean, tried: Boolean, dictated: Boolean,
+    actions: SetupActions,
 ) {
     Panel {
-        val link = when (step) {
-            Step.KEY -> "I only speak English" to actions.onEnglishOnly
-            Step.OVERLAY, Step.ACCESSIBILITY ->
-                if (first && mayBeBlocked && !tried) "The switch is grey or blocked?" to { actions.onBlocked(step) } else null
-            Step.BATTERY -> "Skip this" to actions.onSkipBattery
-            Step.MICROPHONE -> null
+        val link = when {
+            step == Step.KEY -> "I only speak English" to actions.onEnglishOnly
+            step == Step.MICROPHONE -> null
+            // It was on before, so Android does not block it. Some phones turn it off by themselves.
+            step == Step.ACCESSIBILITY && (stopped || dictated) -> "It keeps turning off?" to actions.onDisappears
+            first && mayBeBlocked && !tried -> "The switch is grey or blocked?" to { actions.onBlocked(step) }
+            else -> null
         }
         Column(
             // A link has space around it already.
@@ -251,7 +239,6 @@ private fun StepCard(
                 Step.MICROPHONE -> "Allow the microphone"
                 Step.OVERLAY -> "Allow the bubble"
                 Step.ACCESSIBILITY -> "Turn it on"
-                Step.BATTERY -> "Show me how"
             }
             val wide = Modifier.fillMaxWidth()
             if (tried) {
@@ -296,7 +283,10 @@ private fun ColumnScope.AllSet(dictated: Boolean, pausedUntil: String?, actions:
             else MainButton("Try it here first", Modifier.fillMaxWidth(), onClick = actions.onTry)
         }
     }
-    Link("Review permissions", actions.onReview)
+    Column(Modifier.fillMaxWidth()) {
+        Link("The bubble disappears?", actions.onDisappears)
+        Link("Review permissions", actions.onReview)
+    }
 }
 
 @Composable
@@ -327,10 +317,10 @@ fun ReviewSheetContent(done: Set<Step>, onStep: (Step) -> Unit = {}) {
     }
 }
 
+/** Only for those who need it: most phones leave Kurakani alone. */
 @Composable
-fun BatterySheetContent(
+fun DisappearsSheetContent(
     maker: Maker, choosing: Boolean = false, onMaker: (Maker) -> Unit = {}, onOpen: () -> Unit = {},
-    onList: () -> Unit = {}, onDone: () -> Unit = {},
 ) {
     var others by rememberSaveable { mutableStateOf(choosing) }
     if (others) {
@@ -346,15 +336,13 @@ fun BatterySheetContent(
         }
         return
     }
-    Dim("For ${maker.title}. The names can differ a little on your phone.")
-    maker.steps.forEachIndexed { i, step -> Numbered(i + 1, step) }
-    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+    Dim("Some phones close apps to save battery. If the bubble always comes back, you do not need this.")
+    Numbered(1, "Open App info with the button below.")
+    maker.steps.forEachIndexed { i, step -> Numbered(i + 2, step) }
+    Dim("Your phone: ${maker.title}. Names can differ. If you cannot find one of them, leave it out.")
+    Column {
         MainButton("Open App info", Modifier.fillMaxWidth(), onClick = onOpen)
-        QuietButton("I have done this", Modifier.fillMaxWidth(), onClick = onDone)
-        Row(Modifier.fillMaxWidth(), Arrangement.SpaceEvenly) {
-            TextButton({ others = true }, Modifier.heightIn(min = 48.dp)) { Text("I have another phone") }
-            TextButton(onList, Modifier.heightIn(min = 48.dp)) { Text("Battery list") }
-        }
+        Link("I have another phone") { others = true }
     }
 }
 

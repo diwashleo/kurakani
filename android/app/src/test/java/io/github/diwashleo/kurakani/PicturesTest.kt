@@ -26,9 +26,9 @@ import io.github.diwashleo.kurakani.data.Settings
 import io.github.diwashleo.kurakani.text.Entry
 import io.github.diwashleo.kurakani.ui.AccessibilityDisclosure
 import io.github.diwashleo.kurakani.ui.Bars
-import io.github.diwashleo.kurakani.ui.BatterySheetContent
 import io.github.diwashleo.kurakani.ui.BlockedSheetContent
 import io.github.diwashleo.kurakani.ui.DictionaryScreen
+import io.github.diwashleo.kurakani.ui.DisappearsSheetContent
 import io.github.diwashleo.kurakani.ui.EntrySheetContent
 import io.github.diwashleo.kurakani.ui.Frame
 import io.github.diwashleo.kurakani.ui.KeySheetContent
@@ -119,19 +119,18 @@ class PicturesTest {
     @Test @Config(qualifiers = "+h900dp")
     fun setupStopped() = page("setup-3-stopped", Tab.SETUP) { Setup(Step.entries.toSet() - Step.ACCESSIBILITY, it, stopped = true) }
 
-    @Test fun setupBattery() = page("setup-4-last", Tab.SETUP) { Setup(Step.entries.toSet() - Step.BATTERY, it) }
-
     @Test fun allSet() = page("setup-5-all-set", Tab.SETUP) { Setup(Step.entries.toSet(), it) }
 
     @Test fun allSetAndPaused() =
         page("setup-6-all-set-paused", Tab.SETUP) { Setup(Step.entries.toSet(), it, dictated = true, paused = "14:35") }
 
-    @Test fun review() = sheet("setup-7-review", "Permissions", Tab.SETUP) { ReviewSheetContent(Step.entries.toSet() - Step.BATTERY) }
+    @Test fun review() = sheet("setup-7-review", "Permissions", Tab.SETUP) { ReviewSheetContent(Step.entries.toSet() - Step.OVERLAY) }
 
-    @Test fun battery() = sheet("setup-8-battery", "Keep the bubble running", Tab.SETUP) { BatterySheetContent(Maker.XIAOMI) }
+    @Test fun disappears() =
+        sheet("setup-8-disappears", "If the bubble disappears", Tab.SETUP) { DisappearsSheetContent(Maker.XIAOMI) }
 
     @Test fun otherPhones() =
-        sheet("setup-9-phones", "Keep the bubble running", Tab.SETUP) { BatterySheetContent(Maker.XIAOMI, choosing = true) }
+        sheet("setup-9-phones", "If the bubble disappears", Tab.SETUP) { DisappearsSheetContent(Maker.XIAOMI, choosing = true) }
 
     @Test fun blocked() = sheet("setup-a-blocked", "If Android blocks it", Tab.SETUP) { BlockedSheetContent(Step.OVERLAY) }
 

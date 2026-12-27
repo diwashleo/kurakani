@@ -73,7 +73,7 @@ class BubbleTest {
         app.speech.elevenLabs = ElevenLabs(app.keys) { at }
         app.speech.groq = Groq(app.keys, app.settings) { at }
         app.keys.save(Service.ELEVENLABS, "sk_made_up")
-        app.settings.change { Settings(bubbleSize = 1f, batterySeen = true) }
+        app.settings.change { Settings(bubbleSize = 1f) }
         app.dictation.newRecorder = ::PretendVoice
 
         shell("pm grant ${app.packageName} android.permission.RECORD_AUDIO")

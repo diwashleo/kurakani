@@ -34,8 +34,6 @@ data class Settings(
     val pausedUntil: Long = 0,
     /** The services that refused their key the last time. */
     val refusedKeys: Set<Service> = emptySet(),
-    /** Whether the user has seen to the battery, or does not want to. */
-    val batterySeen: Boolean = false,
 ) {
     /** Milliseconds until the bubble comes back. A clock that was changed cannot make it longer. */
     fun pauseLeft(now: Long = System.currentTimeMillis()): Long = (pausedUntil - now).takeIf { it in 1..PAUSE_MS } ?: 0
@@ -78,7 +76,6 @@ class SettingsStore(context: Context) : SettingsSource {
             putBoolean("dictated", new.dictated)
             putLong("paused_until", new.pausedUntil)
             putStringSet("refused_keys", new.refusedKeys.map { it.name }.toSet())
-            putBoolean("battery_seen", new.batterySeen)
         }
     }
 
@@ -99,7 +96,6 @@ class SettingsStore(context: Context) : SettingsSource {
             pausedUntil = file.getLong("paused_until", normal.pausedUntil),
             refusedKeys = file.getStringSet("refused_keys", null).orEmpty()
                 .mapNotNull { name -> Service.entries.find { it.name == name } }.toSet(),
-            batterySeen = file.getBoolean("battery_seen", normal.batterySeen),
         )
     }
 

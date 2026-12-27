@@ -9,7 +9,6 @@ import android.content.pm.PackageInstaller
 import android.content.pm.PackageManager
 import android.net.Uri
 import android.os.Build
-import android.os.PowerManager
 import android.provider.Settings
 import io.github.diwashleo.kurakani.bubble.KurakaniService
 import io.github.diwashleo.kurakani.kurakani
@@ -28,9 +27,6 @@ object Access {
             .orEmpty().split(':').any { ComponentName.unflattenFromString(it) == own }
     }
 
-    fun battery(context: Context): Boolean =
-        context.getSystemService(PowerManager::class.java).isIgnoringBatteryOptimizations(context.packageName)
-
     fun allDone(context: Context): Boolean = microphone(context) && overlay(context) && accessibility(context) &&
         context.kurakani.keys.saved.value.isNotEmpty()
 
@@ -48,8 +44,6 @@ object Access {
 
     fun openAccessibility(context: Context) = open(context, Intent(Settings.ACTION_ACCESSIBILITY_SETTINGS))
 
-    fun openBattery(context: Context) = open(context, Intent(Settings.ACTION_IGNORE_BATTERY_OPTIMIZATION_SETTINGS))
-
     fun openWeb(context: Context, address: String) = open(context, Intent(Intent.ACTION_VIEW, Uri.parse(address)))
 
     private fun open(context: Context, intent: Intent) {
@@ -62,47 +56,19 @@ object Access {
     }
 }
 
-/** How a maker of phones calls the setting that lets an app keep running. */
+/** How a maker of phones calls the settings that let an app keep running, on the page App info. */
 enum class Maker(val title: String, private val names: List<String>, val steps: List<String>) {
-    SAMSUNG(
-        "Samsung", listOf("samsung"),
-        listOf(
-            "Open Settings > Battery > Background usage limits.",
-            "Open \"Never auto sleeping apps\", tap + and add Kurakani.",
-            "Then Settings > Apps > Kurakani > Battery, and choose Unrestricted.",
-        ),
-    ),
+    SAMSUNG("Samsung", listOf("samsung"), listOf("Tap Battery, and choose Unrestricted.")),
     XIAOMI(
         "Xiaomi, Redmi, POCO", listOf("xiaomi", "redmi", "poco"),
-        listOf(
-            "Hold the Kurakani icon and open App info.",
-            "Turn on Autostart (or Background autostart).",
-            "Open Battery saver and choose No restrictions.",
-            "Open Other permissions and allow \"Display pop-up windows while running in the background\".",
-        ),
+        listOf("Turn on Autostart, also called Background autostart.", "Tap Battery saver, and choose No restrictions."),
     ),
-    VIVO(
-        "Vivo, iQOO", listOf("vivo", "iqoo"),
-        listOf(
-            "Open Settings > Battery > Background power consumption management.",
-            "Choose Kurakani and then \"Don't restrict background power usage\".",
-            "Open Settings > Apps > Autostart (or Permission management > Autostart) and turn on Kurakani.",
-        ),
-    ),
+    VIVO("Vivo, iQOO", listOf("vivo", "iqoo"), listOf("Tap Battery, and allow background use.", "Turn on Autostart, if it is there.")),
     OPPO(
         "Oppo, Realme, OnePlus", listOf("oppo", "realme", "oneplus"),
-        listOf(
-            "Open Settings > Apps > App management > Kurakani > Battery usage.",
-            "Turn on \"Allow background activity\" and \"Allow auto launch\".",
-        ),
+        listOf("Tap Battery usage.", "Turn on \"Allow background activity\" and \"Allow auto launch\"."),
     ),
-    STOCK(
-        "Other phones (Pixel, Motorola, Nokia...)", emptyList(),
-        listOf(
-            "Open Settings > Apps > Kurakani > App battery usage (or Battery).",
-            "Choose Unrestricted.",
-        ),
-    );
+    STOCK("Other phones (Pixel, Motorola, Nokia...)", emptyList(), listOf("Tap App battery usage (or Battery), and choose Unrestricted."));
 
     companion object {
         fun ofThisPhone(): Maker {
