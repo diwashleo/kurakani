@@ -138,7 +138,7 @@ class PicturesTest {
     @Test fun accessibilityBlocked() =
         sheet("setup-c-blocked-accessibility", "If Android blocks it", Tab.SETUP) { BlockedSheetContent(Step.ACCESSIBILITY) }
 
-    @Test @Config(qualifiers = "+h1050dp")
+    @Test @Config(qualifiers = "+h1270dp")
     fun setupTried() = page("setup-d-tried", Tab.SETUP) {
         Setup(setOf(Step.KEY, Step.MICROPHONE), it, tried = setOf(Step.OVERLAY, Step.ACCESSIBILITY))
     }

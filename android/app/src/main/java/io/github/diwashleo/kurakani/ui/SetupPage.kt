@@ -258,13 +258,15 @@ private fun StepCard(
                 Result("Not on yet. Was the switch grey, or did Android say \"Restricted setting\"?", false)
                 val help = "Show me how to allow it"
                 if (first) MainButton(help, wide) { actions.onBlocked(step) } else QuietButton(help, wide) { actions.onBlocked(step) }
-                Link("Try again") { actions.onStep(step) }
             } else {
                 // Red leads to the next thing to do.
                 if (first) MainButton(text, wide) { actions.onStep(step) } else QuietButton(text, wide) { actions.onStep(step) }
                 if (first && step == Step.MICROPHONE) Dim("If no question appears, tap Permissions and then Microphone on the page that opens.")
-                if (first && step == Step.ACCESSIBILITY) Dim("Tap Kurakani in the list. On some phones it is under Installed apps or Downloaded apps.")
             }
+            if (step == Step.ACCESSIBILITY && (first || tried)) {
+                Dim("Tap Kurakani in the list. On some phones it is under Installed apps or Downloaded apps.")
+            }
+            if (tried) Link("Try again") { actions.onStep(step) }
             if (link != null) Link(link.first, link.second)
         }
     }
@@ -362,7 +364,7 @@ fun BatterySheetContent(
 fun BlockedSheetContent(step: Step, onAppInfo: () -> Unit = {}, onAgain: () -> Unit = {}, onAccessibility: () -> Unit = {}) {
     Dim("Android first blocks this for apps that are not from Google Play. You only need to allow it once.")
     Numbered(1, "Open App info with the button below.")
-    Numbered(2, "Tap ⋮ at the top right, then \"Allow restricted settings\". No ⋮? Look at the bottom of the page.")
+    Numbered(2, "Tap the three dots ⋮ at the top right, then \"Allow restricted settings\". On some phones it is at the bottom of the page.")
     Numbered(3, "Come back here, and try again.")
     Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
         MainButton("Open App info", Modifier.fillMaxWidth(), onClick = onAppInfo)
@@ -372,7 +374,7 @@ fun BlockedSheetContent(step: Step, onAppInfo: () -> Unit = {}, onAgain: () -> U
     Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
         Text("\"Allow restricted settings\" is not there?", style = MaterialTheme.typography.titleMedium)
         Dim(
-            "It only appears after Android has blocked the Accessibility switch. " +
+            "On many phones it only appears after Android has blocked the Accessibility switch. " +
                 (if (step == Step.ACCESSIBILITY) "Tap Try again" else "Open Accessibility") +
                 ", tap Kurakani and its switch, and close the message. Then open App info again."
         )
