@@ -15,6 +15,9 @@ import io.github.diwashleo.kurakani.bubble.KurakaniService
 import io.github.diwashleo.kurakani.data.Service
 import io.github.diwashleo.kurakani.data.Settings
 import io.github.diwashleo.kurakani.ui.MainActivity
+import java.util.concurrent.CountDownLatch
+import java.util.concurrent.TimeUnit
+import kotlin.concurrent.thread
 import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -45,9 +48,19 @@ class ScreensTest {
         device.pressHome()
     }
 
-    private fun shell(command: String) = instrumentation
-        .getUiAutomation(UiAutomation.FLAG_DONT_SUPPRESS_ACCESSIBILITY_SERVICES).executeShellCommand(command)
-        .let { ParcelFileDescriptor.AutoCloseInputStream(it).use { out -> out.readBytes() } }
+    /** Fails and says which command it was, instead of waiting for ever. */
+    private fun shell(command: String) {
+        val done = CountDownLatch(1)
+        thread(isDaemon = true, name = "shell") {
+            runCatching {
+                instrumentation.getUiAutomation(UiAutomation.FLAG_DONT_SUPPRESS_ACCESSIBILITY_SERVICES)
+                    .executeShellCommand(command)
+                    .let { ParcelFileDescriptor.AutoCloseInputStream(it).use { out -> out.readBytes() } }
+                done.countDown()
+            }
+        }
+        assertTrue("No answer to: $command", done.await(60, TimeUnit.SECONDS))
+    }
 
     private fun picture(name: String) {
         device.waitForIdle()
@@ -58,10 +71,13 @@ class ScreensTest {
     /** Again if the way to the home screen was still going on. */
     private fun open(page: Message.Page) {
         repeat(3) {
-            shell("am start -W -n ${app.packageName}/${MainActivity::class.java.name} -f 0x14000000 --es page ${page.name}")
+            // Without -W, which can wait for ever if the colors change while the app opens.
+            shell("am start -n ${app.packageName}/${MainActivity::class.java.name} -f 0x14000000 --es page ${page.name}")
             device.waitForIdle()
-            Thread.sleep(500)
-            if (device.hasObject(By.pkg(app.packageName).text("Try it"))) return
+            if (device.wait(Until.hasObject(By.pkg(app.packageName).text("Try it")), 10_000)) {
+                Thread.sleep(500)
+                return
+            }
         }
     }
 

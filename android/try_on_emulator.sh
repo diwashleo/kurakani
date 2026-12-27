@@ -6,7 +6,7 @@ app=io.github.diwashleo.kurakani
 mkdir -p results
 
 finish() {
-  adb logcat -d > results/logcat.txt || true
+  timeout 60 adb logcat -d > results/logcat.txt || true
   for picture in $(adb shell ls /data/local/tmp/ | tr -d '\r' | grep '^kurakani-.*png$' || true); do
     adb pull -q "/data/local/tmp/$picture" results/ || true
   done
@@ -16,7 +16,8 @@ trap finish EXIT
 adb logcat -G 8M || true
 adb install -r -g "$(find apk -name 'app-debug.apk')"
 adb install -r -g "$(find apk -name 'app-debug-androidTest.apk')"
-adb shell am instrument -w "$app.test/androidx.test.runner.AndroidJUnitRunner" | tee results/tests.txt
+# They take about 5 minutes. If they freeze, this ends them, so that there is still a log to read.
+timeout 900 adb shell am instrument -w "$app.test/androidx.test.runner.AndroidJUnitRunner" | tee results/tests.txt
 # am always says that all went well, so look at what it wrote.
 grep -q '^OK (' results/tests.txt
 
