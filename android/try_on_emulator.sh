@@ -71,5 +71,5 @@ adb shell am start -W -n "$app/.ui.MainActivity"
 sleep 4
 adb shell screencap -p /data/local/tmp/kurakani-z-turned-off.png
 look | grep -q "Turn it on again"
-if adb logcat -d | grep -A 20 "FATAL EXCEPTION"; then exit 1; fi
+if adb logcat -d | grep -A 20 "FATAL EXCEPTION" | grep -A 18 "Process: $app"; then exit 1; fi
 echo "The signed app works."
