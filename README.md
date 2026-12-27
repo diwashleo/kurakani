@@ -480,6 +480,7 @@ build_mac.sh             Builds the Mac disk image
 installer/               What the builds use: PyInstaller, Inno Setup and Mac files, licences
 .github/workflows/       Builds and checks the Mac and Android apps on GitHub
 android/                 The Android app, in Kotlin
+  app/src/test/pictures/ A picture of every screen, which the tests compare
 shared/                  Used by the desktop and the Android app
   word_lists/            English words as they are spelled in Nepali letters
   rules.json             The tables of the text rules, places, brands and services

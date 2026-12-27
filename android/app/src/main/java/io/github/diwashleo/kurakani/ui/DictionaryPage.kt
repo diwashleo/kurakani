@@ -3,7 +3,6 @@ package io.github.diwashleo.kurakani.ui
 import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
-import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
@@ -107,8 +106,8 @@ fun DictionaryScreen(
     onEdit: (Entry) -> Unit = {}, onDelete: (Entry) -> Unit = {},
 ) {
     val shown = entries.distinct().filter { search.trim().lowercase() in "${it.right}\n${it.wrong}".lowercase() }
-    Box(modifier.fillMaxSize()) {
-        Column(Modifier.fillMaxSize(), verticalArrangement = Arrangement.spacedBy(SPACE)) {
+    Column(modifier.fillMaxSize()) {
+        Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(SPACE)) {
             Row(Modifier.padding(start = 4.dp, end = SPACE, top = 16.dp), verticalAlignment = Alignment.CenterVertically) {
                 IconButton(onBack) { Icon(painterResource(R.drawable.ic_back), contentDescription = "Back") }
                 PageTitle("Dictionary", Modifier.padding(start = 4.dp), top = 0)
@@ -122,9 +121,8 @@ fun DictionaryScreen(
                 )
             } else {
                 Dim("Swipe a word to the left to delete it.", Modifier.padding(horizontal = SPACE * 2))
-                // The space at the end is for the button that covers it.
                 LazyColumn(
-                    Modifier.weight(1f), contentPadding = PaddingValues(start = SPACE, end = SPACE, bottom = 96.dp),
+                    Modifier.weight(1f), contentPadding = PaddingValues(start = SPACE, end = SPACE, bottom = SPACE),
                     verticalArrangement = Arrangement.spacedBy(8.dp),
                 ) {
                     items(shown, key = { "$round\n${it.wrong}\n${it.right}" }) { entry ->
@@ -133,13 +131,8 @@ fun DictionaryScreen(
                 }
             }
         }
-        Column(
-            Modifier.align(Alignment.BottomCenter).fillMaxWidth().padding(SPACE),
-            horizontalAlignment = Alignment.End, verticalArrangement = Arrangement.spacedBy(8.dp),
-        ) {
-            SnackbarHost(snackbar)
-            MainButton("Add a word", Modifier.heightIn(min = 56.dp), onClick = onAdd)
-        }
+        SnackbarHost(snackbar)
+        MainButton("Add a word", Modifier.fillMaxWidth().padding(horizontal = SPACE, vertical = 12.dp), onClick = onAdd)
     }
 }
 

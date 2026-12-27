@@ -230,7 +230,7 @@ private fun Styles(romanized: Boolean, onChoose: (Boolean) -> Unit) {
 private fun Example(content: @Composable () -> Unit) {
     Box(
         Modifier.padding(horizontal = SPACE).padding(bottom = SPACE).fillMaxWidth()
-            .background(MaterialTheme.colorScheme.surfaceContainer, MaterialTheme.shapes.medium).padding(SPACE),
+            .background(MaterialTheme.colorScheme.surfaceContainerHigh, MaterialTheme.shapes.medium).padding(SPACE),
     ) {
         Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(2.dp)) { content() }
     }

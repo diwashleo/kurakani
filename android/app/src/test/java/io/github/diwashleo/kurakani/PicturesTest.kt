@@ -71,6 +71,8 @@ class PicturesTest {
         val different = listOf("light", "dark").mapNotNull { mode ->
             dark = mode == "dark"
             compose.waitForIdle()
+            compose.mainClock.advanceTimeBy(1000) // until the last ripple is over
+            compose.waitForIdle()
             try {
                 captureScreenRoboImage(
                     "src/test/pictures/$name-$mode.png",
@@ -106,13 +108,13 @@ class PicturesTest {
         done: Set<Step>, modifier: Modifier, stopped: Boolean = false, dictated: Boolean = false, paused: String? = null,
     ) = SetupScreen(done, stopped, restricted = true, dictated, paused, modifier)
 
-    @Test @Config(qualifiers = "+h1420dp")
+    @Test @Config(qualifiers = "+h1210dp")
     fun setupNothingDone() = page("setup-1-start", Tab.SETUP) { Setup(emptySet(), it) }
 
-    @Test @Config(qualifiers = "+h1120dp")
+    @Test @Config(qualifiers = "+h1050dp")
     fun setupHalfDone() = page("setup-2-half", Tab.SETUP) { Setup(setOf(Step.KEY, Step.MICROPHONE), it) }
 
-    @Test @Config(qualifiers = "+h1000dp")
+    @Test @Config(qualifiers = "+h900dp")
     fun setupStopped() = page("setup-3-stopped", Tab.SETUP) { Setup(Step.entries.toSet() - Step.ACCESSIBILITY, it, stopped = true) }
 
     @Test fun setupBattery() = page("setup-4-last", Tab.SETUP) { Setup(Step.entries.toSet() - Step.BATTERY, it) }
@@ -180,13 +182,13 @@ class PicturesTest {
         "14:35", UpdateState.Found("1.6.0", ""), "1.5.0", modifier, onFeedback = {},
     )
 
-    @Test @Config(qualifiers = "+h1540dp")
+    @Test @Config(qualifiers = "+h1450dp")
     fun settings() = page("settings-1", Tab.SETTINGS) { SomeSettings(it) }
 
-    @Test @Config(qualifiers = "+h1620dp")
+    @Test @Config(qualifiers = "+h1530dp")
     fun settingsChanged() = page("settings-2-changed", Tab.SETTINGS) { OtherSettings(it) }
 
-    @Test @Config(qualifiers = "+w360dp-h2360dp", fontScale = 1.5f)
+    @Test @Config(qualifiers = "+w360dp-h2300dp", fontScale = 1.5f)
     fun settingsInLargeLetters() = page("settings-3-large-letters", Tab.SETTINGS) { OtherSettings(it) }
 
     @Test fun privacy() {

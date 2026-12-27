@@ -19,14 +19,19 @@ private val Paper = Color(0xFFF5F3EF)
 /** What the colours of Material have no place for. Red is only for the main action of a page
  * and while Kurakani listens, so "primary", which Material uses everywhere, is neutral. */
 @Immutable
-class Accents(val red: Color, val onRed: Color, val good: Color, val onGood: Color, val problem: Color)
+class Accents(
+    val red: Color, val onRed: Color, val good: Color, val onGood: Color, val problem: Color,
+    /** Behind the sound bars. */
+    val bars: Color,
+)
 
 private val lightAccents = Accents(
     red = Color(0xFFB3372E), onRed = Color.White, good = Color(0xFF1B7A3D), onGood = Color.White,
-    problem = Color(0xFF8A5100),
+    problem = Color(0xFF8A5100), bars = Ink,
 )
 private val darkAccents = Accents(
-    red = Color(0xFFFF5A4F), onRed = Ink, good = Color(0xFF7BD598), onGood = Ink, problem = Color(0xFFFFB95C),
+    red = Color(0xFFFF5A4F), onRed = Ink, good = Color(0xFF7BD598), onGood = Ink,
+    problem = Color(0xFFFFB95C), bars = Color(0xFF2C2D33),
 )
 
 private val light = lightColorScheme(

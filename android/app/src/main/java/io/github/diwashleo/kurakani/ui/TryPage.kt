@@ -202,7 +202,7 @@ private fun SpeakButton(state: Dictation.State, size: Dp, onClick: () -> Unit, b
             contentDescription = name
             role = Role.Button
         }.then(if (state == Dictation.State.LISTENING) Modifier.border(4.dp, Color(SoundBars.NEWEST_BAR), CircleShape) else Modifier),
-        shape = CircleShape, color = if (idle) accents.red else Color(SoundBars.BACKGROUND),
+        shape = CircleShape, color = if (idle) accents.red else accents.bars,
     ) {
         Box(contentAlignment = Alignment.Center) {
             if (idle) {
