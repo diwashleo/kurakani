@@ -279,7 +279,13 @@ class BubbleTest {
         waitFor("the message") { device.hasObject(By.textContains("Add your ElevenLabs or Groq key first")) }
         assertFalse(app.settings.now.dictated)
         picture("6-no-key")
-        device.findObject(By.textContains("Add your ElevenLabs")).click()
+        // The message goes away after some seconds, which can be too soon for a slow emulator: then ask for it again.
+        waitFor("the message to tap", 40) {
+            val message = device.findObject(By.textContains("Add your ElevenLabs"))
+            if (message == null) bubble("speak")?.click()
+            message?.click()
+            message != null
+        }
         assertNotNull(device.wait(Until.findObject(By.text("Needed for Nepali")), 10_000))
     }
 
