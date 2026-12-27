@@ -228,8 +228,11 @@ computer. There is no speech model on the phone, so it does not work without int
 If you have both keys, ElevenLabs writes what you say, and Groq cleans up English. If you only
 speak English, turn on **I only speak English**: then Groq comes first, which is faster.
 
-**The bubble disappears?** Some phones close apps to save battery. Tap **The bubble
-disappears?** on the page Setup for what to do on your phone.
+**The bubble disappears?** Some phones, such as Xiaomi, Oppo and Vivo, turn off Accessibility for
+Kurakani when you close it, or after a while. Android does not let an app turn it on again by
+itself. Open Kurakani and turn it on, then tap **The bubble disappears?** on the page Setup. It
+shows how to keep it on: allow **Autostart**, take away the battery limit, and lock Kurakani in your
+recent apps.
 
 ## Speech engine
 

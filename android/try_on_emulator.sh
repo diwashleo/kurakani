@@ -66,10 +66,10 @@ on # Android itself leaves it on when the app is swiped away
 # Some makers of phones do this when an app is swiped away, and then it is off.
 adb shell am force-stop "$app"
 sleep 3
-! on
+if on; then echo "It is still on after a forced stop"; exit 1; fi
 adb shell am start -W -n "$app/.ui.MainActivity"
 sleep 4
 adb shell screencap -p /data/local/tmp/kurakani-z-turned-off.png
 look | grep -q "Turn it on again"
-! adb logcat -d | grep -A 20 "FATAL EXCEPTION"
+if adb logcat -d | grep -A 20 "FATAL EXCEPTION"; then exit 1; fi
 echo "The signed app works."
