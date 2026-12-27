@@ -180,7 +180,7 @@ class PicturesTest {
             language = Language.ENGLISH, romanized = false, cleanUp = false, bubbleSize = 1.6f, dictionary = WORDS.take(1),
         ),
         mapOf(Service.ELEVENLABS to KeyState.NOT_WORKING, Service.GROQ to KeyState.CONNECTED),
-        "14:35", UpdateState.Found("1.6.0", ""), "1.5.0", modifier, onFeedback = {},
+        "14:35", UpdateState.Found("1.6.0", ""), "1.5.0", modifier,
     )
 
     @Test @Config(qualifiers = "+h1450dp")

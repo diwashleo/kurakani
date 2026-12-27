@@ -35,7 +35,6 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
-import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
@@ -80,7 +79,6 @@ fun SettingsPage(app: KurakaniApp, modifier: Modifier, toKeys: Boolean, onKeysSh
     var dictionary by rememberSaveable { mutableStateOf(false) }
     var privacy by rememberSaveable { mutableStateOf(false) }
     var update by remember { mutableStateOf<UpdateState>(UpdateState.NotAsked) }
-    val feedback = stringResource(R.string.feedback_address)
 
     // A message about a key leads to the keys.
     LaunchedEffect(toKeys) {
@@ -119,8 +117,6 @@ fun SettingsPage(app: KurakaniApp, modifier: Modifier, toKeys: Boolean, onKeysSh
                 }
             }
         },
-        // Only there once there is an address to write to.
-        onFeedback = if (feedback.isEmpty()) null else ({ Access.writeEmail(context, feedback) }),
     )
     key?.let { KeySheet(app, it) { key = null } }
     if (privacy) PrivacySheet { privacy = false }
@@ -145,7 +141,7 @@ fun SettingsScreen(
     modifier: Modifier = Modifier, scroll: ScrollState = rememberScrollState(),
     keysAt: BringIntoViewRequester = remember { BringIntoViewRequester() },
     onChange: ((Settings) -> Settings) -> Unit = {}, onKey: (Service) -> Unit = {}, onDictionary: () -> Unit = {},
-    onPrivacy: () -> Unit = {}, onUpdate: () -> Unit = {}, onFeedback: (() -> Unit)? = null,
+    onPrivacy: () -> Unit = {}, onUpdate: () -> Unit = {},
 ) {
     Page("Settings", modifier, scroll) {
         Section("Writing") {
@@ -201,10 +197,6 @@ fun SettingsScreen(
             UpdateRow(update, onUpdate)
             RowDivider()
             SettingRow("Privacy", "Where your voice and your words go", onClick = onPrivacy) { Arrow() }
-            if (onFeedback != null) {
-                RowDivider()
-                SettingRow("Send feedback", "Write an email about what you like or miss", onClick = onFeedback) { Arrow() }
-            }
         }
     }
 }
