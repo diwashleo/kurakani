@@ -170,7 +170,10 @@ class ScreensTest {
         find("Search").text = "pytorch"
         val row = find("PyTorch").visibleCenter
         val size = app.settings.now.dictionary.size
-        device.swipe(device.displayWidth * 9 / 10, row.y, device.displayWidth / 20, row.y, 12)
+        for (attempt in 1..3) { // a slow emulator may miss a swipe
+            device.swipe(device.displayWidth * 9 / 10, row.y, device.displayWidth / 20, row.y, 12)
+            if (device.wait(Until.hasObject(By.text("Undo")), 4000)) break
+        }
         find("Undo")
         picture("i-dictionary-undo")
         assertEquals(size - 1, app.settings.now.dictionary.size)

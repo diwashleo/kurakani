@@ -1,23 +1,30 @@
 # Release notes
 
-## 1.4.1
+## 1.5.0
 
 ### What Kurakani does
 
-Kurakani is push-to-talk dictation for Windows and Mac. Hold a key, speak, release, and clean text appears at your cursor in any app.
+Kurakani turns your voice into clean text at your cursor, in any app. On Windows and Mac you hold a key while you speak. On Android you tap a small bubble above your keyboard.
+
+### New in 1.5.0
+
+- **Kurakani for Android.** It understands Nepali and English like the desktop app, and writes with the same rules.
+- **Windows and Mac write nicer Romanized text.** Inside a sentence, English words start with a small letter: "kasto cha weather". Names and brands keep their capital letter.
+- **"ko", "ma", "le", "lai", "bata", "sanga" and "samma" are separate words** after English words and names: "Kathmandu ko", "laptop ko", "office ma". Nepali words stay together: "gharma".
 
 ### Downloads
 
 | System | File | Size |
 | --- | --- | --- |
-| Windows 11, 64-bit (Intel or AMD) | `KurakaniSetup-1.4.1.exe` | 61 MB |
-| Mac with Apple Silicon (M1 or newer), macOS 13 or later | `Kurakani-1.4.1-mac.dmg` | 59 MB |
+| Windows 11, 64-bit (Intel or AMD) | `KurakaniSetup-1.5.0.exe` | 61 MB |
+| Mac with Apple Silicon (M1 or newer), macOS 13 or later | `Kurakani-1.5.0-mac.dmg` | 59 MB |
+| Phone with Android 10 or later | `Kurakani-1.5.0-android.apk` | 3 MB |
 
-Kurakani understands English, and Nepali if you add a free ElevenLabs key. You need a microphone, but not Python.
+Kurakani understands English, and Nepali if you add a free ElevenLabs key. You need a microphone, but not Python. On Android you always need a free key, from ElevenLabs or Groq.
 
 ### Install on Windows
 
-1. Download `KurakaniSetup-1.4.1.exe` below.
+1. Download `KurakaniSetup-1.5.0.exe` below.
 2. Run it. It installs for your user only and does not need administrator rights.
 3. Keep **Launch Kurakani** ticked and click **Finish**.
 
@@ -27,7 +34,7 @@ Then click in any text box, hold **Right Ctrl**, speak, and release.
 
 ### Install on Mac (Apple Silicon)
 
-1. Download `Kurakani-1.4.1-mac.dmg` below and open it.
+1. Download `Kurakani-1.5.0-mac.dmg` below and open it.
 2. Drag **Kurakani** onto the **Applications** folder.
 3. Open Kurakani from your Applications folder.
 
@@ -45,11 +52,29 @@ A welcome window then asks for three permissions. Turn each one on in System Set
 
 If the window says so, click **Restart Kurakani**. Then click in any text box, hold **Right Option**, speak, and release. Kurakani has an icon in the menu bar, but none in the Dock.
 
+### Install on Android
+
+1. On your phone, open this page and tap `Kurakani-1.5.0-android.apk` below.
+2. Open the downloaded file. If Android asks, allow your browser to install unknown apps, go back, and tap **Install**. If you have a test version, tap **Update**: your keys and settings stay.
+3. Open Kurakani and follow the four steps of **Setup**. It asks for a free ElevenLabs key (Nepali and English). If you only speak English, a free Groq key is enough.
+
+Google Play Protect may warn that it does not know the app, because Kurakani is not on Google Play. If you downloaded it from this page and trust this project, tap **More details**, then **Install anyway**. If you are not sure, do not install it.
+
+Is a switch grey, or does Android say **"Restricted setting"**? Android does that to apps that are not from Google Play. You only need to allow it once:
+
+1. Open **Settings > Apps > Kurakani**.
+2. Tap **⋮** at the top right, then **Allow restricted settings**. On some phones it is at the bottom of the page.
+3. Go back to Kurakani and try again.
+
+If **Allow restricted settings** is not there, try to turn on Kurakani under **Accessibility** once, close the message, and look again.
+
+Then tap a text field in any app, tap the bubble, speak, and tap it again. The bubble stays away from password fields and from the banking and payment apps that it knows. It needs internet.
+
 ### First start
 
-Kurakani downloads its speech model, about 1.6 GB. A small window shows the progress and tells you when it is ready. After that, English works offline.
+On Windows and Mac, Kurakani downloads its speech model, about 1.6 GB. A small window shows the progress and tells you when it is ready. After that, English works offline.
 
-### Features
+### Features on Windows and Mac
 
 - **Accurate speech recognition** with Whisper large-v3-turbo on your computer. It knows Nepali places, names and brands such as Kathmandu, Thamel, Khalti and eSewa, with nothing to set up.
 - **Automatic cleanup:** removes um and uh, fixes punctuation, and keeps only what you meant when you correct yourself. It uses Groq if you add a free Groq key, and built-in rules if not. In Nepali, built-in rules remove sounds such as "अ" and "um", and clear corrections: "भोलि sorry पर्सि आउँछु" becomes "पर्सि आउँछु". You can turn it off with **Clean up my text** in the settings.
@@ -68,6 +93,8 @@ Kurakani downloads its speech model, about 1.6 GB. A small window shows the prog
 
 ### Privacy
 
+On Windows and Mac:
+
 - **Without a key**, your voice and text stay on your computer. Audio is never saved to disk.
 - **With a Groq key**, your audio and the text are sent to Groq. Kurakani says so in the settings and when it starts.
 - **With an ElevenLabs key**, your audio is sent to ElevenLabs, in English too. If ElevenLabs fails and you also have a Groq key, the audio goes to Groq instead. Text with Nepali in it is never sent to Groq.
@@ -75,4 +102,11 @@ Kurakani downloads its speech model, about 1.6 GB. A small window shows the prog
 - Keys are kept in Windows Credential Manager or the macOS Keychain.
 - Kurakani also goes online to download the speech model and to check for a new version. That check sends nothing about you.
 
-The SHA-256 of both downloads is in the notes of the release on GitHub.
+On Android:
+
+- Your audio goes straight from your phone to ElevenLabs or Groq, with your own key. Audio is never saved, and Kurakani has no server. English text goes to Groq for the cleanup if you add a Groq key. Nepali text is never sent there.
+- Accessibility is used to see that a text field is open and to type your words. Nothing that Kurakani sees this way leaves your phone.
+- Your keys are encrypted with the Android Keystore.
+- Only when you tap **Check for updates**, Kurakani asks GitHub for the list of versions.
+
+The SHA-256 of all three downloads is in the notes of the release on GitHub.

@@ -33,6 +33,7 @@ import okhttp3.mockwebserver.MockResponse
 import okhttp3.mockwebserver.MockWebServer
 import okhttp3.mockwebserver.RecordedRequest
 import org.json.JSONObject
+import java.util.regex.Pattern
 import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -121,9 +122,17 @@ class BubbleTest {
         return bubble(look)!!
     }
 
+    /** Taps again if the keyboard does not open, which a slow emulator sometimes misses. */
     private fun open(field: String): UiObject2 {
-        device.findObject(By.desc(field)).click()
+        for (attempt in 1..3) {
+            device.findObject(By.desc(field)).click()
+            if (device.wait(Until.hasObject(By.pkg(KEYBOARD)), 5000)) break
+        }
         return device.findObject(By.desc(field))
+    }
+
+    private companion object {
+        val KEYBOARD: Pattern = Pattern.compile(".*inputmethod.*")
     }
 
     private fun textOf(field: String): String? = device.findObject(By.desc(field))?.text

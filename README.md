@@ -1,12 +1,14 @@
 # Kurakani
 
-Hold a key, speak, release, and clean text appears at your cursor.
+Hold a key, speak, release, and clean text appears at your cursor. On a phone, tap a small
+bubble above your keyboard instead.
 
-Kurakani works in any app where you can paste text. The speech recognition runs on your
-own computer, or on Groq if you add a free Groq key.
+Kurakani runs on **Windows**, on **Macs with Apple Silicon** and on **Android**. It understands
+**English**, and also **Nepali** if you add a free ElevenLabs key.
 
-It runs on **Windows** and on **Macs with Apple Silicon**. It understands **English**, and
-also **Nepali** if you add a free ElevenLabs key.
+On a computer, it works in any app where you can paste text. The speech recognition runs on
+your own computer, or on Groq if you add a free Groq key. On Android, it always needs a free key
+and internet.
 
 ## Download and install
 
@@ -80,15 +82,46 @@ The welcome window asks for these. Turn each one on in System Settings when it a
 If the window says so, click **Restart Kurakani**. You can open the window again from the
 menu bar icon: **Permissions and help**.
 
+### Android
+
+For phones with Android 10 or later. You need a free key: from ElevenLabs for Nepali and
+English, or from Groq for English only.
+
+1. On your phone, open the [latest release](https://github.com/diwashleo/kurakani/releases/latest)
+   and tap `Kurakani-<version>-android.apk`.
+2. Open the downloaded file. If Android asks, allow your browser to install unknown apps, go
+   back, and tap **Install**.
+3. Open Kurakani and follow **Setup**. It has four steps: your key, the microphone, **Display
+   over other apps** for the bubble, and **Accessibility** to type the text for you.
+
+Kurakani is not on Google Play, so Google Play Protect may warn that it does not know the app. If
+you downloaded it from the link above and trust this project, tap **More details**, then
+**Install anyway**. If you are not sure, do not install it.
+
+#### A switch is grey, or Android says "Restricted setting"
+
+Android does this to apps that are not from Google Play. You only need to allow it once:
+
+1. Open **Settings > Apps > Kurakani**.
+2. Tap **⋮** at the top right, then **Allow restricted settings**. On some phones it is at the
+   bottom of the page.
+3. Go back to Kurakani and try again.
+
+On many phones, **Allow restricted settings** only appears after Android has blocked something. If
+it is not there, try to turn on Kurakani under **Accessibility** once, close the message, and look
+again. Kurakani shows these steps too: tap **Show me how to allow it** in Setup.
+
 ### Update
 
-Kurakani checks for a new version when it starts and once a day, on Windows and on Mac. When
-there is one, it shows a notification and an **Update available** item in the tray or menu
+On a computer, Kurakani checks for a new version when it starts and once a day. When there is
+one, it shows a notification and an **Update available** item in the tray or menu
 bar menu, which opens the download page. Nothing is downloaded or installed by itself.
 
 - **Windows:** run the installer of the new version.
 - **Mac:** quit Kurakani, open the new disk image and drag Kurakani onto Applications again.
   Choose **Replace**.
+- **Android:** tap **Check for updates** in the settings, and install the new version over the
+  old one. Kurakani does not look by itself.
 
 Your settings and keys are kept.
 
@@ -99,14 +132,20 @@ Your settings and keys are kept.
 - **Mac:** first click **Remove key** in the settings for each key you saved, and turn off
   **Start on login**. Quit Kurakani and drag it from Applications to the Trash. To delete
   your settings, logs and models too, delete the folders listed under [Files](#files).
+- **Android:** hold the Kurakani icon and choose **Uninstall**. This deletes your settings and
+  keys too.
 
 ## Status
 
 - **Windows:** tested on Windows 11.
 - **Mac:** tested on Macs with Apple Silicon.
+- **Android:** new in 1.5.0. Tested on emulators with Android 10, 13 and 16. Phones differ, so
+  please [report](https://github.com/diwashleo/kurakani/issues) what does not work on yours.
 - **Languages:** English. Nepali needs a free ElevenLabs key and internet.
 
 ## Features
+
+These are for Windows and Mac. For phones, see [Android](#use-on-android).
 
 - **Accurate transcription** with Whisper large-v3-turbo on your computer. After the model is
   downloaded, it works offline.
@@ -124,7 +163,7 @@ Your settings and keys are kept.
 - **Tray icon** that shows what Kurakani is doing, with a mute button.
 - **Settings window:** changes work without a restart.
 
-## Use
+## Use on Windows and Mac
 
 1. Click where you want the text.
 2. Hold **Right Ctrl** on Windows, or **Right Option** on a Mac, and speak.
@@ -170,9 +209,31 @@ settings**. Click **Save** or press Ctrl+S (Cmd+S on a Mac) to apply your change
 The live preview needs one more download of about 40 MB. It is only a preview: the pasted
 text always comes from Whisper.
 
+## Use on Android
+
+1. Tap a text field in any app. A small bubble appears above your keyboard.
+2. Tap the bubble and speak. Its bars move with your voice.
+3. Tap it again. The text appears at your cursor.
+
+- You can also hold the bubble while you speak, and let go when you are done.
+- Is the bubble in the way? Drag it to another place.
+- It stays away from password fields, and from the banking and payment apps that it knows.
+- To hide it for a while, turn on **Pause bubble for 1 hour** in the settings.
+- On the page **Try it**, you can dictate inside Kurakani and copy the text.
+
+In the settings you choose **Romanized** or **नेपाली**, turn **Clean up my text** on or off, change
+the size of the bubble, and add your keys and words. The rules for the text are the same as on a
+computer. There is no speech model on the phone, so it does not work without internet.
+
+If you have both keys, ElevenLabs writes what you say, and Groq cleans up English. If you only
+speak English, turn on **I only speak English**: then Groq comes first, which is faster.
+
+**The bubble disappears?** Some phones close apps to save battery. Tap **The bubble
+disappears?** on the page Setup for what to do on your phone.
+
 ## Speech engine
 
-In the settings, under **Transcription**:
+This is about Windows and Mac. In the settings, under **Transcription**:
 
 | Speech engine | What it does |
 | --- | --- |
@@ -298,7 +359,10 @@ Only whole words are replaced, and capital letters do not matter: "flow" does no
 
 ## Privacy
 
-- **Audio is never written to disk.** It is kept in memory only.
+**Audio is never written to disk.** It is kept in memory only. Kurakani has no server of its own.
+
+On Windows and Mac:
+
 - **Audio goes to Groq only if** you saved a Groq key and the speech engine is Automatic or
   Groq only. Kurakani says so in the settings and when it starts. Without a key, or with
   **On this PC only**, audio stays on your computer.
@@ -314,6 +378,17 @@ Only whole words are replaced, and capital letters do not matter: "flow" does no
 - Kurakani goes online to download models, to use Groq or ElevenLabs if you set them up, and to check for a
   new version. That check asks GitHub about the latest release and sends nothing about you.
   Turn it off under **General > Updates**.
+
+On Android:
+
+- **Your audio goes straight from your phone to ElevenLabs or Groq**, with your own key.
+- **The text goes to Groq only if** you added a Groq key, it is English, and **Clean up my text**
+  is on. Text with Nepali in it is never sent there.
+- **Accessibility** is used to see that a text field is open, whether it is a password field and
+  which app it is in, and to type your words. For that, Kurakani may read the text of that one
+  field. It does not look at other fields, and nothing of this leaves your phone.
+- Your keys are encrypted with the Android Keystore and stay on your phone.
+- Only when you tap **Check for updates**, Kurakani asks GitHub for the list of versions.
 
 ## Files
 
@@ -454,6 +529,12 @@ GitHub Actions builds `Kurakani-<version>-mac.dmg` from `main` on Apple Silicon 
 `.github/workflows/mac.yml`). It runs the tests, builds and checks the app, and tries a
 dictation from the disk image. On a Mac you can run `bash build_mac.sh` yourself.
 
+### Build the Android app
+
+GitHub Actions builds and signs `Kurakani-<version>-android.apk` (see
+`.github/workflows/android.yml`). It also checks that the app writes the same text as the desktop
+app, compares a picture of every screen, and tries the app on Android 10, 13 and 16.
+
 ### Run from source on a Mac
 
 You need Python 3.11 with Tk. In Terminal, in the project folder:
@@ -560,7 +641,6 @@ To run the tests, which need no microphone, internet or API key:
 ## Roadmap
 
 - Nepali without internet
-- Mobile app
 
 ## Built with
 
@@ -579,6 +659,8 @@ To run the tests, which need no microphone, internet or API key:
   [pyperclip](https://github.com/asweigart/pyperclip) and
   [pystray](https://github.com/moses-palmer/pystray) for keys, clipboard and tray icon
 - Tkinter and [Pillow](https://python-pillow.org) for the windows and drawings
+- [Kotlin](https://kotlinlang.org) and
+  [Jetpack Compose](https://developer.android.com/compose) for the Android app
 - [keyring](https://github.com/jaraco/keyring) for storing the API key
 - [PyInstaller](https://pyinstaller.org) and [Inno Setup](https://jrsoftware.org) for the
   Windows installer, which also installs the licences of all these projects
