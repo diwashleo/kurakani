@@ -172,6 +172,11 @@ class BubbleTest {
         assertFalse(device.hasObject(By.text("Try it again")))
         assertTrue(device.hasObject(By.text(next)))
         picture("7-card-before")
+        device.findObject(By.text("The bubble disappears?")).click()
+        waitFor("the help") { device.hasObject(By.text("If the bubble disappears")) }
+        picture("9-disappears")
+        device.pressBack()
+        waitFor("the help to go") { !device.hasObject(By.text("If the bubble disappears")) }
         // Nothing was heard, so this is not a success yet.
         heard = ""
         device.findObject(By.text("Try it here first")).click()

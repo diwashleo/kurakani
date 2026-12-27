@@ -97,11 +97,6 @@ class ScreensTest {
         picture("c-disclosure")
         find("No, thanks").click()
         assertFalse(app.settings.now.agreed)
-        // Help for those whose phone turns it off again: after it has worked once.
-        app.settings.change { it.copy(dictated = true) }
-        scrollTo("It keeps turning off?").click()
-        find("Open App info")
-        picture("d-disappears")
     }
 
     /** Who comes back from the settings of Android without the switch being on gets help. */

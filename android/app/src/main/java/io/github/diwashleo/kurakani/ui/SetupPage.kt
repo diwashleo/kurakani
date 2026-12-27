@@ -193,7 +193,7 @@ fun SetupScreen(
             )
             Dim("${done.size} of $count done")
         }
-        for (step in missing) StepCard(step, first = step == missing.first(), stopped, mayBeBlocked, step in tried, dictated, actions)
+        for (step in missing) StepCard(step, first = step == missing.first(), stopped, mayBeBlocked, step in tried, actions)
         if (done.isNotEmpty()) {
             Section("Done") {
                 Step.entries.filter { it in done }.forEachIndexed { i, step ->
@@ -210,15 +210,13 @@ fun SetupScreen(
 
 @Composable
 private fun StepCard(
-    step: Step, first: Boolean, stopped: Boolean, mayBeBlocked: Boolean, tried: Boolean, dictated: Boolean,
-    actions: SetupActions,
+    step: Step, first: Boolean, stopped: Boolean, mayBeBlocked: Boolean, tried: Boolean, actions: SetupActions,
 ) {
     Panel {
         val link = when {
             step == Step.KEY -> "I only speak English" to actions.onEnglishOnly
             step == Step.MICROPHONE -> null
-            // It was on before, so Android does not block it. Some phones turn it off by themselves.
-            step == Step.ACCESSIBILITY && (stopped || dictated) -> "It keeps turning off?" to actions.onDisappears
+            step == Step.ACCESSIBILITY && stopped -> "It keeps stopping?" to actions.onDisappears
             first && mayBeBlocked && !tried -> "The switch is grey or blocked?" to { actions.onBlocked(step) }
             else -> null
         }
