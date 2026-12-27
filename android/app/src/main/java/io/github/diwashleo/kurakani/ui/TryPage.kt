@@ -73,13 +73,15 @@ object TryClient : Dictation.Client {
 fun TryPage(app: KurakaniApp, modifier: Modifier, onPage: (Message.Page) -> Unit) {
     val state by app.dictation.state.collectAsStateWithLifecycle()
     Page("Try it", modifier) {
+        // Read in any case, or Compose does not notice when it changes.
+        val now = state
         Dim("Tap the button, say something in Nepali or English, and tap it again.")
         OutlinedTextField(
             TryClient.field, { TryClient.field = it }, Modifier.fillMaxWidth().height(180.dp),
             placeholder = { Text("Your words appear here") },
         )
         Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-            SpeakButton(app, if (app.dictation.owner === TryClient) state else Dictation.State.IDLE)
+            SpeakButton(app, if (app.dictation.owner === TryClient) now else Dictation.State.IDLE)
             if (TryClient.field.text.isNotEmpty()) {
                 TextButton({ TryClient.field = TextFieldValue() }) { Text("Clear") }
             }

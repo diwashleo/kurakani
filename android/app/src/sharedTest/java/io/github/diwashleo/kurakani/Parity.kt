@@ -18,19 +18,37 @@ import io.github.diwashleo.kurakani.text.Vocabulary
 import io.github.diwashleo.kurakani.text.Writing
 import org.json.JSONArray
 import org.json.JSONObject
+import org.json.JSONTokener
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
 import org.junit.Test
+import java.io.InputStream
 
 /**
  * The Android app writes exactly what the desktop app writes. tests/parity/cases.json holds what
  * the desktop app does with thousands of texts, and tests/test_parity.py checks that it still does.
  */
 abstract class Parity {
-    protected abstract val cases: JSONObject
+    protected abstract fun openCases(): InputStream
+
+    /** One part of the file, without having all of it in memory: Android 10 may allow only
+     * 16 MB. make_cases.py writes each list with one case on a line. */
+    private fun part(name: String): Any = openCases().bufferedReader().useLines { all ->
+        val start = "\"$name\": "
+        val lines = all.dropWhile { !it.startsWith(start) }.iterator()
+        val first = lines.next().removePrefix(start)
+        val text = StringBuilder(first)
+        if (first == "[") {
+            do {
+                val line = lines.next()
+                text.append(line)
+            } while (!line.startsWith("]"))
+        }
+        JSONTokener(text.toString()).nextValue()
+    }
 
     private fun rows(name: String): List<JSONArray> =
-        cases.getJSONArray(name).let { all -> List(all.length()) { all.getJSONArray(it) } }
+        (part(name) as JSONArray).let { all -> List(all.length()) { all.getJSONArray(it) } }
 
     private fun <T> same(name: String, atLeast: Int, function: (String) -> T) {
         val rows = rows(name)
@@ -51,7 +69,7 @@ abstract class Parity {
     }
 
     private val entries: List<Entry> by lazy {
-        val all = cases.getJSONArray("entries")
+        val all = part("entries") as JSONArray
         List(all.length()) { i -> all.getJSONObject(i).let { Entry(it.getString("wrong"), it.getString("right")) } }
     }
 
@@ -73,7 +91,7 @@ abstract class Parity {
     @Test fun firstWordList() {
         val first = EnglishLetters.readWords("word_lists/english-words-v1.txt")
         same("first_list_only", 900) { EnglishLetters.toEnglishLetters(it, first) }
-        assertEquals(cases.getInt("words"), EnglishLetters.words.size)
+        assertEquals(part("words"), EnglishLetters.words.size)
     }
 
     @Test fun whatIsRejected() {
@@ -95,10 +113,10 @@ abstract class Parity {
     }
 
     @Test fun hintForWhisper() {
-        val hint = cases.getString("hint")
+        val hint = part("hint") as String
         assertEquals(hint, Vocabulary.buildHint(emptyList()))
         assertEquals(
-            cases.getString("hint_with_words"), Vocabulary.buildHint(listOf("Ramro Tech", "kathmandu", "  a  b ")),
+            part("hint_with_words"), Vocabulary.buildHint(listOf("Ramro Tech", "kathmandu", "  a  b ")),
         )
         for (row in rows("is_echo")) {
             assertEquals(row.toString(), row.getBoolean(2), Vocabulary.isEcho(row.getString(0), hint, row.getDouble(1)))
@@ -106,7 +124,7 @@ abstract class Parity {
     }
 
     @Test fun promptAndForm() {
-        assertEquals(cases.getString("prompt"), Shared.cleanupPrompt)
+        assertEquals(part("prompt"), Shared.cleanupPrompt)
         fun form(name: String) = rows(name).associate { it.getString(0) to it.getString(1) }
         assertEquals(form("form"), ElevenLabs.form)
         assertEquals(form("form_nepali"), ElevenLabs.form - "secondary_language_codes")
@@ -127,7 +145,7 @@ abstract class Parity {
     }
 
     @Test fun soundBars() {
-        val bars = cases.getJSONObject("bars")
+        val bars = part("bars") as JSONObject
         val levels = bars.getJSONArray("levels").let { all ->
             List(all.length()) { all.getJSONArray(it).getLong(0) to all.getJSONArray(it).getDouble(1).toFloat() }
         }

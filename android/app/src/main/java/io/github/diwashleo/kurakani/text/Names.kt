@@ -104,9 +104,7 @@ object Names {
     /** A small letter for each ordinary English word that does not start a sentence.
      * ownWords are those of the user's dictionary, which stay as they are. */
     fun smallLettersInside(text: String, ownWords: List<String> = emptyList()): String {
-        val phrases = known.phrases + ownWords.map(Py::strip).filter { it.isNotEmpty() }
-        val pattern = phrases.distinct().sortedByDescending { it.length }.joinToString("|") { Regex.escape(it) }
-        val kept = Regex("(?<![${Py.WORD}])(?:$pattern)(?![${Py.WORD}])").findAll(text).map { it.range }.toList()
+        val kept = keptPhrases(ownWords).findAll(text).map { it.range }.toList()
 
         return text.replace(capital) { match ->
             val word = match.value
@@ -115,6 +113,15 @@ object Names {
                 startsSentence(text, range.first) || isPartOfAName(word, text, range)
             if (stays) word else Py.lower(word.take(1)) + word.drop(1)
         }
+    }
+
+    @Volatile private var lastPattern: Pair<List<String>, Regex>? = null
+
+    private fun keptPhrases(ownWords: List<String>): Regex {
+        lastPattern?.let { (words, pattern) -> if (words == ownWords) return pattern }
+        val phrases = known.phrases + ownWords.map(Py::strip).filter { it.isNotEmpty() }
+        val any = phrases.distinct().sortedByDescending { it.length }.joinToString("|") { Regex.escape(it) }
+        return Regex("(?<![${Py.WORD}])(?:$any)(?![${Py.WORD}])").also { lastPattern = ownWords to it }
     }
 
     private fun startsSentence(text: String, start: Int): Boolean {
