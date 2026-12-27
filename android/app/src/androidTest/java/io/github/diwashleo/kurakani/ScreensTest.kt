@@ -84,7 +84,7 @@ class ScreensTest {
     @Test fun setup() {
         open(Message.Page.SETUP)
         find("Set up Kurakani")
-        find("Microphone")
+        find("Add your key") // the first thing to do
         picture("a-setup")
         scrollTo("Turn it on")
         picture("b-setup-below")
