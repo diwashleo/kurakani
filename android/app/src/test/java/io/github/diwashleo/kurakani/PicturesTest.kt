@@ -27,6 +27,7 @@ import io.github.diwashleo.kurakani.text.Entry
 import io.github.diwashleo.kurakani.ui.AccessibilityDisclosure
 import io.github.diwashleo.kurakani.ui.Bars
 import io.github.diwashleo.kurakani.ui.BatterySheetContent
+import io.github.diwashleo.kurakani.ui.BlockedSheetContent
 import io.github.diwashleo.kurakani.ui.DictionaryScreen
 import io.github.diwashleo.kurakani.ui.EntrySheetContent
 import io.github.diwashleo.kurakani.ui.Frame
@@ -35,7 +36,6 @@ import io.github.diwashleo.kurakani.ui.KeyState
 import io.github.diwashleo.kurakani.ui.KurakaniTheme
 import io.github.diwashleo.kurakani.ui.Maker
 import io.github.diwashleo.kurakani.ui.PrivacySheet
-import io.github.diwashleo.kurakani.ui.RestrictedSheetContent
 import io.github.diwashleo.kurakani.ui.ReviewSheetContent
 import io.github.diwashleo.kurakani.ui.SettingsScreen
 import io.github.diwashleo.kurakani.ui.SetupScreen
@@ -107,7 +107,8 @@ class PicturesTest {
     @Composable
     private fun Setup(
         done: Set<Step>, modifier: Modifier, stopped: Boolean = false, dictated: Boolean = false, paused: String? = null,
-    ) = SetupScreen(done, stopped, restricted = true, dictated, paused, modifier)
+        tried: Set<Step> = emptySet(),
+    ) = SetupScreen(done, stopped, mayBeBlocked = true, tried, dictated, paused, modifier)
 
     @Test @Config(qualifiers = "+h1210dp")
     fun setupNothingDone() = page("setup-1-start", Tab.SETUP) { Setup(emptySet(), it) }
@@ -132,7 +133,15 @@ class PicturesTest {
     @Test fun otherPhones() =
         sheet("setup-9-phones", "Keep the bubble running", Tab.SETUP) { BatterySheetContent(Maker.XIAOMI, choosing = true) }
 
-    @Test fun restricted() = sheet("setup-a-grey", "If the setting is grey", Tab.SETUP) { RestrictedSheetContent() }
+    @Test fun blocked() = sheet("setup-a-blocked", "If Android blocks it", Tab.SETUP) { BlockedSheetContent(Step.OVERLAY) }
+
+    @Test fun accessibilityBlocked() =
+        sheet("setup-c-blocked-accessibility", "If Android blocks it", Tab.SETUP) { BlockedSheetContent(Step.ACCESSIBILITY) }
+
+    @Test @Config(qualifiers = "+h1050dp")
+    fun setupTried() = page("setup-d-tried", Tab.SETUP) {
+        Setup(setOf(Step.KEY, Step.MICROPHONE), it, tried = setOf(Step.OVERLAY, Step.ACCESSIBILITY))
+    }
 
     @Test fun disclosure() {
         show {

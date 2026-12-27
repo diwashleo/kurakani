@@ -1,6 +1,7 @@
 package io.github.diwashleo.kurakani
 
 import android.app.UiAutomation
+import android.os.Build
 import android.os.ParcelFileDescriptor
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import androidx.test.platform.app.InstrumentationRegistry
@@ -10,6 +11,7 @@ import androidx.test.uiautomator.UiDevice
 import androidx.test.uiautomator.UiObject2
 import androidx.test.uiautomator.Until
 import io.github.diwashleo.kurakani.audio.Message
+import io.github.diwashleo.kurakani.bubble.KurakaniService
 import io.github.diwashleo.kurakani.data.Service
 import io.github.diwashleo.kurakani.data.Settings
 import io.github.diwashleo.kurakani.ui.MainActivity
@@ -18,6 +20,7 @@ import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertTrue
+import org.junit.Assume.assumeTrue
 import org.junit.Before
 import org.junit.Test
 import org.junit.runner.RunWith
@@ -100,6 +103,30 @@ class ScreensTest {
         find("I have done this").click()
         device.wait(Until.gone(By.text("Show me how")), 5000)
         assertTrue(app.settings.now.batterySeen)
+    }
+
+    /** Who comes back from the settings of Android without the switch being on gets help. */
+    @Test fun blocked() {
+        assumeTrue(Build.VERSION.SDK_INT >= 33)
+        app.settings.change { it.copy(agreed = true) }
+        open(Message.Page.SETUP)
+        scrollTo("Turn it on").click()
+        assertTrue(device.wait(Until.gone(By.pkg(app.packageName)), 10_000))
+        open(Message.Page.SETUP)
+        scrollTo("Show me how to allow it")
+        picture("n-tried")
+        scrollTo("Show me how to allow it").click()
+        find("If Android blocks it")
+        picture("o-blocked")
+        find("Open App info").click()
+        assertNotNull(device.wait(Until.findObject(By.pkg("com.android.settings")), 10_000))
+        picture("p-app-info")
+        // Closes by itself as soon as Android allows it.
+        open(Message.Page.SETUP)
+        find("If Android blocks it")
+        shell("settings put secure enabled_accessibility_services ${app.packageName}/${KurakaniService::class.java.name}")
+        shell("settings put secure accessibility_enabled 1")
+        assertTrue(device.wait(Until.gone(By.text("If Android blocks it")), 15_000))
     }
 
     @Test fun tryIt() {

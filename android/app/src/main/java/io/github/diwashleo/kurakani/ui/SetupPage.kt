@@ -56,7 +56,7 @@ enum class Step(val title: String, val why: String) {
 
 /** What can be tapped on the page. */
 class SetupActions(
-    val onStep: (Step) -> Unit = {}, val onEnglishOnly: () -> Unit = {}, val onRestricted: () -> Unit = {},
+    val onStep: (Step) -> Unit = {}, val onEnglishOnly: () -> Unit = {}, val onBlocked: (Step) -> Unit = {},
     val onSkipBattery: () -> Unit = {}, val onTry: () -> Unit = {}, val onReview: () -> Unit = {}, val onResume: () -> Unit = {},
 )
 
@@ -82,7 +82,10 @@ fun SetupPage(modifier: Modifier, onTry: () -> Unit) {
     var asking by rememberSaveable { mutableStateOf(false) }
     var key by rememberSaveable { mutableStateOf<Service?>(null) }
     var battery by rememberSaveable { mutableStateOf(false) }
-    var restricted by rememberSaveable { mutableStateOf(false) }
+    val mayBeBlocked = remember { Access.mayBeRestricted(context) }
+    // Android does not tell whether it blocks a setting. But who went there and comes back without it may need help.
+    var tried by rememberSaveable { mutableStateOf(emptySet<Step>()) }
+    var blocked by rememberSaveable { mutableStateOf<Step?>(null) }
     var reviewing by rememberSaveable { mutableStateOf(false) }
     val askForMicrophone = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { yes ->
         // After two refusals Android does not ask any more.
@@ -98,22 +101,33 @@ fun SetupPage(modifier: Modifier, onTry: () -> Unit) {
         if (stopped) remove(Step.ACCESSIBILITY)
         if (settings.batterySeen) add(Step.BATTERY)
     }
+    LaunchedEffect(done) { if (blocked in done) blocked = null }
+
+    fun openAccessibility() {
+        tried += Step.ACCESSIBILITY
+        Access.openAccessibility(context)
+    }
 
     fun open(step: Step) = when (step) {
         Step.KEY -> key = Service.ELEVENLABS
         Step.MICROPHONE ->
             if (step in done) Access.openAppInfo(context) else askForMicrophone.launch(Manifest.permission.RECORD_AUDIO)
-        Step.OVERLAY -> Access.openOverlay(context)
-        Step.ACCESSIBILITY -> if (settings.agreed) Access.openAccessibility(context) else asking = true
+        Step.OVERLAY -> {
+            tried += Step.OVERLAY
+            Access.openOverlay(context)
+        }
+        Step.ACCESSIBILITY -> if (settings.agreed) openAccessibility() else asking = true
         Step.BATTERY -> battery = true
     }
 
     SetupScreen(
-        done, stopped, remember { Access.mayBeRestricted(context) }, settings.dictated, pausedUntil(context, settings), modifier,
+        done, stopped, mayBeBlocked,
+        if (!mayBeBlocked) emptySet() else if (stopped) tried - Step.ACCESSIBILITY else tried, settings.dictated,
+        pausedUntil(context, settings), modifier,
         SetupActions(
             onStep = ::open,
             onEnglishOnly = { key = Service.GROQ },
-            onRestricted = { restricted = true },
+            onBlocked = { blocked = it },
             onSkipBattery = { app.settings.change { it.copy(batterySeen = true) } },
             onTry = onTry,
             onReview = { reviewing = true },
@@ -130,7 +144,14 @@ fun SetupPage(modifier: Modifier, onTry: () -> Unit) {
         }
     }
     key?.let { KeySheet(app, it) { key = null } }
-    if (restricted) Sheet("If the setting is grey", { restricted = false }) { RestrictedSheetContent { Access.openAppInfo(context) } }
+    blocked?.let { step ->
+        Sheet("If Android blocks it", { blocked = null }) {
+            BlockedSheetContent(
+                step, onAppInfo = { Access.openAppInfo(context) }, onAgain = { open(step) },
+                onAccessibility = { open(Step.ACCESSIBILITY) },
+            )
+        }
+    }
     if (battery) {
         Sheet("Keep the bubble running", { battery = false }) {
             var maker by rememberSaveable { mutableStateOf(Maker.ofThisPhone()) }
@@ -149,7 +170,7 @@ fun SetupPage(modifier: Modifier, onTry: () -> Unit) {
             onAgree = {
                 asking = false
                 app.settings.change { it.copy(agreed = true) }
-                Access.openAccessibility(context)
+                openAccessibility()
             },
             onDecline = { asking = false },
         )
@@ -165,7 +186,7 @@ private fun allowedNow(context: android.content.Context): Set<Step> = buildSet {
 
 @Composable
 fun SetupScreen(
-    done: Set<Step>, stopped: Boolean, restricted: Boolean, dictated: Boolean, pausedUntil: String?,
+    done: Set<Step>, stopped: Boolean, mayBeBlocked: Boolean, tried: Set<Step>, dictated: Boolean, pausedUntil: String?,
     modifier: Modifier = Modifier, actions: SetupActions = SetupActions(),
 ) {
     val missing = Step.entries - done
@@ -186,7 +207,7 @@ fun SetupScreen(
             )
             Dim("${done.size} of $count done")
         }
-        for (step in missing) StepCard(step, first = step == missing.first(), stopped, restricted, actions)
+        for (step in missing) StepCard(step, first = step == missing.first(), stopped, mayBeBlocked, step in tried, actions)
         if (done.isNotEmpty()) {
             Section("Done") {
                 Step.entries.filter { it in done }.forEachIndexed { i, step ->
@@ -202,17 +223,20 @@ fun SetupScreen(
 }
 
 @Composable
-private fun StepCard(step: Step, first: Boolean, stopped: Boolean, restricted: Boolean, actions: SetupActions) {
+private fun StepCard(
+    step: Step, first: Boolean, stopped: Boolean, mayBeBlocked: Boolean, tried: Boolean, actions: SetupActions,
+) {
     Panel {
         val link = when (step) {
             Step.KEY -> "I only speak English" to actions.onEnglishOnly
-            Step.OVERLAY, Step.ACCESSIBILITY -> if (first && restricted) "The setting is grey?" to actions.onRestricted else null
+            Step.OVERLAY, Step.ACCESSIBILITY ->
+                if (first && mayBeBlocked && !tried) "The switch is grey or blocked?" to { actions.onBlocked(step) } else null
             Step.BATTERY -> "Skip this" to actions.onSkipBattery
             Step.MICROPHONE -> null
         }
         Column(
             // A link has space around it already.
-            Modifier.padding(start = SPACE, end = SPACE, top = SPACE, bottom = if (link == null) SPACE else 4.dp),
+            Modifier.padding(start = SPACE, end = SPACE, top = SPACE, bottom = if (link == null && !tried) SPACE else 4.dp),
             verticalArrangement = Arrangement.spacedBy(12.dp),
         ) {
             Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
@@ -230,10 +254,17 @@ private fun StepCard(step: Step, first: Boolean, stopped: Boolean, restricted: B
                 Step.BATTERY -> "Show me how"
             }
             val wide = Modifier.fillMaxWidth()
-            // Red leads to the next thing to do.
-            if (first) MainButton(text, wide) { actions.onStep(step) } else QuietButton(text, wide) { actions.onStep(step) }
-            if (first && step == Step.MICROPHONE) Dim("If no question appears, tap Permissions and then Microphone on the page that opens.")
-            if (first && step == Step.ACCESSIBILITY) Dim("Tap Kurakani in the list. On some phones it is under Installed apps or Downloaded apps.")
+            if (tried) {
+                Result("Not on yet. Was the switch grey, or did Android say \"Restricted setting\"?", false)
+                val help = "Show me how to allow it"
+                if (first) MainButton(help, wide) { actions.onBlocked(step) } else QuietButton(help, wide) { actions.onBlocked(step) }
+                Link("Try again") { actions.onStep(step) }
+            } else {
+                // Red leads to the next thing to do.
+                if (first) MainButton(text, wide) { actions.onStep(step) } else QuietButton(text, wide) { actions.onStep(step) }
+                if (first && step == Step.MICROPHONE) Dim("If no question appears, tap Permissions and then Microphone on the page that opens.")
+                if (first && step == Step.ACCESSIBILITY) Dim("Tap Kurakani in the list. On some phones it is under Installed apps or Downloaded apps.")
+            }
             if (link != null) Link(link.first, link.second)
         }
     }
@@ -325,14 +356,28 @@ fun BatterySheetContent(
     }
 }
 
+/** Android has "Allow restricted settings" in App info, but only after it has blocked something. The page for showing over
+ * other apps often just has a grey switch, which does not count. The one for accessibility does. */
 @Composable
-fun RestrictedSheetContent(onOpen: () -> Unit = {}) {
-    Dim("Android does this to apps that are not from Google Play. To allow it:")
-    Numbered(1, "Try to turn it on once, and close the message.")
-    Numbered(2, "Open App info with the button below.")
-    Numbered(3, "Tap ⋮ at the top right, then \"Allow restricted settings\". On some phones it is at the bottom of the page.")
-    Numbered(4, "Come back and try again.")
-    MainButton("Open App info", Modifier.fillMaxWidth(), onClick = onOpen)
+fun BlockedSheetContent(step: Step, onAppInfo: () -> Unit = {}, onAgain: () -> Unit = {}, onAccessibility: () -> Unit = {}) {
+    Dim("Android first blocks this for apps that are not from Google Play. You only need to allow it once.")
+    Numbered(1, "Open App info with the button below.")
+    Numbered(2, "Tap ⋮ at the top right, then \"Allow restricted settings\". No ⋮? Look at the bottom of the page.")
+    Numbered(3, "Come back here, and try again.")
+    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+        MainButton("Open App info", Modifier.fillMaxWidth(), onClick = onAppInfo)
+        QuietButton("Try again", Modifier.fillMaxWidth(), onClick = onAgain)
+    }
+    RowDivider()
+    Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+        Text("\"Allow restricted settings\" is not there?", style = MaterialTheme.typography.titleMedium)
+        Dim(
+            "It only appears after Android has blocked the Accessibility switch. " +
+                (if (step == Step.ACCESSIBILITY) "Tap Try again" else "Open Accessibility") +
+                ", tap Kurakani and its switch, and close the message. Then open App info again."
+        )
+    }
+    if (step != Step.ACCESSIBILITY) QuietButton("Open Accessibility", Modifier.fillMaxWidth(), onClick = onAccessibility)
 }
 
 /** Google Play asks for this: on its own, before the setting, and with a choice. */
