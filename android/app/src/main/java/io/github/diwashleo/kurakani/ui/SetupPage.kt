@@ -261,7 +261,7 @@ private fun StepCard(
                 if (first) MainButton(text, wide) { actions.onStep(step) } else QuietButton(text, wide) { actions.onStep(step) }
                 if (first && step == Step.MICROPHONE) Dim("If no question appears, tap Permissions and then Microphone on the page that opens.")
             }
-            if (lost && !tried) QuietButton("Keep it on", wide, onClick = actions.onDisappears)
+            if (lost && !tried) QuietButton("Stop this from happening", wide, onClick = actions.onDisappears)
             if (step == Step.ACCESSIBILITY && (first || tried)) {
                 Dim("Tap Kurakani in the list. On some phones it is under Installed apps or Downloaded apps.")
             }
