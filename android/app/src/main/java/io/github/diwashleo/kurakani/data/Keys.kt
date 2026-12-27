@@ -16,11 +16,11 @@ import javax.crypto.spec.GCMParameterSpec
 enum class Service(val title: String) {
     ELEVENLABS("ElevenLabs") {
         override fun looksRight(key: String) = key.startsWith("sk_") && super.looksRight(key)
-        override val wrong = "That is not an ElevenLabs API key: they start with sk_. Copy the key that is " +
+        override val wrong = "That is not an ElevenLabs key: they start with sk_. Copy the key that is " +
             "shown when you create it, not its ID."
     },
     GROQ("Groq") {
-        override val wrong = "That does not look like a Groq API key. Copy the whole key. It starts with gsk_."
+        override val wrong = "That does not look like a Groq key. Copy the whole key. It starts with gsk_."
     };
 
     /** Visible ASCII characters only. */

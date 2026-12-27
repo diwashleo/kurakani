@@ -299,10 +299,10 @@ class Bubble(private val service: KurakaniService) : Dictation.Client {
         if (android.os.Build.VERSION.SDK_INT >= 30) fitInsetsTypes = 0
     }
 
-    private companion object {
+    companion object {
         const val SCALE = 1.35f // makes the bars of the HUD large enough for a finger
-        const val MARGIN = 8f
-        const val HOLD_MS = 300L
-        const val MESSAGE_MS = 7000L
+        private const val MARGIN = 8f
+        private const val HOLD_MS = 300L
+        private const val MESSAGE_MS = 7000L
     }
 }

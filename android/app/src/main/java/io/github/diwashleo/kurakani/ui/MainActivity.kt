@@ -10,10 +10,12 @@ import androidx.compose.foundation.layout.consumeWindowInsets
 import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.material3.Icon
+import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.NavigationBar
 import androidx.compose.material3.NavigationBarItem
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Text
+import androidx.compose.runtime.Composable
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.setValue
@@ -23,14 +25,33 @@ import io.github.diwashleo.kurakani.R
 import io.github.diwashleo.kurakani.audio.Message
 import io.github.diwashleo.kurakani.kurakani
 
-class MainActivity : ComponentActivity() {
-    private enum class Tab(val title: String, val icon: Int) {
-        SETUP("Setup", R.drawable.ic_setup),
-        TRY("Try it", R.drawable.ic_listening),
-        SETTINGS("Settings", R.drawable.ic_settings),
-    }
+enum class Tab(val title: String, val icon: Int) {
+    SETUP("Setup", R.drawable.ic_setup),
+    TRY("Try it", R.drawable.ic_listening),
+    SETTINGS("Settings", R.drawable.ic_settings),
+}
 
+/** What is around every page: the bar at the bottom. */
+@Composable
+fun Frame(tab: Tab, onTab: (Tab) -> Unit, page: @Composable (Modifier) -> Unit) {
+    Scaffold(
+        bottomBar = {
+            NavigationBar(containerColor = MaterialTheme.colorScheme.surfaceContainer) {
+                for (one in Tab.entries) {
+                    NavigationBarItem(
+                        selected = tab == one, onClick = { onTab(one) },
+                        icon = { Icon(painterResource(one.icon), contentDescription = null) },
+                        label = { Text(one.title) },
+                    )
+                }
+            }
+        },
+    ) { padding -> page(Modifier.padding(padding).consumeWindowInsets(padding).imePadding()) }
+}
+
+class MainActivity : ComponentActivity() {
     private var tab by mutableStateOf(Tab.SETUP)
+    private var toKeys by mutableStateOf(false)
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
@@ -39,24 +60,11 @@ class MainActivity : ComponentActivity() {
         choose(intent)
         setContent {
             KurakaniTheme {
-                Scaffold(
-                    bottomBar = {
-                        NavigationBar {
-                            for (one in Tab.entries) {
-                                NavigationBarItem(
-                                    selected = tab == one, onClick = { tab = one },
-                                    icon = { Icon(painterResource(one.icon), contentDescription = null) },
-                                    label = { Text(one.title) },
-                                )
-                            }
-                        }
-                    },
-                ) { padding ->
-                    val inside = Modifier.padding(padding).consumeWindowInsets(padding).imePadding()
+                Frame(tab, onTab = { tab = it }) { inside ->
                     when (tab) {
-                        Tab.SETUP -> SetupPage(inside, onKeys = { tab = Tab.SETTINGS }, onTry = { tab = Tab.TRY })
+                        Tab.SETUP -> SetupPage(inside, onTry = { tab = Tab.TRY })
                         Tab.TRY -> TryPage(kurakani, inside, onPage = ::go)
-                        Tab.SETTINGS -> SettingsPage(kurakani, inside)
+                        Tab.SETTINGS -> SettingsPage(kurakani, inside, toKeys, onKeysShown = { toKeys = false })
                     }
                 }
             }
@@ -74,6 +82,7 @@ class MainActivity : ComponentActivity() {
 
     private fun go(page: Message.Page) {
         tab = if (page == Message.Page.SETUP) Tab.SETUP else Tab.SETTINGS
+        toKeys = page == Message.Page.SETTINGS
     }
 
     override fun onSaveInstanceState(outState: Bundle) {

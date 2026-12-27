@@ -40,6 +40,7 @@ jobs:
         include:
           - name: Unit tests
             tasks: testDebugUnitTest
+            pictures: true
           - name: Android's own checks
             tasks: lintDebug
           - name: Apps for the emulator
@@ -62,6 +63,16 @@ jobs:
       - run: gradle --no-daemon ${{ matrix.tasks }}
         working-directory: android
 
+      - name: Upload the pictures of the screens
+        if: always() && matrix.pictures
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: pictures
+          path: |
+            android/app/src/test/pictures/
+            android/app/build/outputs/roborazzi/
+          if-no-files-found: ignore
+          retention-days: 7
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         if: matrix.apps
         with:

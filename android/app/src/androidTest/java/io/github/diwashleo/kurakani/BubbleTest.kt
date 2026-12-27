@@ -73,7 +73,7 @@ class BubbleTest {
         app.speech.elevenLabs = ElevenLabs(app.keys) { at }
         app.speech.groq = Groq(app.keys, app.settings) { at }
         app.keys.save(Service.ELEVENLABS, "sk_made_up")
-        app.settings.change { Settings(bubbleSize = 1f) }
+        app.settings.change { Settings(bubbleSize = 1f, batterySeen = true) }
         app.dictation.newRecorder = ::PretendVoice
 
         shell("pm grant ${app.packageName} android.permission.RECORD_AUDIO")
@@ -165,12 +165,12 @@ class BubbleTest {
     }
 
     @Test fun setupCardAfterTheFirstDictation() {
-        val next = "Open WhatsApp, Messenger or any app, tap a text field and tap the bubble."
+        val next = "Open WhatsApp, Messenger or any app, and tap a text field."
         fun openSetup() = app.startActivity(MainActivity.open(app, Message.Page.SETUP))
         openSetup()
         waitFor("the card before") { device.hasObject(By.text("Try it here first")) }
         assertFalse(device.hasObject(By.text("Try it again")))
-        assertFalse(device.hasObject(By.text(next)))
+        assertTrue(device.hasObject(By.text(next)))
         picture("7-card-before")
         // Nothing was heard, so this is not a success yet.
         heard = ""
@@ -183,20 +183,20 @@ class BubbleTest {
         waitFor("the words in the app") { device.hasObject(By.text("namaste")) }
         openSetup()
         waitFor("the card afterwards") { device.hasObject(By.text("Try it again")) }
-        assertTrue(device.hasObject(By.text("Kurakani is ready.")))
+        assertTrue(device.hasObject(By.text("All set")))
         assertTrue(device.hasObject(By.text(next)))
         assertFalse(device.hasObject(By.text("Try it here first")))
         picture("8-card-after")
         assertTrue("It is not saved", SettingsStore(app).now.dictated)
         device.findObject(By.text("Try it again")).click()
-        waitFor("the page to try it") { device.hasObject(By.text("Speak")) }
+        waitFor("the page to try it") { device.hasObject(By.desc("Speak")) }
         device.findObject(By.text("Clear")).click()
     }
 
     private fun speakInTheApp() {
         for (button in listOf("Speak", "Stop")) {
-            waitFor(button) { device.hasObject(By.text(button)) }
-            device.findObject(By.text(button)).click()
+            waitFor(button) { device.hasObject(By.desc(button)) }
+            device.findObject(By.desc(button)).click()
         }
     }
 
@@ -280,7 +280,21 @@ class BubbleTest {
         assertFalse(app.settings.now.dictated)
         picture("6-no-key")
         device.findObject(By.textContains("Add your ElevenLabs")).click()
-        assertNotNull(device.wait(Until.findObject(By.text("ElevenLabs key")), 10_000))
+        assertNotNull(device.wait(Until.findObject(By.text("Needed for Nepali")), 10_000))
+    }
+
+    @Test fun paused() {
+        open("message")
+        waitForBubble("speak")
+        app.settings.change { it.copy(pausedUntil = System.currentTimeMillis() + Settings.PAUSE_MS) }
+        open("middle")
+        waitFor("the bubble to pause") { bubble("speak") == null }
+        // Comes back when the time is over, though nothing else happens.
+        app.settings.change { it.copy(pausedUntil = System.currentTimeMillis() + 6000) }
+        open("message")
+        Thread.sleep(2000)
+        assertNull(bubble("speak"))
+        waitForBubble("speak")
     }
 
     @Test fun messageWithoutInternet() {

@@ -30,7 +30,20 @@ data class Settings(
     val agreed: Boolean = false,
     /** Whether a dictation has ever worked, here or in another app. */
     val dictated: Boolean = false,
-)
+    /** The bubble stays away until then, in milliseconds since 1970. */
+    val pausedUntil: Long = 0,
+    /** The services that refused their key the last time. */
+    val refusedKeys: Set<Service> = emptySet(),
+    /** Whether the user has seen to the battery, or does not want to. */
+    val batterySeen: Boolean = false,
+) {
+    /** Milliseconds until the bubble comes back. A clock that was changed cannot make it longer. */
+    fun pauseLeft(now: Long = System.currentTimeMillis()): Long = (pausedUntil - now).takeIf { it in 1..PAUSE_MS } ?: 0
+
+    companion object {
+        const val PAUSE_MS = 60 * 60 * 1000L
+    }
+}
 
 /** What replaces a retired Groq model, best first. */
 fun groqModels(kind: String): List<String> = Shared.table("groq").getJSONArray(kind).strings()
@@ -63,6 +76,9 @@ class SettingsStore(context: Context) : SettingsSource {
             putString("groq_cleanup_model", new.groqCleanupModel)
             putBoolean("agreed", new.agreed)
             putBoolean("dictated", new.dictated)
+            putLong("paused_until", new.pausedUntil)
+            putStringSet("refused_keys", new.refusedKeys.map { it.name }.toSet())
+            putBoolean("battery_seen", new.batterySeen)
         }
     }
 
@@ -80,6 +96,10 @@ class SettingsStore(context: Context) : SettingsSource {
             groqCleanupModel = file.getString("groq_cleanup_model", null) ?: normal.groqCleanupModel,
             agreed = file.getBoolean("agreed", normal.agreed),
             dictated = file.getBoolean("dictated", normal.dictated),
+            pausedUntil = file.getLong("paused_until", normal.pausedUntil),
+            refusedKeys = file.getStringSet("refused_keys", null).orEmpty()
+                .mapNotNull { name -> Service.entries.find { it.name == name } }.toSet(),
+            batterySeen = file.getBoolean("battery_seen", normal.batterySeen),
         )
     }
 

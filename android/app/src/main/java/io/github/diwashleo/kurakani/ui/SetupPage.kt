@@ -1,26 +1,25 @@
 package io.github.diwashleo.kurakani.ui
 
 import android.Manifest
-import android.app.Activity
+import androidx.activity.compose.LocalActivity
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.background
+import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ColumnScope
-import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.AlertDialog
-import androidx.compose.material3.Button
-import androidx.compose.material3.FilledTonalButton
+import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
@@ -32,37 +31,47 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.clip
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.semantics.clearAndSetSemantics
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.repeatOnLifecycle
-import androidx.activity.compose.LocalActivity
+import io.github.diwashleo.kurakani.R
 import io.github.diwashleo.kurakani.bubble.KurakaniService
+import io.github.diwashleo.kurakani.data.Service
 import io.github.diwashleo.kurakani.kurakani
 import kotlinx.coroutines.delay
 
-private data class Status(
-    val microphone: Boolean = false, val overlay: Boolean = false,
-    val accessibility: Boolean = false, val battery: Boolean = false,
+/** What Kurakani needs before the bubble works, each with one sentence that says why. */
+enum class Step(val title: String, val why: String) {
+    KEY("Your key", "Kurakani uses ElevenLabs to understand Nepali and English. The key is free."),
+    MICROPHONE("Microphone", "Lets Kurakani hear you, only while the bubble shows that it is listening."),
+    OVERLAY("Display over other apps", "Lets Kurakani show its small bubble above your keyboard."),
+    ACCESSIBILITY("Accessibility", "Lets Kurakani see that you are in a text field, and type what you said there."),
+    BATTERY("Battery", "Some phones close apps to save battery, and then the bubble disappears. This keeps it there."),
+}
+
+/** What can be tapped on the page. */
+class SetupActions(
+    val onStep: (Step) -> Unit = {}, val onEnglishOnly: () -> Unit = {}, val onRestricted: () -> Unit = {},
+    val onSkipBattery: () -> Unit = {}, val onTry: () -> Unit = {}, val onReview: () -> Unit = {}, val onResume: () -> Unit = {},
 )
 
 @Composable
-fun SetupPage(modifier: Modifier, onKeys: () -> Unit, onTry: () -> Unit) {
+fun SetupPage(modifier: Modifier, onTry: () -> Unit) {
     val context = LocalContext.current
     val app = context.kurakani
-    var status by remember { mutableStateOf(Status()) }
+    val activity = LocalActivity.current
+    var allowed by remember { mutableStateOf(allowedNow(context)) }
     val lifecycle = LocalLifecycleOwner.current
     // The user changes these in the settings of Android, so look again and again.
     LaunchedEffect(lifecycle) {
         lifecycle.repeatOnLifecycle(Lifecycle.State.RESUMED) {
             while (true) {
-                status = Status(
-                    Access.microphone(context), Access.overlay(context),
-                    Access.accessibility(context), Access.battery(context),
-                )
+                allowed = allowedNow(context)
                 delay(700)
             }
         }
@@ -71,55 +80,70 @@ fun SetupPage(modifier: Modifier, onKeys: () -> Unit, onTry: () -> Unit) {
     val keys by app.keys.saved.collectAsStateWithLifecycle()
     val settings by app.settings.all.collectAsStateWithLifecycle()
     var asking by rememberSaveable { mutableStateOf(false) }
-
-    Page("Set up Kurakani", modifier) {
-        val done = listOf(keys.isNotEmpty(), status.microphone, status.overlay, status.accessibility && running)
-        if (done.all { it }) {
-            Block {
-                Text("Kurakani is ready.", style = MaterialTheme.typography.titleMedium)
-                if (settings.dictated) {
-                    Text("Open WhatsApp, Messenger or any app, tap a text field and tap the bubble.")
-                    OutlinedButton(onTry, contentPadding = PaddingValues(horizontal = 14.dp, vertical = 4.dp)) {
-                        Text("Try it again", style = MaterialTheme.typography.labelMedium)
-                    }
-                } else {
-                    Dim("Tap a text field in any app. When the keyboard opens, tap the bubble and speak.")
-                    Button(onTry) { Text("Try it here first") }
-                }
-            }
-        } else {
-            Dim("${done.count { it }} of ${done.size} steps done. Then you can speak instead of typing, in any app.")
+    var key by rememberSaveable { mutableStateOf<Service?>(null) }
+    var battery by rememberSaveable { mutableStateOf(false) }
+    var restricted by rememberSaveable { mutableStateOf(false) }
+    var reviewing by rememberSaveable { mutableStateOf(false) }
+    val askForMicrophone = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { yes ->
+        // After two refusals Android does not ask any more.
+        if (!yes && activity?.shouldShowRequestPermissionRationale(Manifest.permission.RECORD_AUDIO) == false) {
+            Access.openAppInfo(context)
         }
-
-        Step(1, "Your key", done[0], "Kurakani needs a free ElevenLabs key for Nepali and English, or a free Groq key for English.") {
-            StepButton(done[0], "Add a key", "Change keys", onKeys)
-        }
-        MicrophoneStep(status.microphone)
-        Step(3, "Display over other apps", status.overlay, "This lets Kurakani show its small bubble above your keyboard.") {
-            StepButton(status.overlay, "Open the setting", "Open the setting") { Access.openOverlay(context) }
-            if (!status.overlay) RestrictedHelp()
-        }
-        Step(
-            4, "Accessibility", status.accessibility && running,
-            "This lets Kurakani see that you are in a text field, and type what you said at your cursor.",
-        ) {
-            if (status.accessibility && !running) {
-                Text(
-                    "It is turned on, but Android has stopped it. Turn it off and on again.",
-                    color = MaterialTheme.colorScheme.error,
-                )
-            }
-            StepButton(status.accessibility && running, "Turn it on", "Open the setting") {
-                if (settings.agreed) Access.openAccessibility(context) else asking = true
-            }
-            if (!status.accessibility) {
-                Dim("In the list, tap Kurakani (on some phones under Installed apps or Downloaded apps), and turn it on.")
-                RestrictedHelp()
-            }
-        }
-        BatteryStep(status.battery)
     }
 
+    val stopped = Step.ACCESSIBILITY in allowed && !running
+    val done = buildSet {
+        addAll(allowed)
+        if (keys.isNotEmpty()) add(Step.KEY)
+        if (stopped) remove(Step.ACCESSIBILITY)
+        if (settings.batterySeen) add(Step.BATTERY)
+    }
+
+    fun open(step: Step) = when (step) {
+        Step.KEY -> key = Service.ELEVENLABS
+        Step.MICROPHONE ->
+            if (step in done) Access.openAppInfo(context) else askForMicrophone.launch(Manifest.permission.RECORD_AUDIO)
+        Step.OVERLAY -> Access.openOverlay(context)
+        Step.ACCESSIBILITY -> if (settings.agreed) Access.openAccessibility(context) else asking = true
+        Step.BATTERY -> battery = true
+    }
+
+    SetupScreen(
+        done, stopped, remember { Access.mayBeRestricted(context) }, settings.dictated, pausedUntil(context, settings), modifier,
+        SetupActions(
+            onStep = ::open,
+            onEnglishOnly = { key = Service.GROQ },
+            onRestricted = { restricted = true },
+            onSkipBattery = { app.settings.change { it.copy(batterySeen = true) } },
+            onTry = onTry,
+            onReview = { reviewing = true },
+            onResume = { app.settings.change { it.copy(pausedUntil = 0) } },
+        ),
+    )
+
+    if (reviewing) {
+        Sheet("Permissions", { reviewing = false }) {
+            ReviewSheetContent(done) { step ->
+                reviewing = false
+                open(step)
+            }
+        }
+    }
+    key?.let { KeySheet(app, it) { key = null } }
+    if (restricted) Sheet("If the setting is grey", { restricted = false }) { RestrictedSheetContent { Access.openAppInfo(context) } }
+    if (battery) {
+        Sheet("Keep the bubble there", { battery = false }) {
+            var maker by rememberSaveable { mutableStateOf(Maker.ofThisPhone()) }
+            BatterySheetContent(
+                maker, onMaker = { maker = it }, onOpen = { Access.openAppInfo(context) },
+                onList = { Access.openBattery(context) },
+                onDone = {
+                    battery = false
+                    app.settings.change { it.copy(batterySeen = true) }
+                },
+            )
+        }
+    }
     if (asking) {
         AccessibilityDisclosure(
             onAgree = {
@@ -132,9 +156,185 @@ fun SetupPage(modifier: Modifier, onKeys: () -> Unit, onTry: () -> Unit) {
     }
 }
 
+private fun allowedNow(context: android.content.Context): Set<Step> = buildSet {
+    if (Access.microphone(context)) add(Step.MICROPHONE)
+    if (Access.overlay(context)) add(Step.OVERLAY)
+    if (Access.accessibility(context)) add(Step.ACCESSIBILITY)
+    if (Access.battery(context)) add(Step.BATTERY)
+}
+
+@Composable
+fun SetupScreen(
+    done: Set<Step>, stopped: Boolean, restricted: Boolean, dictated: Boolean, pausedUntil: String?,
+    modifier: Modifier = Modifier, actions: SetupActions = SetupActions(),
+) {
+    val missing = Step.entries - done
+    if (missing.isEmpty()) {
+        Page("Kurakani", modifier) { AllSet(dictated, pausedUntil, actions) }
+        return
+    }
+    Page("Set up Kurakani", modifier) {
+        val count = Step.entries.size
+        Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+            Dim(
+                if (missing == listOf(Step.BATTERY)) "The bubble works now. One last tip, so that it stays."
+                else "Then you can speak instead of typing, in any app."
+            )
+            LinearProgressIndicator(
+                { done.size / count.toFloat() }, Modifier.fillMaxWidth().clearAndSetSemantics {},
+                trackColor = MaterialTheme.colorScheme.surfaceContainerHighest, drawStopIndicator = {},
+            )
+            Dim("${done.size} of $count done")
+        }
+        for (step in missing) StepCard(step, first = step == missing.first(), stopped, restricted, actions)
+        if (done.isNotEmpty()) {
+            Section("Done") {
+                Step.entries.filter { it in done }.forEachIndexed { i, step ->
+                    if (i > 0) RowDivider()
+                    SettingRow(
+                        step.title, null, onClick = { actions.onStep(step) },
+                        before = { SmallIcon(R.drawable.ic_setup, accents.good) },
+                    ) { Arrow() }
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun StepCard(step: Step, first: Boolean, stopped: Boolean, restricted: Boolean, actions: SetupActions) {
+    Panel {
+        Column(Modifier.padding(SPACE), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+            Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                Text(step.title, style = MaterialTheme.typography.titleMedium)
+                Dim(step.why)
+            }
+            if (step == Step.ACCESSIBILITY && stopped) {
+                Result("It is turned on, but Android has stopped it. Turn it off and on again.", false)
+            }
+            val text = when (step) {
+                Step.KEY -> "Add your key"
+                Step.MICROPHONE -> "Allow the microphone"
+                Step.OVERLAY -> "Allow the bubble"
+                Step.ACCESSIBILITY -> "Turn it on"
+                Step.BATTERY -> "Show me how"
+            }
+            val wide = Modifier.fillMaxWidth()
+            // Red leads to the next thing to do.
+            if (first) MainButton(text, wide) { actions.onStep(step) } else QuietButton(text, wide) { actions.onStep(step) }
+            when (step) {
+                Step.KEY -> Link("I only speak English", actions.onEnglishOnly)
+                Step.MICROPHONE -> if (first) Dim("If no question appears, tap Permissions and then Microphone on the page that opens.")
+                Step.OVERLAY -> if (restricted) Link("The setting is grey?", actions.onRestricted)
+                Step.ACCESSIBILITY -> {
+                    if (first) Dim("Tap Kurakani in the list. On some phones it is under Installed apps or Downloaded apps.")
+                    if (restricted) Link("The setting is grey?", actions.onRestricted)
+                }
+                Step.BATTERY -> Link("Skip this", actions.onSkipBattery)
+            }
+        }
+    }
+}
+
+@Composable
+private fun ColumnScope.Link(text: String, onClick: () -> Unit) =
+    TextButton(onClick, Modifier.align(Alignment.CenterHorizontally).heightIn(min = 48.dp)) { Text(text) }
+
+@Composable
+private fun ColumnScope.AllSet(dictated: Boolean, pausedUntil: String?, actions: SetupActions) {
+    Panel {
+        Column(Modifier.padding(24.dp), verticalArrangement = Arrangement.spacedBy(SPACE)) {
+            Column(Modifier.fillMaxWidth(), Arrangement.spacedBy(12.dp), Alignment.CenterHorizontally) {
+                SmallIcon(R.drawable.ic_setup, accents.good, Modifier.size(56.dp))
+                Text("All set", style = MaterialTheme.typography.headlineSmall)
+            }
+            Numbered(1, "Open WhatsApp, Messenger or any app, and tap a text field.")
+            Numbered(2, "Tap the bubble above your keyboard and speak.")
+            Numbered(3, "Tap it again. Your words appear in the text field.")
+            Dim("Is the bubble in the way? Drag it to another place.", Modifier.fillMaxWidth(), TextAlign.Center)
+            if (pausedUntil != null) {
+                Result("The bubble is paused until $pausedUntil.", false)
+                QuietButton("Show it now", Modifier.fillMaxWidth(), onClick = actions.onResume)
+            }
+            if (dictated) QuietButton("Try it again", Modifier.fillMaxWidth(), onClick = actions.onTry)
+            else MainButton("Try it here first", Modifier.fillMaxWidth(), onClick = actions.onTry)
+        }
+    }
+    Link("Review permissions", actions.onReview)
+}
+
+@Composable
+private fun Numbered(number: Int, text: String) {
+    Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+        Box(
+            Modifier.size(28.dp).background(MaterialTheme.colorScheme.secondaryContainer, CircleShape),
+            contentAlignment = Alignment.Center,
+        ) { Text("$number", style = MaterialTheme.typography.labelLarge) }
+        Text(text, Modifier.weight(1f).padding(top = 2.dp))
+    }
+}
+
+@Composable
+fun ReviewSheetContent(done: Set<Step>, onStep: (Step) -> Unit = {}) {
+    Dim("What Kurakani may do, and why. Tap one to change it.")
+    Column {
+        Step.entries.filter { it != Step.KEY }.forEachIndexed { i, step ->
+            if (i > 0) RowDivider()
+            SettingRow(
+                step.title, step.why, onClick = { onStep(step) },
+                before = {
+                    if (step in done) SmallIcon(R.drawable.ic_setup, accents.good)
+                    else SmallIcon(R.drawable.ic_problem, accents.problem)
+                },
+            ) { Arrow() }
+        }
+    }
+}
+
+@Composable
+fun BatterySheetContent(
+    maker: Maker, choosing: Boolean = false, onMaker: (Maker) -> Unit = {}, onOpen: () -> Unit = {},
+    onList: () -> Unit = {}, onDone: () -> Unit = {},
+) {
+    var others by rememberSaveable { mutableStateOf(choosing) }
+    if (others) {
+        Dim("Which phone do you have?")
+        Column {
+            Maker.entries.forEachIndexed { i, one ->
+                if (i > 0) RowDivider()
+                SettingRow(one.title, null, onClick = {
+                    onMaker(one)
+                    others = false
+                }) { if (one == maker) SmallIcon(R.drawable.ic_setup, MaterialTheme.colorScheme.onSurface) }
+            }
+        }
+        return
+    }
+    Dim("For ${maker.title}. The names can differ a little on your phone.")
+    maker.steps.forEachIndexed { i, step -> Numbered(i + 1, step) }
+    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+        MainButton("Open App info", Modifier.fillMaxWidth(), onClick = onOpen)
+        QuietButton("I have done this", Modifier.fillMaxWidth(), onClick = onDone)
+        Row(Modifier.fillMaxWidth(), Arrangement.SpaceEvenly) {
+            TextButton({ others = true }, Modifier.heightIn(min = 48.dp)) { Text("I have another phone") }
+            TextButton(onList, Modifier.heightIn(min = 48.dp)) { Text("Battery list") }
+        }
+    }
+}
+
+@Composable
+fun RestrictedSheetContent(onOpen: () -> Unit = {}) {
+    Dim("Android does this to apps that are not from Google Play. To allow it:")
+    Numbered(1, "Try to turn it on once, and close the message.")
+    Numbered(2, "Open App info with the button below.")
+    Numbered(3, "Tap ⋮ at the top right, then \"Allow restricted settings\". On some phones it is at the bottom of the page.")
+    Numbered(4, "Come back and try again.")
+    MainButton("Open App info", Modifier.fillMaxWidth(), onClick = onOpen)
+}
+
 /** Google Play asks for this: on its own, before the setting, and with a choice. */
 @Composable
-private fun AccessibilityDisclosure(onAgree: () -> Unit, onDecline: () -> Unit) {
+fun AccessibilityDisclosure(onAgree: () -> Unit, onDecline: () -> Unit) {
     AlertDialog(
         onDismissRequest = onDecline,
         title = { Text("How Kurakani uses the Accessibility service") },
@@ -147,101 +347,7 @@ private fun AccessibilityDisclosure(onAgree: () -> Unit, onDecline: () -> Unit) 
                 Text("If you do not agree, you can still try dictation inside the Kurakani app.")
             }
         },
-        confirmButton = { Button(onAgree) { Text("I agree") } },
-        dismissButton = { TextButton(onDecline) { Text("No, thanks") } },
+        confirmButton = { MainButton("I agree", onClick = onAgree) },
+        dismissButton = { TextButton(onDecline, Modifier.heightIn(min = 48.dp)) { Text("No, thanks") } },
     )
-}
-
-@Composable
-private fun MicrophoneStep(done: Boolean) {
-    val context = LocalContext.current
-    val activity: Activity? = LocalActivity.current
-    val ask = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { allowed ->
-        // After two refusals Android does not ask any more.
-        if (!allowed && activity?.shouldShowRequestPermissionRationale(Manifest.permission.RECORD_AUDIO) == false) {
-            Access.openAppInfo(context)
-        }
-    }
-    Step(2, "Microphone", done, "This lets Kurakani hear you, only while the bubble shows that it is listening.") {
-        if (done) {
-            OutlinedButton({ Access.openAppInfo(context) }) { Text("Open the setting") }
-        } else {
-            FilledTonalButton({ ask.launch(Manifest.permission.RECORD_AUDIO) }) { Text("Allow the microphone") }
-            Dim("If Android does not ask, open Permissions > Microphone on the page that opens instead.")
-        }
-    }
-}
-
-@Composable
-private fun BatteryStep(done: Boolean) {
-    val context = LocalContext.current
-    var maker by rememberSaveable { mutableStateOf(Maker.ofThisPhone()) }
-    var others by rememberSaveable { mutableStateOf(false) }
-    Step(
-        5, "Battery (recommended)", done,
-        "Some phones close apps to save battery, and then the bubble disappears. This keeps Kurakani running.",
-    ) {
-        Text(maker.title, style = MaterialTheme.typography.titleSmall)
-        maker.steps.forEachIndexed { i, step -> Text("${i + 1}. $step") }
-        Dim("The names can differ a little on your phone.")
-        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            FilledTonalButton({ Access.openAppInfo(context) }) { Text("Open App info") }
-            TextButton({ others = !others }) { Text(if (others) "Hide" else "Other phones") }
-        }
-        if (others) {
-            for (other in Maker.entries) {
-                Choice(other.title, null, other == maker) {
-                    maker = other
-                    others = false
-                }
-            }
-            TextButton({ Access.openBattery(context) }) { Text("Open the list of Android") }
-        }
-    }
-}
-
-@Composable
-private fun RestrictedHelp() {
-    val context = LocalContext.current
-    if (!remember { Access.mayBeRestricted(context) }) return
-    var open by rememberSaveable { mutableStateOf(false) }
-    TextButton({ open = !open }) { Text("Is it grey, or does it say \"Restricted setting\"?") }
-    if (open) {
-        Text("Android does this to apps that are not from Google Play. To allow it:")
-        Text("1. Try to turn it on once, and close the message.")
-        Text("2. Open App info with the button below.")
-        Text("3. Tap ⋮ at the top right, then \"Allow restricted settings\". On some phones it is at the bottom of the page.")
-        Text("4. Come back and try again.")
-        OutlinedButton({ Access.openAppInfo(context) }) { Text("Open App info") }
-    }
-}
-
-@Composable
-private fun StepButton(done: Boolean, todo: String, change: String, onClick: () -> Unit) {
-    if (done) OutlinedButton(onClick) { Text(change) } else FilledTonalButton(onClick) { Text(todo) }
-}
-
-@Composable
-private fun Step(number: Int, title: String, done: Boolean, why: String, content: @Composable ColumnScope.() -> Unit) {
-    val colors = MaterialTheme.colorScheme
-    Block {
-        Row(
-            Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(12.dp),
-        ) {
-            Box(
-                Modifier.size(28.dp).clip(CircleShape).background(if (done) colors.tertiary else colors.secondaryContainer),
-                contentAlignment = Alignment.Center,
-            ) {
-                Text(if (done) "✓" else "$number", color = if (done) colors.onTertiary else colors.onSecondaryContainer)
-            }
-            Text(title, Modifier.weight(1f), style = MaterialTheme.typography.titleMedium)
-            Text(
-                if (done) "Done" else "Not yet", color = if (done) colors.tertiary else colors.onSurfaceVariant,
-                style = MaterialTheme.typography.labelLarge,
-            )
-        }
-        Dim(why)
-        content()
-    }
 }

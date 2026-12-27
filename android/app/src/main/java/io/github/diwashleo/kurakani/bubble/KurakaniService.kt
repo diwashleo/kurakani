@@ -10,6 +10,7 @@ import android.provider.Settings
 import android.view.accessibility.AccessibilityEvent
 import android.view.accessibility.AccessibilityNodeInfo
 import android.view.accessibility.AccessibilityWindowInfo
+import io.github.diwashleo.kurakani.kurakani
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 
@@ -62,7 +63,9 @@ class KurakaniService : AccessibilityService() {
 
     private fun refresh() {
         val bubble = bubble ?: return
-        val top = if (Settings.canDrawOverlays(this)) keyboardTop() else null
+        val pause = kurakani.settings.now.pauseLeft()
+        if (pause > 0) main.postDelayed(refresh, pause) // comes back even if nothing else happens
+        val top = if (pause == 0L && Settings.canDrawOverlays(this)) keyboardTop() else null
         val target = if (top != null) findTarget() else null
         if (top != null && target != null) bubble.show(top, target.app) else bubble.hide()
     }

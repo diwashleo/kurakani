@@ -23,6 +23,9 @@ class Speech(private val keys: KeySource, private val settings: SettingsSource) 
     var groq = Groq(keys, settings)
         internal set
 
+    /** Told whether a service took the key, so that the settings can show it. Any thread. */
+    var onKeyUsed: (service: Service, accepted: Boolean) -> Unit = { _, _ -> }
+
     /** Nepali needs ElevenLabs. English goes to Groq if there is a key. Each is the other's
      * replacement, but Groq understands only English. */
     private fun order(): List<Service> {
@@ -44,9 +47,11 @@ class Speech(private val keys: KeySource, private val settings: SettingsSource) 
             val heard = try {
                 expectingJson(service.title) { hear(service, audio) }
             } catch (error: SpeechException) {
+                if (error.problem == Problem.KEY_REJECTED) onKeyUsed(service, false)
                 if (first == null) first = error
                 continue
             }
+            onKeyUsed(service, true)
             val notice = first?.let { notice(it) }
             return Written(finish(heard), notice)
         }
@@ -84,7 +89,8 @@ class Speech(private val keys: KeySource, private val settings: SettingsSource) 
         return try {
             val text = expectingJson("Groq") { groq.clean(raw) }
             if (Guard.whyRejected(raw, text) == null) text else byRules
-        } catch (_: SpeechException) {
+        } catch (error: SpeechException) {
+            if (error.problem == Problem.KEY_REJECTED) onKeyUsed(Service.GROQ, false)
             byRules
         }
     }

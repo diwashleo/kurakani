@@ -11,6 +11,7 @@ import android.net.Uri
 import android.os.Build
 import android.os.PowerManager
 import android.provider.Settings
+import io.github.diwashleo.kurakani.BuildConfig
 import io.github.diwashleo.kurakani.bubble.KurakaniService
 import io.github.diwashleo.kurakani.kurakani
 
@@ -51,6 +52,12 @@ object Access {
     fun openBattery(context: Context) = open(context, Intent(Settings.ACTION_IGNORE_BATTERY_OPTIMIZATION_SETTINGS))
 
     fun openWeb(context: Context, address: String) = open(context, Intent(Intent.ACTION_VIEW, Uri.parse(address)))
+
+    fun writeEmail(context: Context, address: String) = open(
+        context,
+        Intent(Intent.ACTION_SENDTO, Uri.parse("mailto:")).putExtra(Intent.EXTRA_EMAIL, arrayOf(address))
+            .putExtra(Intent.EXTRA_SUBJECT, "Kurakani ${BuildConfig.VERSION_NAME} on Android ${Build.VERSION.RELEASE}"),
+    )
 
     private fun open(context: Context, intent: Intent) {
         try {

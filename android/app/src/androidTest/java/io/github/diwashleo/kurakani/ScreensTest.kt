@@ -17,6 +17,7 @@ import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotNull
+import org.junit.Assert.assertTrue
 import org.junit.Before
 import org.junit.Test
 import org.junit.runner.RunWith
@@ -93,31 +94,39 @@ class ScreensTest {
         picture("c-disclosure")
         find("No, thanks").click()
         assertFalse(app.settings.now.agreed)
-        scrollTo("Open App info")
+        scrollTo("Show me how").click()
+        find("Open App info")
         picture("d-battery")
+        find("I have done this").click()
+        device.wait(Until.gone(By.text("Show me how")), 5000)
+        assertTrue(app.settings.now.batterySeen)
     }
 
     @Test fun tryIt() {
         open(Message.Page.SETUP)
         find("Try it").click()
-        find("Speak")
+        val speak = checkNotNull(device.wait(Until.findObject(By.desc("Speak")), 10_000))
         picture("e-try")
-        find("Speak").click()
+        speak.click()
         assertNotNull(device.wait(Until.findObject(By.textStartsWith("Open Set")), 10_000))
         picture("f-try-message")
     }
 
     @Test fun settings() {
-        open(Message.Page.SETTINGS)
-        find("ElevenLabs key")
+        open(Message.Page.SETUP)
+        find("Settings").click()
+        find("Nepali text")
         picture("g-settings")
-        scrollTo("Write Nepali as")
-        scrollTo("Devanagari").click()
-        device.waitForIdle()
+        find("नेपाली").click()
+        find("भोलि office मा meeting छ")
         assertFalse(app.settings.now.romanized)
+        scrollTo("Pause bubble for 1 hour").click()
+        device.wait(Until.findObject(By.textStartsWith("It comes back at")), 10_000)
+        assertTrue(app.settings.now.pauseLeft() > Settings.PAUSE_MS / 2)
         picture("h-settings-middle")
         val before = app.settings.now.dictionary.size
-        scrollTo("Add a word").click()
+        scrollTo("Your words").click()
+        find("Add a word").click()
         find("When Kurakani writes")
         val fields = device.findObjects(By.clazz("android.widget.EditText"))
         fields[0].text = "pie torch"
@@ -127,8 +136,44 @@ class ScreensTest {
         device.wait(Until.gone(By.text("Save")), 5000)
         assertEquals(before + 1, app.settings.now.dictionary.size)
         assertEquals("PyTorch", app.settings.now.dictionary.last().right)
-        scrollTo("Privacy")
+        dictionary()
+        assertEquals(before + 1, app.settings.now.dictionary.size)
+        leaveTheDictionary()
+        scrollTo("Privacy").click()
+        find("Your voice")
         picture("j-privacy")
+    }
+
+    /** Swipes the new word away and takes it back. */
+    private fun dictionary() {
+        find("Search").text = "pytorch"
+        val row = find("PyTorch").visibleCenter
+        val size = app.settings.now.dictionary.size
+        device.swipe(device.displayWidth * 9 / 10, row.y, device.displayWidth / 20, row.y, 12)
+        find("Undo")
+        picture("i-dictionary-undo")
+        assertEquals(size - 1, app.settings.now.dictionary.size)
+        find("Undo").click()
+        find("PyTorch")
+    }
+
+    private fun leaveTheDictionary() = repeat(3) { // the first time may only close the keyboard
+        if (!device.hasObject(By.text("Add a word"))) return
+        device.pressBack()
+        device.waitForIdle()
+        Thread.sleep(700)
+    }
+
+    @Test fun keySheet() {
+        open(Message.Page.SETTINGS) // goes to the keys, because messages about them lead here
+        find("Not added")
+        find("ElevenLabs").click()
+        find("ElevenLabs key")
+        device.findObject(By.clazz("android.widget.EditText")).text = "not a key"
+        find("Save and test").click()
+        checkNotNull(device.wait(Until.findObject(By.textStartsWith("That is not an ElevenLabs key")), 10_000))
+        picture("m-key-sheet")
+        assertTrue(app.keys.saved.value.isEmpty())
     }
 
     @Test fun inTheDark() {
@@ -137,7 +182,7 @@ class ScreensTest {
         find("Set up Kurakani")
         picture("k-dark-setup")
         find("Settings").click()
-        find("ElevenLabs key")
+        find("Nepali text")
         picture("l-dark-settings")
     }
 }

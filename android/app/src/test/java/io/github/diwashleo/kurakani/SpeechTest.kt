@@ -92,6 +92,16 @@ class SpeechTest {
         }
     }
 
+    @Test fun tellsWhichKeysWork() {
+        val told = mutableListOf<Pair<Service, Boolean>>()
+        speech.onKeyUsed = { service, accepted -> told += service to accepted }
+        elevenLabs += refused("invalid_api_key", 401)
+        groqSpeech += whisper("We go.")
+        groqCleanup += MockResponse().setResponseCode(401)
+        speech.write(audio)
+        assertEquals(listOf(Service.ELEVENLABS to false, Service.GROQ to true, Service.GROQ to false), told)
+    }
+
     @Test fun romanized() {
         settings.change { it.copy(romanized = true) }
         elevenLabs += scribe("भोलि मिटिङ छ।")
