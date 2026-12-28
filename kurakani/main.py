@@ -932,7 +932,7 @@ class App:
     def _on_cancel(self) -> None:
         with self._lock:
             if self._state is State.RECORDING:
-                self._cancel_recording("cancelled by another key")
+                self._cancel_recording("cancelled by another key or a locked screen")
 
     def _cancel_recording(self, note: str) -> None:
         """The caller holds the lock."""

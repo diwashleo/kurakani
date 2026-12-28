@@ -27,7 +27,7 @@ from evdev import ecodes
 
 from kurakani import (
     audio, desktop, hotkey_linux, hud, inject, keyboards_linux, main, paste_linux,
-    permissions, settings, settings_process,
+    permissions, session_linux, settings, settings_process,
 )
 from kurakani.config import Config
 from kurakani.hotkey import HotkeyListener
@@ -299,6 +299,28 @@ class Hotkey(unittest.TestCase):
         self.keyboard.key(RIGHT_CTRL, UP)
         self.assert_events("press", "release")
 
+    def test_the_screen_locks_while_the_hotkey_is_held(self):
+        self.hotkey.start()
+        self.keyboard.key(RIGHT_CTRL, DOWN)
+        self.assert_events("press")
+        self.in_use = False
+        self.keyboard.key(RIGHT_CTRL, UP)
+        self.assert_events("press", "cancel")
+        self.assertTrue(self.hotkey.wait_until_up(0))
+        self.in_use = True
+        self.keyboard.key(RIGHT_CTRL, DOWN)
+        self.keyboard.key(RIGHT_CTRL, UP)
+        self.assert_events("press", "cancel", "press", "release")
+
+    def test_locked_while_held_and_unplugged(self):
+        self.hotkey.start()
+        self.keyboard.key(RIGHT_CTRL, DOWN)
+        self.assert_events("press")
+        self.in_use = False
+        del self.plugged_in[Path("event4")]
+        self.keyboard.unplug()
+        self.assert_events("press", "cancel")
+
     def test_not_allowed(self):
         self.allowed = False
         self.hotkey.start()
@@ -311,8 +333,8 @@ class Hotkey(unittest.TestCase):
 class Session(unittest.TestCase):
     def answer(self, text: str) -> bool:
         run = mock.Mock(return_value=SimpleNamespace(stdout=text))
-        with mock.patch.object(hotkey_linux.subprocess, "run", run):
-            return hotkey_linux.session_in_use()
+        with mock.patch.object(session_linux.subprocess, "run", run):
+            return session_linux.session_in_use()
 
     def test_locked_or_another_user(self):
         self.assertTrue(self.answer("Active=yes\nLockedHint=no\n"))
@@ -336,8 +358,8 @@ class Session(unittest.TestCase):
     def test_nobody_knows(self):
         self.assertTrue(self.answer(""))
         for error in (FileNotFoundError(), subprocess.TimeoutExpired("loginctl", 1)):
-            with mock.patch.object(hotkey_linux.subprocess, "run", side_effect=error):
-                self.assertTrue(hotkey_linux.session_in_use())
+            with mock.patch.object(session_linux.subprocess, "run", side_effect=error):
+                self.assertTrue(session_linux.session_in_use())
 
 
 class Microphone(unittest.TestCase):
@@ -638,6 +660,7 @@ class Clipboard(unittest.TestCase):
         patch.start()
         self.addCleanup(patch.stop)
         patched(self, permissions, "allowed", lambda _: True)
+        patched(self, paste_linux, "session_in_use", lambda: True)
         patched(self, paste_linux, "SETTLE_SECONDS", 0)
         patched(self, paste_linux, "_keyboard", None)
         patched(self, paste_linux, "UInput", self.new_keyboard)
@@ -690,6 +713,18 @@ class Clipboard(unittest.TestCase):
         self.assertEqual(self.keys, [(shift, 1), (insert, 1), (insert, 0), (shift, 0)])
         self.injector.paste("two")
         self.assertEqual(self.keyboards, [keyboards_linux.OWN_KEYBOARD])
+
+    def test_no_key_is_pressed_while_the_screen_is_locked(self):
+        before = {"clipboard": "copied", "primary": "selected"}
+        for name, text in before.items():
+            (self.store / name).write_text(text)
+        patched(self, paste_linux, "session_in_use", lambda: False)
+        with self.assertRaisesRegex(inject.PasteError, "The screen is locked"):
+            self.injector.paste("secret")
+        self.assertEqual((self.keys, self.stored()), ([], before))
+        patched(self, paste_linux, "session_in_use", lambda: True)
+        self.injector.paste("Hello")  # and after unlocking it works again
+        self.assertEqual(self.at_paste["clipboard"], "Hello")
 
     def test_what_was_selected_in_the_meantime_stays(self):
         with paste_linux.selected("ours"):

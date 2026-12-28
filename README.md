@@ -682,6 +682,7 @@ kurakani/
   hotkey_windows.py      The hotkey on Windows
   hotkey_macos.py        The hotkey on macOS
   hotkey_linux.py        The hotkey on Linux
+  session_linux.py       Notices a locked screen on Linux
   keys_macos.py          Key codes of a Mac keyboard
   keyboards_linux.py     Finds the keyboards on Linux, and their key codes
   permissions.py         The permissions macOS asks for

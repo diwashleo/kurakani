@@ -18,6 +18,7 @@ import time
 from evdev import UInput, ecodes
 
 from .keyboards_linux import OWN_KEYBOARD
+from .session_linux import session_in_use
 
 log = logging.getLogger(__name__)
 
@@ -29,7 +30,7 @@ _keyboard: UInput | None = None
 
 
 class ClipboardError(Exception):
-    """The desktop did not hand over or accept the text."""
+    """The desktop did not hand over or accept the text, or it cannot be pasted now."""
 
 
 def copy(text: str, selection: bool = False) -> None:
@@ -88,6 +89,9 @@ def press_paste() -> None:
         # Kept until the app ends, so only the first paste has to wait.
         _keyboard = UInput({ecodes.EV_KEY: _SHORTCUT}, name=OWN_KEYBOARD)
         time.sleep(SETTLE_SECONDS)
+    # As late as possible: the text would land in the password box of the lock screen.
+    if not session_in_use():
+        raise ClipboardError("The screen is locked.")
     for value, keys in ((1, _SHORTCUT), (0, reversed(_SHORTCUT))):
         for key in keys:
             _keyboard.write(ecodes.EV_KEY, key, value)

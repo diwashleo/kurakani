@@ -49,7 +49,10 @@ class Injector:
             # The synthetic keys reach the listener a little later, so keep
             # ignoring them during the restore delay too.
             with self._ignoring_own_keys(), selected(text):
-                press_paste()
+                try:
+                    press_paste()
+                except ClipboardError as exc:
+                    raise PasteError(str(exc)) from exc
                 sent_at = time.perf_counter()
                 # The target app reads the clipboard when it handles the
                 # shortcut. No OS reports when that is done, so wait.
