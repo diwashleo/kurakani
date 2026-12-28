@@ -5,7 +5,7 @@ name: Android stress test
 on:
   push:
     branches: [android]
-    paths: ["android/**", ".github/workflows/stress.yml"]
+    paths: ["android/**", "!android/app/src/test/**", ".github/workflows/stress.yml"]
 
 permissions:
   contents: read
@@ -58,13 +58,17 @@ jobs:
           retention-days: 7
 
   stress:
-    name: ${{ matrix.version }}, ${{ matrix.parts }}
+    name: ${{ matrix.version }}, ${{ matrix.parts }}, API ${{ matrix.api }}
     needs: build
     strategy:
       fail-fast: false
       matrix:
         version: [before, now]
         parts: [keyboard, dictations, refused frozen, updated killed crashed]
+        api: [35] # Android 15, as on a Redmi A5
+        include: # Android 14 was the first that could refuse it
+          - { version: before, parts: refused, api: 34 }
+          - { version: now, parts: refused, api: 34 }
     runs-on: ubuntu-24.04
     timeout-minutes: 45
     continue-on-error: ${{ matrix.version == 'before' }}
@@ -84,7 +88,7 @@ jobs:
       - name: Stress test
         uses: reactivecircus/android-emulator-runner@a421e43855164a8197daf9d8d40fe71c6996bb0d # v2.38.0
         with:
-          api-level: 35 # Android 15, as on a Redmi A5
+          api-level: ${{ matrix.api }}
           target: google_apis
           arch: x86_64
           profile: pixel_5

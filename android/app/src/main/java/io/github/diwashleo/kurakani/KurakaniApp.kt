@@ -41,8 +41,8 @@ class KurakaniApp : Application() {
         dictation = Dictation(this, speech) { settings.change { it.copy(dictated = true) } }
         // Reads the word lists now, so that the first dictation does not wait for them.
         thread(name = "word lists", priority = Thread.MIN_PRIORITY) {
-            safely("why it ended before") { Exits.note(this) }
             Diary.add("Process ${Process.myPid()} started, Kurakani ${BuildConfig.VERSION_NAME}. Accessibility is turned ${if (Access.accessibility(this)) "on" else "off"}")
+            safely("why it ended before") { Exits.note(this) }
             safely("reading the word lists") {
                 Writing.finish(Writing.fromElevenLabs("नमस्ते"), romanized = true, entries = emptyList())
             }

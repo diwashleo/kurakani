@@ -99,6 +99,16 @@ def bubble():
     return None
 
 
+def still():
+    """The bubble, once it is drawn and has stopped moving."""
+    def look():
+        first = bubble()
+        time.sleep(0.4)
+        return first if first and first == bubble() else None
+
+    return wait("the bubble", 15, look)
+
+
 def host(extras):
     shell(f"am start -n {HOST} -f 0x30000000 {extras}")
 
@@ -130,7 +140,6 @@ def start():
     shell(f"am force-stop {APP}")
     shell(f"am force-stop {APP}.test")
     shell("settings put secure enabled_accessibility_services none")
-    shell(f"appops set {APP} RECORD_AUDIO default")
     shell(f"pm grant {APP} android.permission.RECORD_AUDIO")
     shell(f"pm grant {APP} android.permission.POST_NOTIFICATIONS", check=False)
     shell(f"appops set {APP} SYSTEM_ALERT_WINDOW allow")
@@ -229,7 +238,10 @@ def dictation(i, was):
     def ready():
         alive(was)
         found = bubble()
-        return found if found and not found[2] else None
+        if not found or found[2]:
+            return None
+        time.sleep(0.3)  # it may just be coming, and is not drawn yet
+        return found if found == bubble() else None
 
     typed, asked = int(mark("typed " + field)), ElevenLabs.asked
     x, y, _ = wait("the bubble", 15, ready)
@@ -283,31 +295,48 @@ def dictations():
     return f"{DICTATIONS} in a row, with the real microphone {heard.count('blocked false')} times. MB: {line(samples)}"
 
 
+def refuse(yes):
+    """Takes the microphone away without ending the app, or gives it back."""
+    if int(shell("getprop ro.build.version.sdk")) >= 35:
+        shell(f"pm {'set' if yes else 'clear'}-permission-flags {APP} android.permission.RECORD_AUDIO revoked-compat")
+    else:
+        shell(f"appops set --uid {APP} RECORD_AUDIO {'ignore' if yes else 'foreground'}")
+
+
 def refused():
     """Android refuses the microphone service, as it may since Android 14."""
-    was = start()
-    shell(f"appops set {APP} RECORD_AUDIO ignore")
+    start()
+    refuse(True)
     try:
+        time.sleep(2)
+        wait("the service", 20, lambda: pid() and connected())
+        was = pid()
         host("--es focus message")
-        x, y, _ = wait("the bubble", 15, bubble)
         for _ in range(3):
+            x, y, _ = still()
             shell(f"input tap {x} {y}")
-            time.sleep(1.5)
+            time.sleep(4)
             alive(was)
-        time.sleep(3)
-        alive(was)
         assert connected(), "The service was disconnected"
+        allowed = shell(f"logcat -d -b events | grep 'am_foreground_service_start.*{APP}'", check=False).strip()
+        assert not allowed, "THE TEST IS WRONG: Android did not refuse"
     finally:
-        shell(f"appops set {APP} RECORD_AUDIO default")
-    return "The app went on"
+        refuse(False)
+    return "Android refused it 3 times, and the app went on"
+
+
+def blocked(of):
+    """The longest time in seconds that the app's main thread did not draw because it was busy."""
+    text = shell(f"logcat -d -s Choreographer:I --pid={of}", check=False)
+    return max([int(n) for n in re.findall(r"Skipped (\d+) frames", text)], default=0) / 60
 
 
 def frozen():
     """The other app does not answer for a while, as on a slow phone, and the bubble is tapped."""
     was = start()
     host("--es focus message")
-    x, y, _ = wait("the bubble", 15, bubble)
-    for _ in range(2):
+    x, y, _ = still()
+    for _ in range(3):
         host("--ei freeze 12000 --es focus middle")
         time.sleep(1.2)
         for _ in range(4):
@@ -316,7 +345,9 @@ def frozen():
         time.sleep(6)
         alive(was)
     assert connected(), "The service was disconnected"
-    return "Kurakani went on"
+    longest = blocked(was)
+    assert longest < 2, f"Kurakani itself froze for {longest:.1f} s. After 5 s, Android may end an app"
+    return f"Kurakani went on. Its longest pause was {longest:.1f} s"
 
 
 def updated():
@@ -345,22 +376,39 @@ def killed():
 def crashed():
     """Kurakani crashes so often that Android gives up. Then the user has to be told."""
     start()
-    for _ in range(3):
-        wait("the app", 30, pid)
-        time.sleep(3)
-        shell(f"am crash {APP}")
-        time.sleep(5)
+    shell("settings put global hide_error_dialogs 1")  # behind that window, the app still seems to run
+    times = 0
+    try:
+        for _ in range(3):
+            wait("the app", 15, lambda: pid() and connected())
+            time.sleep(3)
+            shell(f"am crash {APP}")
+            times += 1
+            time.sleep(3)
+        wait("the app", 15, lambda: pid() and connected())
+        back = True
+    except TimeoutError:
+        back = False
     told = "Kurakani stopped" in shell("dumpsys notification --noredact")
-    back = bool(pid()) and connected()
     note = shell(f"run-as {APP} cat files/diary.txt", check=False)
     shell("cmd statusbar expand-notifications")
     time.sleep(2)
     shell("screencap -p /data/local/tmp/notice.png")
     shell("cmd statusbar collapse")
     (OUT / "diary.txt").write_text(note, encoding="utf-8")
-    assert back or told, "The service is gone, and the user is not told"
+    if back:
+        assert not told, "The user is told that it stopped, but it runs"
+        return f"Android started it again after {times} crashes"
+    assert told, f"After {times} crashes, Android does not start the service again, and the user is not told"
     assert "CRASH" in note, "There is no note about the crash"
-    return "Android started it again" if back else "Android gave up, and the user was told"
+    # What the notice asks for: off and on again.
+    shell("settings put secure enabled_accessibility_services none")
+    time.sleep(2)
+    shell(f"settings put secure enabled_accessibility_services {SERVICE}")
+    wait("the service after turning it off and on", 30, connected)
+    time.sleep(2)
+    assert "Kurakani stopped" not in shell("dumpsys notification --noredact"), "The notice did not go away"
+    return f"After {times} crashes, Android gave up. The user was told, and off and on brought it back"
 
 
 PARTS = {

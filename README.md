@@ -232,7 +232,11 @@ speak English, turn on **I only speak English**: then Groq comes first, which is
 Kurakani when you close it, or after a while. Android does not let an app turn it on again by
 itself. Open Kurakani and turn it on, then tap **The bubble disappears?** on the page Setup. It
 shows how to keep it on: allow **Autostart**, take away the battery limit, and lock Kurakani in your
-recent apps.
+recent apps. If you allow notifications, Kurakani also tells you when it has stopped.
+
+Does it still happen? Tap **Send diagnostic report** in the settings, under **About**. It is a text
+file with the times when Kurakani started, stopped or failed, and why Android ended it. It has no
+dictated text and no keys. You choose who gets it.
 
 ## Speech engine
 
@@ -392,6 +396,8 @@ On Android:
   field. It does not look at other fields, and nothing of this leaves your phone.
 - Your keys are encrypted with the Android Keystore and stay on your phone.
 - Only when you tap **Check for updates**, Kurakani asks GitHub for the list of versions.
+- Kurakani notes on your phone when it starts, stops or fails, but never what you say or type, or
+  which apps you use. The notes only leave your phone if you send the diagnostic report.
 
 ## Files
 
@@ -537,6 +543,9 @@ dictation from the disk image. On a Mac you can run `bash build_mac.sh` yourself
 GitHub Actions builds and signs `Kurakani-<version>-android.apk` (see
 `.github/workflows/android.yml`). It also checks that the app writes the same text as the desktop
 app, compares a picture of every screen, and tries the app on Android 10, 13 and 16.
+`.github/workflows/stress.yml` uses the app until something breaks: it opens and closes the keyboard
+300 times and dictates 100 times on an emulator with little memory, with a pretend voice and a
+pretend ElevenLabs.
 
 ### Run from source on a Mac
 

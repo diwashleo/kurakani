@@ -212,13 +212,13 @@ class PicturesTest {
         "14:35", UpdateState.Found("1.6.0", ""), "1.5.0", modifier,
     )
 
-    @Test @Config(qualifiers = "+h1450dp")
+    @Test @Config(qualifiers = "+h1540dp")
     fun settings() = page("settings-1", Tab.SETTINGS) { SomeSettings(it) }
 
-    @Test @Config(qualifiers = "+h1530dp")
+    @Test @Config(qualifiers = "+h1620dp")
     fun settingsChanged() = page("settings-2-changed", Tab.SETTINGS) { OtherSettings(it) }
 
-    @Test @Config(qualifiers = "+w360dp-h2300dp", fontScale = 1.5f)
+    @Test @Config(qualifiers = "+w360dp-h2400dp", fontScale = 1.5f)
     fun settingsInLargeLetters() = page("settings-3-large-letters", Tab.SETTINGS) { OtherSettings(it) }
 
     @Test fun privacy() {
