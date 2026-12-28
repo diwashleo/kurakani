@@ -189,4 +189,8 @@ def create_hud(link: HudLink):
         from .hud_macos import MacHud
 
         return MacHud(link)
+    if sys.platform == "linux":
+        from .hud_linux import LinuxHud
+
+        return LinuxHud(link)
     raise NoHudError(f"There is no HUD for {sys.platform} yet")

@@ -356,7 +356,8 @@ class Terminal(unittest.TestCase):
             notifier.report("hotkey", "Not allowed")
         self.assertEqual(len(logged.records), 1)
 
-    def test_the_missing_hud_is_no_error(self):
+    def test_a_missing_hud_is_no_error(self):
+        patched(self, os, "environ", {k: v for k, v in os.environ.items() if k != "DISPLAY"})
         with self.assertRaises(hud.NoHudError):
             hud.create_hud(hud.HudLink())
         app = mock.Mock(stopping=True)
@@ -369,7 +370,7 @@ class Terminal(unittest.TestCase):
         self.addCleanup(main.signal.signal, main.signal.SIGINT, before)
         with self.assertLogs("kurakani", "INFO") as logged:
             main._run_with_ui(Config(), with_tray=False, has_console=True)
-        self.assertIn("no HUD", logged.output[0])
+        self.assertIn("needs X11", logged.output[0])
         self.assertFalse([r for r in logged.records if r.levelname != "INFO"])
         app.run.assert_called_once_with()
         opener.start.assert_called_once()

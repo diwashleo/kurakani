@@ -551,7 +551,7 @@ Terminal. A Groq key is stored in the macOS Keychain.
 
 ### Run from source on Linux
 
-This is new and incomplete: there is no sound-wave HUD or start on login yet. It is meant for
+This is new and incomplete: there is no live preview or start on login yet. It is meant for
 Debian 12, Ubuntu 22.04 and later, and systems based on them, with Wayland or X11. It has only
 been tested on Pop!_OS 24.04 with COSMIC.
 
@@ -642,6 +642,7 @@ kurakani/
   hud_geometry.py        HUD sizes, colours and bar heights
   hud_windows.py         HUD window on Windows
   hud_macos.py           HUD window on macOS
+  hud_linux.py           Draws the HUD on Linux, with X11 or XWayland
   tray.py                Tray icon and its menu on Windows
   tray_macos.py          Menu bar icon and its menu on macOS
   tray_linux.py          Tray icon, its menu and notifications on Linux
@@ -665,6 +666,7 @@ tests/
   test_dictionary.py     Personal dictionary
   test_installed.py      First run, test folder and start on login of the installed app
   test_linux.py          The parts for Linux (they run on Linux only)
+  test_hud_linux.py      The HUD of Linux
   test_tray_linux.py     The tray icon and notifications of Linux
   test_macos.py          The parts for macOS (most run on a Mac only)
   test_scribe.py         Nepali with ElevenLabs
