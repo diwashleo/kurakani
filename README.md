@@ -551,9 +551,9 @@ Terminal. A Groq key is stored in the macOS Keychain.
 
 ### Run from source on Linux
 
-This is new and incomplete: dictation and the settings work, but there is no tray icon,
-sound-wave HUD or start on login yet. It is meant for Debian 12, Ubuntu 22.04 and later, and systems based on
-them, with Wayland or X11. It has only been tested on Pop!_OS 24.04 with COSMIC.
+This is new and incomplete: there is no sound-wave HUD or start on login yet. It is meant for
+Debian 12, Ubuntu 22.04 and later, and systems based on them, with Wayland or X11. It has only
+been tested on Pop!_OS 24.04 with COSMIC.
 
 1. Install what Kurakani needs. With X11, install `xsel` instead of `wl-clipboard`:
 
@@ -575,12 +575,14 @@ them, with Wayland or X11. It has only been tested on Pop!_OS 24.04 with COSMIC.
    ```sh
    python3 -m venv .venv
    .venv/bin/python -m pip install -r requirements.txt
-   .venv/bin/python -m kurakani.main --no-tray
+   .venv/bin/python -m kurakani.main
    ```
 
 Hold **Right Ctrl**, speak, and release. The text is pasted with Shift+Insert.
 
-To open the settings, run the last command once more while Kurakani runs. There you can choose
+Click the tray icon to mute Kurakani, open the settings or quit. Debian's GNOME shows no tray
+icons without the AppIndicator extension. There, run the last command once more while Kurakani
+runs to open the settings, and press Ctrl+C in the terminal to quit. In the settings you can choose
 another hotkey and add your keys for ElevenLabs (Nepali) and Groq. If Right Ctrl is your Compose
 key, choose another one: Compose would swallow the paste.
 
@@ -642,6 +644,7 @@ kurakani/
   hud_macos.py           HUD window on macOS
   tray.py                Tray icon and its menu on Windows
   tray_macos.py          Menu bar icon and its menu on macOS
+  tray_linux.py          Tray icon, its menu and notifications on Linux
   settings.py            Checks and saves settings
   settings_window.py     The settings window
   settings_keys.py       Its part for adding and removing an API key
@@ -662,6 +665,7 @@ tests/
   test_dictionary.py     Personal dictionary
   test_installed.py      First run, test folder and start on login of the installed app
   test_linux.py          The parts for Linux (they run on Linux only)
+  test_tray_linux.py     The tray icon and notifications of Linux
   test_macos.py          The parts for macOS (most run on a Mac only)
   test_scribe.py         Nepali with ElevenLabs
   test_parity.py         What the Android app must write too

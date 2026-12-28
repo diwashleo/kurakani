@@ -2,7 +2,7 @@
 
 The icon runs on its own threads. Menu actions are never carried out here: they
 are handed to a function that passes them to the UI thread. See tray_macos.py for
-the menu bar of macOS.
+the menu bar of macOS and tray_linux.py for Linux.
 """
 
 import ctypes

@@ -1147,6 +1147,9 @@ def _run_with_ui(config: Config, with_tray: bool, has_console: bool) -> None:
         on_open_settings_request(lambda: link.post_action(settings.open))
         log.info("To open the settings, start Kurakani once more while it runs")
         settings.start(needs_model=app._needs_local_model())
+        if with_tray:
+            tray = _start_tray(app, link, notifier, settings, has_console)
+            app.on_slow = lambda: tray and tray.notify(SLOW)
     elif with_tray:
         settings = _create_settings(app, link, hud)
         tray = _start_tray(app, link, notifier, settings, has_console)
@@ -1266,6 +1269,12 @@ def _start_tray(
             tray = MacTray(
                 app.status, link.post_action, app.toggle_mute, settings.open,
                 settings.open_welcome, lambda: show_in_finder(LOG_PATH), quit_app,
+            )
+        elif sys.platform == "linux":
+            from .tray_linux import LinuxTray
+
+            tray = LinuxTray(
+                app.status, link.post_action, app.toggle_mute, settings.open, quit_app
             )
         else:
             from .tray import Tray

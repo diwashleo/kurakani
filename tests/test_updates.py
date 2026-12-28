@@ -10,7 +10,9 @@ from unittest import mock
 from kurakani import config, updates
 from kurakani.config import read_state
 
-INSTALLER = "KurakaniSetup-1.2.0.exe" if sys.platform != "darwin" else "Kurakani-1.2.0.dmg"
+INSTALLER = {"darwin": "Kurakani-1.2.0.dmg", "linux": "kurakani_1.2.0_amd64.deb"}.get(
+    sys.platform, "KurakaniSetup-1.2.0.exe"
+)
 
 
 def release(tag="v1.2.0", **changes):
