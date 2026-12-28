@@ -551,17 +551,18 @@ Terminal. A Groq key is stored in the macOS Keychain.
 
 ### Run from source on Linux
 
-This is new and incomplete: dictation works, but there is no tray icon, settings window or
-sound-wave HUD yet. It is meant for Debian 12, Ubuntu 22.04 and later, and systems based on
+This is new and incomplete: dictation and the settings work, but there is no tray icon,
+sound-wave HUD or start on login yet. It is meant for Debian 12, Ubuntu 22.04 and later, and systems based on
 them, with Wayland or X11. It has only been tested on Pop!_OS 24.04 with COSMIC.
 
 1. Install what Kurakani needs. With X11, install `xsel` instead of `wl-clipboard`:
 
    ```sh
-   sudo apt install python3-venv python3-dev gcc libportaudio2 wl-clipboard
+   sudo apt install python3-venv python3-dev python3-tk gcc libportaudio2 wl-clipboard
    ```
 
-2. Allow Kurakani to notice the hotkey and to paste, then restart the computer. **Every program
+2. Allow Kurakani to notice the hotkey and to paste, then restart the computer. The welcome
+   window shows these commands too. **Every program
    you start can then see what you type, and press keys.** Only do this if you accept that:
 
    ```sh
@@ -577,12 +578,13 @@ them, with Wayland or X11. It has only been tested on Pop!_OS 24.04 with COSMIC.
    .venv/bin/python -m kurakani.main --no-tray
    ```
 
-Hold **Right Ctrl**, speak, and release. The text is pasted with Shift+Insert. To use another
-key, set `hotkey` in `~/.config/kurakani/config.json`, for example to `alt_r` or `f9`, and start
-Kurakani again. If Right Ctrl is your Compose key, you have to: it would swallow the paste.
+Hold **Right Ctrl**, speak, and release. The text is pasted with Shift+Insert.
 
-To save a Groq key, run `.venv/bin/python -m kurakani.main --set-groq-key`. Without one, the
-first start downloads the speech model (about 1.6 GB).
+To open the settings, run the last command once more while Kurakani runs. There you can choose
+another hotkey and add your keys for ElevenLabs (Nepali) and Groq. If Right Ctrl is your Compose
+key, choose another one: Compose would swallow the paste.
+
+Without a Groq key, the first start downloads the speech model (about 1.6 GB).
 
 ## Project structure
 
@@ -645,7 +647,7 @@ kurakani/
   settings_keys.py       Its part for adding and removing an API key
   welcome_window.py      The window for new users, with the download progress
   ui.py                  Looks shared by these windows
-  settings_process.py    Runs the settings window separately on macOS
+  settings_process.py    Runs the settings window separately on macOS and Linux
   config.py              Reads and writes config.json
   stats.py               Counts pasted words
   desktop.py             Notifications, start on login, single copy

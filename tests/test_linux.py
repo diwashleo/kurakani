@@ -6,7 +6,11 @@ Run from the project folder: python -m unittest discover tests
 """
 
 import contextlib
+import io
+import json
+import logging
 import os
+import signal
 import subprocess
 import sys
 import tempfile
@@ -23,7 +27,7 @@ from evdev import ecodes
 
 from kurakani import (
     audio, desktop, hotkey_linux, hud, inject, keyboards_linux, main, paste_linux,
-    permissions, settings,
+    permissions, settings, settings_process,
 )
 from kurakani.config import Config
 from kurakani.hotkey import HotkeyListener
@@ -358,6 +362,9 @@ class Terminal(unittest.TestCase):
         app = mock.Mock(stopping=True)
         patched(self, main, "App", lambda *_, **__: app)
         patched(self, main, "_start_update_check", mock.Mock())
+        opener = mock.Mock()
+        patched(self, main, "_create_settings", lambda *_: opener)
+        patched(self, main, "on_open_settings_request", mock.Mock())
         before = main.signal.getsignal(main.signal.SIGINT)
         self.addCleanup(main.signal.signal, main.signal.SIGINT, before)
         with self.assertLogs("kurakani", "INFO") as logged:
@@ -365,6 +372,91 @@ class Terminal(unittest.TestCase):
         self.assertIn("no HUD", logged.output[0])
         self.assertFalse([r for r in logged.records if r.levelname != "INFO"])
         app.run.assert_called_once_with()
+        opener.start.assert_called_once()
+        opener.close.assert_called_once_with()
+
+
+class SecondStart(unittest.TestCase):
+    """Starting Kurakani while it runs opens the settings of the running copy."""
+
+    def setUp(self):
+        folder = tempfile.TemporaryDirectory()
+        self.addCleanup(folder.cleanup)
+        self.lock = Path(folder.name) / "running.lock"
+        before = signal.getsignal(signal.SIGUSR1)
+        self.addCleanup(signal.signal, signal.SIGUSR1, before)
+
+    def claim(self) -> list[str]:
+        """In a process of its own, like a second start."""
+        code = (
+            "import pathlib, sys; from kurakani import desktop; "
+            "path = pathlib.Path(sys.argv[1]); free = desktop.claim_single_copy(path); "
+            "print(free, not free and desktop.open_settings_of_running_copy(path))"
+        )
+        return subprocess.run(
+            [sys.executable, "-c", code, str(self.lock)], capture_output=True, text=True,
+            cwd=Path(__file__).resolve().parent.parent, check=True,
+        ).stdout.split()
+
+    def test_the_running_copy_is_told_every_time(self):
+        asked = []
+        patched(self, desktop, "_held", None)
+        desktop.on_open_settings_request(lambda: asked.append(1))
+        self.assertTrue(desktop.claim_single_copy(self.lock))
+        self.addCleanup(lambda: desktop._held.close())
+        for count in (1, 2):
+            self.assertEqual(self.claim(), ["False", "True"])
+            self.assertTrue(wait_for(lambda: len(asked) == count))
+
+    def test_too_early(self):
+        desktop.on_open_settings_request(None)
+        os.kill(os.getpid(), signal.SIGUSR1)  # would end this process otherwise
+
+    def test_no_other_copy(self):
+        self.assertFalse(desktop.open_settings_of_running_copy(self.lock))
+        self.lock.write_text("")
+        self.assertFalse(desktop.open_settings_of_running_copy(self.lock))
+        self.assertEqual(self.claim(), ["True", "False"])
+
+
+class Windows(unittest.TestCase):
+    def opener(self, allowed: bool, downloaded: bool):
+        patched(self, permissions, "allowed", lambda _: allowed)
+        patched(self, settings_process, "is_downloaded", lambda _: downloaded)
+        opener = settings_process.ProcessOpener(
+            mock.Mock(hotkey_works=lambda: allowed), mock.Mock()
+        )
+        opener.open_welcome, opener._watcher.start = mock.Mock(), mock.Mock()
+        return opener
+
+    def test_the_setup_opens_only_if_something_is_needed(self):
+        for allowed, downloaded, needs_model, opens in (
+            (True, True, True, False), (False, True, True, True),
+            (True, False, True, True), (True, False, False, False),  # Groq only
+        ):
+            with self.subTest(allowed=allowed, downloaded=downloaded, needs_model=needs_model):
+                opener = self.opener(allowed, downloaded)
+                opener.start(needs_model)
+                self.assertEqual(opener.open_welcome.called, opens)
+
+    def test_missing_tk_is_explained(self):
+        output = io.StringIO()
+        before = signal.getsignal(signal.SIGINT)
+        self.addCleanup(signal.signal, signal.SIGINT, before)
+        root = logging.getLogger()
+        handlers = list(root.handlers)
+        self.addCleanup(lambda: setattr(root, "handlers", handlers))
+        with (
+            mock.patch.object(sys, "stdout", output), mock.patch.object(sys, "stderr", output),
+            mock.patch.object(settings_process.importlib.util, "find_spec", lambda _: None),
+        ):
+            settings_process.main()
+        self.assertIn("apt install python3-tk", json.loads(output.getvalue())["log"])
+
+    def test_nothing_of_the_mac_is_written(self):
+        self.assertFalse(desktop.starts_on_login())
+        with self.assertRaises(OSError):
+            desktop.set_start_on_login(True)
 
 
 # Stand in for the real programs. Each clipboard is a file.

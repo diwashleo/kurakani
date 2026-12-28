@@ -22,9 +22,12 @@ from .ui import BACKGROUND, DIM, LINE, SIDEBAR, TEXT, WARNING
 
 log = logging.getLogger(__name__)
 
-WIDTH, HEIGHT = 720, 580
+WIDTH, HEIGHT = 860 if sys.platform == "linux" else 720, 580  # wider letters there
 SECTIONS = ("General", "Transcription", "Nepali", "Groq", "Dictionary")
 CHOSEN = "#dfe5f3"
+
+# What Linux has no code for yet.
+NOT_YET = {"hud_enabled", "live_preview", "login_start"} if sys.platform == "linux" else set()
 
 SAVED_MS = 2000
 POLL_MS = 250
@@ -180,6 +183,8 @@ class SettingsWindow:
         self._open = True
         self._asking = False
         self._capturing = False
+        self._captured: str | None = None  # the key that was just chosen
+        self._compose: str | None = None  # a key that turned out to be Compose
         self._saved_timer: str | None = None
         self._notice_number = (app.state()["notice"] or [0])[0]
         self._downloaded: dict[str, bool] = {}
@@ -389,9 +394,11 @@ class SettingsWindow:
 
     def _checkbox(self, parent, row: int, name: str, label: str, text: str):
         self._label(parent, row, label)
-        variable = tk.BooleanVar(self.window, self._form[name])
+        there = name not in NOT_YET
+        variable = tk.BooleanVar(self.window, self._form[name] and there)
         ttk.Checkbutton(
-            parent, text=f" {text}", variable=variable,
+            parent, text=f" {text}" if there else " Not available on Linux yet",
+            variable=variable, state="normal" if there else "disabled",
             command=lambda: self._set(name, variable.get()),
         ).grid(row=row, column=1, sticky="w", pady=self.px(9))
         return variable
@@ -410,6 +417,7 @@ class SettingsWindow:
             self._stop_capture()
             return
         self._capturing = True
+        self._captured = None
         button = self._key_button
         button.focus_set()
         button.configure(text="Press a key...")
@@ -419,11 +427,22 @@ class SettingsWindow:
         )
         # The keys must not press this button, close the window or open a menu.
         for event in ("<KeyPress>", "<KeyRelease>"):
-            self.window.bind_class("KurakaniCapture", event, lambda _: "break")
+            self.window.bind_class("KurakaniCapture", event, self._on_blocked_key)
         button.bindtags(("KurakaniCapture", *button.bindtags()))
         self._app.capture_key(
             lambda name: self._app.post(lambda: self._on_captured_key(name))
         )
+
+    def _on_blocked_key(self, event) -> str:
+        if event.keysym == "Multi_key":
+            # A little later, when the app has told which key it was.
+            self.window.after(200, self._on_compose_key)
+        return "break"
+
+    def _on_compose_key(self) -> None:
+        if self._open and self._captured is not None:
+            self._compose = self._captured
+            self._refresh()
 
     def _on_captured_key(self, name: str | None) -> None:
         if not self._open or not self._capturing:
@@ -432,6 +451,7 @@ class SettingsWindow:
         if problem is not None:
             self._key_note.configure(text=problem, style="Warning.TLabel")
             return
+        self._captured = name
         self._set("hotkey", name)
         self._stop_capture()
 
@@ -710,9 +730,16 @@ class SettingsWindow:
         form = self._form
         if not self._capturing:
             self._key_button.configure(text=describe_key(form["hotkey"]))
-            self._key_note.configure(
-                text="Hold it to dictate. Click to choose another key.", style="Dim.TLabel"
-            )
+            if form["hotkey"] == self._compose:
+                self._key_note.configure(
+                    text="This is your Compose key, which would swallow the pasted text. "
+                    "Please choose another key.", style="Warning.TLabel",
+                )
+            else:
+                self._key_note.configure(
+                    text="Hold it to dictate. Click to choose another key.",
+                    style="Dim.TLabel",
+                )
         self._preroll_text.configure(text=f"{form['preroll_ms']} ms")
         needs_hud = form["live_preview"] and not form["hud_enabled"]
         if needs_hud:

@@ -1,5 +1,6 @@
 """Tests for the pages with the API keys, in a real window. No internet, no real keys."""
 
+import os
 import sys
 import tempfile
 import tkinter as tk
@@ -30,7 +31,10 @@ def buttons(widget) -> dict:
     return found
 
 
-@unittest.skipUnless(sys.platform == "win32", "needs a display")
+@unittest.skipUnless(
+    sys.platform == "win32" or sys.platform == "linux" and os.environ.get("DISPLAY"),
+    "needs a display",
+)
 class Keys(unittest.TestCase):
     def setUp(self):
         test_settings.use_memory_keyring(self)

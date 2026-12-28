@@ -1,7 +1,7 @@
 """The window for new users, shown while the speech model is being downloaded.
 
-On macOS it also shows the permissions that Kurakani needs, and it runs in a process of
-its own: see settings_process.py. On Windows it runs on the UI thread.
+On macOS and Linux it also shows the permissions that Kurakani needs, and it runs in a
+process of its own: see settings_process.py. On Windows it runs on the UI thread.
 """
 
 import logging
@@ -19,7 +19,8 @@ from .tray import Look
 log = logging.getLogger(__name__)
 
 IS_MAC = sys.platform == "darwin"
-WIDTH, HEIGHT = 520, 590 if IS_MAC else 400
+IS_LINUX = sys.platform == "linux"
+WIDTH, HEIGHT = 520, 590 if IS_MAC else 730 if IS_LINUX else 400
 POLL_MS = 200
 
 ABOUT = "Hold a key, speak, and what you said is typed where your cursor is."
@@ -113,7 +114,9 @@ class WelcomeWindow:
         label(body, "Welcome to Kurakani", "Title.TLabel").pack(anchor="w")
         label(body, ABOUT).pack(anchor="w", pady=(px(6), px(20)))
         self._permissions = (
-            PermissionRows(body, self._app, px, wrap) if IS_MAC else None
+            PermissionRows(body, self._app, px, wrap) if IS_MAC
+            else LinuxRows(body, self._app, px, wrap, open_settings) if IS_LINUX
+            else None
         )
 
         # Fixed height, so that nothing jumps when the state changes.
@@ -151,9 +154,11 @@ class WelcomeWindow:
     def _show(self, ready: bool, text: str, share: float | None, failed: bool) -> None:
         if ready:
             heading = "Kurakani is ready"
-        elif self._app.startup is None:  # only on macOS
+        elif self._app.startup is None:  # not on Windows
             heading = "Almost ready"
             text = "The speech model is ready. Turn on what is missing above."
+            if IS_LINUX:
+                text = "Allow what is missing above, then restart the computer."
         else:
             heading = "Something went wrong" if failed else "Just a moment"
         self._heading.configure(text=heading)
@@ -244,3 +249,93 @@ class PermissionRows:
                  else "!disabled"]
             )
         return all(state == permissions.ON for state in states.values())
+
+
+class LinuxRows:
+    """Linux only: the hotkey, and what the user has to allow in a terminal."""
+
+    ROWS = (
+        ("input_monitoring", "Notice the hotkey", "Reads your keyboard, in every app."),
+        ("accessibility", "Paste the text", "Presses Shift+Insert for you."),
+    )
+
+    def __init__(
+        self, parent, app, px: Callable[[float], int], wrap: int, open_settings
+    ):
+        self._app = app
+        self._gap = px(12)
+        self._shown: tuple | None = None
+        style = ttk.Style(parent)
+        style.configure("On.TLabel", foreground="#1b7f3b")
+        style.configure("Off.TLabel", foreground=ui.WARNING)
+
+        box = ttk.Frame(parent)
+        box.pack(fill="x", pady=(0, px(16)))
+        box.columnconfigure(1, weight=1)
+        ttk.Label(box, text="Your hotkey", style="Bold.TLabel").grid(
+            row=0, column=0, sticky="w"
+        )
+        self._hotkey = ttk.Label(box)
+        self._hotkey.grid(row=0, column=1, sticky="w", padx=px(10))
+        ttk.Button(box, text="Change", command=open_settings).grid(
+            row=0, column=2, sticky="e", pady=(0, px(8))
+        )
+        self._labels = {}
+        for number, (name, title, reason) in enumerate(self.ROWS):
+            row = 1 + 2 * number
+            ttk.Label(box, text=title).grid(row=row, column=0, sticky="w", pady=(px(4), 0))
+            state = self._labels[name] = ttk.Label(box)
+            state.grid(row=row, column=1, sticky="w", padx=px(10), pady=(px(4), 0))
+            ttk.Label(box, text=reason, style="Dim.TLabel").grid(
+                row=row + 1, column=0, columnspan=3, sticky="w"
+            )
+
+        self._help = ttk.Frame(box)
+        ttk.Label(
+            self._help, wraplength=wrap, justify="left",
+            text="To allow what is off, run these commands in a terminal, then restart "
+            "the computer:",
+        ).pack(anchor="w")
+        commands = tk.Text(
+            self._help, height=4, wrap="char", font="TkFixedFont", relief="flat",
+            bg=ui.SIDEBAR, fg=ui.TEXT, padx=px(8), pady=px(6),
+        )
+        commands.insert("1.0", permissions.LINUX_COMMANDS)
+        commands.configure(state="disabled")
+        commands.pack(fill="x", pady=px(6))
+        self._copy = ttk.Button(self._help, text="Copy the commands", command=self._on_copy)
+        self._copy.pack(anchor="w")
+        ttk.Label(
+            self._help, wraplength=wrap, justify="left", style="Warning.TLabel",
+            text="Every program you start can then see what you type, and press keys.",
+        ).pack(anchor="w", pady=(px(6), 0))
+
+    def _on_copy(self) -> None:
+        from .paste_linux import ClipboardError, copy
+
+        try:
+            copy(permissions.LINUX_COMMANDS)
+        except ClipboardError as exc:
+            self._copy.configure(text=str(exc))
+        else:
+            self._copy.configure(text="Copied")
+
+    def update(self) -> bool:
+        """Show the current states. Returns whether nothing is missing."""
+        states = self._app.permissions()
+        ready = all(states[name] == permissions.ON for name in self._labels)
+        shown = (self._app.hotkey, dict(states))
+        if shown != self._shown:
+            self._shown = shown
+            self._hotkey.configure(text=describe_key(self._app.hotkey))
+            for name, label in self._labels.items():
+                on = states[name] == permissions.ON
+                label.configure(
+                    text="Allowed" if on else "Not allowed yet",
+                    style="On.TLabel" if on else "Off.TLabel",
+                )
+            if ready:
+                self._help.grid_remove()
+            else:
+                self._help.grid(row=9, column=0, columnspan=3, sticky="we", pady=(self._gap, 0))
+        return ready

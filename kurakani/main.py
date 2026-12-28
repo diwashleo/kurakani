@@ -40,7 +40,9 @@ from .desktop import (
     ask,
     claim_single_copy,
     is_misplaced,
+    on_open_settings_request,
     on_quit_request,
+    open_settings_of_running_copy,
     show_in_finder,
     show_message,
     update_login_start,
@@ -1140,7 +1142,12 @@ def _run_with_ui(config: Config, with_tray: bool, has_console: bool) -> None:
     except Exception:
         log.exception("The HUD could not start. Dictation works without it")
     settings = None
-    if with_tray:
+    if sys.platform == "linux":
+        settings = _create_settings(app, link, hud)
+        on_open_settings_request(lambda: link.post_action(settings.open))
+        log.info("To open the settings, start Kurakani once more while it runs")
+        settings.start(needs_model=app._needs_local_model())
+    elif with_tray:
         settings = _create_settings(app, link, hud)
         tray = _start_tray(app, link, notifier, settings, has_console)
 
@@ -1204,6 +1211,8 @@ def _run_with_ui(config: Config, with_tray: bool, has_console: bool) -> None:
             break
         link.run_actions()
         worker.join(timeout=0.1)
+    if hud is None and settings is not None:
+        settings.close()  # otherwise should_stop() did
     checker.stop()
     if tray is not None:
         tray.stop()
@@ -1386,7 +1395,12 @@ def main() -> int:
         return 1
     if not arguments.no_tray:
         update_login_start()
-    if not claim_single_copy(LOG_PATH.with_name("running.lock")):
+    lock_file = LOG_PATH.with_name("running.lock")
+    on_open_settings_request(None)  # until there are windows to open
+    if not claim_single_copy(lock_file):
+        if open_settings_of_running_copy(lock_file):
+            print("Kurakani is already running. Its settings are opening.")
+            return 0
         place = "menu bar" if sys.platform == "darwin" else "system tray"
         message = f"Kurakani is already running. Look for its icon in the {place}."
         print(message) if has_console else show_message(message)
@@ -1398,8 +1412,9 @@ def main() -> int:
         log.info("Log: %s", LOG_PATH)
         config = load_config()
         log.info("Config: %s", CONFIG_PATH)
-        # On macOS the hotkey needs the event loop of the UI in any case.
-        if config.hud_enabled or not arguments.no_tray or sys.platform == "darwin":
+        # On macOS the hotkey needs the event loop of the UI in any case. On Linux it
+        # opens the settings.
+        if config.hud_enabled or not arguments.no_tray or sys.platform != "win32":
             _run_with_ui(config, not arguments.no_tray, has_console)
         else:
             App(config).run()

@@ -43,6 +43,7 @@ _LINUX_RULE = (
     """echo 'KERNEL=="uinput", GROUP="input", MODE="0660", OPTIONS+="static_node=uinput"' """
     "| sudo tee /etc/udev/rules.d/70-kurakani.rules"
 )
+LINUX_COMMANDS = f"{_LINUX_GROUP}\n{_LINUX_RULE}"  # for both permissions
 _LINUX_SOLUTIONS = {
     "input_monitoring": (
         "To allow it, run this in a terminal, then restart the computer:\n"
@@ -50,7 +51,7 @@ _LINUX_SOLUTIONS = {
     ),
     "accessibility": (
         "To allow it, run these in a terminal, then restart the computer:\n"
-        f"{_LINUX_GROUP}\n{_LINUX_RULE}\n"
+        f"{LINUX_COMMANDS}\n"
         "Every program you start can then see what you type, and press keys."
     ),
 }

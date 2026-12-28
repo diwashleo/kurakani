@@ -4,6 +4,7 @@ import contextlib
 import ctypes
 import logging
 import os
+import signal
 import subprocess
 import sys
 import threading
@@ -90,14 +91,41 @@ def claim_single_copy(lock_file: Path) -> bool:
     import fcntl
 
     lock_file.parent.mkdir(parents=True, exist_ok=True)
-    file = open(lock_file, "w")
+    file = open(lock_file, "a+")  # not "w", which would erase the number in it
     try:
         fcntl.flock(file, fcntl.LOCK_EX | fcntl.LOCK_NB)
     except OSError:
         file.close()
         return False
+    file.truncate(0)
+    file.write(str(os.getpid()))  # for open_settings_of_running_copy()
+    file.flush()
     _held = file
     return True
+
+
+def open_settings_of_running_copy(lock_file: Path) -> bool:
+    """Linux only, where not every desktop can show a tray icon to open them with.
+
+    Returns whether the other copy was told. See on_open_settings_request().
+    """
+    if sys.platform != "linux":
+        return False
+    try:
+        os.kill(int(lock_file.read_text()), signal.SIGUSR1)
+    except (OSError, ValueError):
+        return False
+    return True
+
+
+def on_open_settings_request(action: Callable[[], None] | None) -> None:
+    """Run the action when Kurakani is started once more. None ignores that.
+
+    Must be called on the main thread, and before claim_single_copy(): without it, the
+    request would end the process.
+    """
+    if sys.platform == "linux":
+        signal.signal(signal.SIGUSR1, (lambda *_: action()) if action else signal.SIG_IGN)
 
 
 def on_quit_request(action: Callable[[], None]) -> None:
@@ -168,6 +196,8 @@ def ask(text: str, button: str) -> bool:
 def open_in_editor(path: Path) -> None:
     if sys.platform == "win32":
         subprocess.Popen(["notepad.exe", str(path)])
+    elif sys.platform == "linux":
+        subprocess.Popen(["xdg-open", str(path)])
     else:
         subprocess.Popen(["open", "-t", str(path)])
 
@@ -176,7 +206,7 @@ def open_in_editor(path: Path) -> None:
 
 
 def helper_command(module: str) -> list[str]:
-    """Runs main() of one of our modules in a process of its own. macOS only."""
+    """Runs main() of one of our modules in a process of its own. Not on Windows."""
     if getattr(sys, "frozen", False):
         return [sys.executable, "--run", module]  # see installer/kurakani_exe.py
     project = str(Path(__file__).resolve().parent.parent)
@@ -246,7 +276,7 @@ def _read_login_value(key_name: str):
 
 
 def starts_on_login() -> bool:
-    if DATA_DIR is not None:
+    if DATA_DIR is not None or sys.platform == "linux":
         return False
     if sys.platform != "win32":
         return _read_mac_agent() == _login_command()
@@ -261,6 +291,8 @@ def set_start_on_login(on: bool) -> None:
     """Raises OSError if it fails."""
     if DATA_DIR is not None:
         raise OSError("It is not available with --data-dir.")
+    if sys.platform == "linux":
+        raise OSError("It is not available on Linux yet.")
     if sys.platform != "win32":
         _set_mac_agent(on)
         return
