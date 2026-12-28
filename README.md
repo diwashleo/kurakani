@@ -551,7 +551,7 @@ Terminal. A Groq key is stored in the macOS Keychain.
 
 ### Run from source on Linux
 
-This is new and incomplete: there is no live preview or start on login yet. It is meant for
+This is new and incomplete: there is no live preview or package to install yet. It is meant for
 Debian 12, Ubuntu 22.04 and later, and systems based on them, with Wayland or X11. It has only
 been tested on Pop!_OS 24.04 with COSMIC.
 
@@ -585,6 +585,10 @@ icons without the AppIndicator extension. There, run the last command once more 
 runs to open the settings, and press Ctrl+C in the terminal to quit. In the settings you can choose
 another hotkey and add your keys for ElevenLabs (Nepali) and Groq. If Right Ctrl is your Compose
 key, choose another one: Compose would swallow the paste.
+
+To use Kurakani without a terminal, turn on **Start on login** in the settings. If you move the
+project folder, turn it off and on again. Without a tray icon, `pkill -f start_kurakani.pyw`
+quits a copy that was started this way.
 
 Without a Groq key, the first start downloads the speech model (about 1.6 GB).
 

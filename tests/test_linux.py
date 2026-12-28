@@ -454,10 +454,82 @@ class Windows(unittest.TestCase):
             settings_process.main()
         self.assertIn("apt install python3-tk", json.loads(output.getvalue())["log"])
 
-    def test_nothing_of_the_mac_is_written(self):
+
+class LoginStart(unittest.TestCase):
+    def setUp(self):
+        folder = tempfile.TemporaryDirectory()
+        self.addCleanup(folder.cleanup)
+        self.folder = Path(folder.name)
+        self.entry = self.folder / "autostart/kurakani.desktop"
+        patched(self, desktop, "_AUTOSTART", self.entry)
+        patched(self, desktop, "DATA_DIR", None)
+
+    def test_on_and_off(self):
         self.assertFalse(desktop.starts_on_login())
-        with self.assertRaises(OSError):
-            desktop.set_start_on_login(True)
+        desktop.set_start_on_login(False)  # nothing to remove
+        desktop.set_start_on_login(True)
+        self.assertTrue(desktop.starts_on_login())
+        desktop.set_start_on_login(False)
+        self.assertFalse(desktop.starts_on_login())
+        self.assertFalse(self.entry.exists())
+
+    def test_switched_off_by_another_tool(self):
+        for line in ("Hidden=true", "X-GNOME-Autostart-enabled=false"):
+            with self.subTest(line):
+                desktop.set_start_on_login(True)
+                with self.entry.open("a") as file:
+                    file.write(line + "\n")
+                self.assertFalse(desktop.starts_on_login())
+                desktop.set_start_on_login(True)
+                self.assertTrue(desktop.starts_on_login())
+
+    def test_an_entry_that_starts_something_else(self):
+        self.entry.parent.mkdir()
+        for text in ("", "nonsense", "[Desktop Entry]\nExec=/old/place/python x\n", "[x]\n"):
+            with self.subTest(text):
+                self.entry.write_text(text)
+                self.assertFalse(desktop.starts_on_login())
+        self.entry.write_bytes(b"\xff\xfe")
+        self.assertFalse(desktop.starts_on_login())
+
+    def test_the_command_starts_only_one_process(self):
+        self.assertEqual(
+            desktop._login_command()[1:], [str(desktop.LAUNCHER), "--started-in-venv"]
+        )
+
+    def test_strange_folder_names(self):
+        for exec_line, command in (
+            ('"/a b/python" "x"', ["/a b/python", "x"]),
+            (r'"/50%%/\\$HOME"', ["/50%/$HOME"]),
+            (r'"a\\"b\\`c\\\\d"', ['a"b`c\\d']),
+        ):
+            with self.subTest(command):
+                self.assertEqual(desktop._desktop_exec(command), exec_line)
+                patched(self, desktop, "_login_command", lambda c=command: c)
+                desktop.set_start_on_login(True)
+                self.assertTrue(desktop.starts_on_login())
+
+    def test_folders_that_desktops_cannot_start_from(self):
+        for name in ("/50%", "/a\\b"):
+            with self.subTest(name), mock.patch.object(desktop, "PROJECT", Path(name)):
+                self.assertRaises(OSError, desktop.set_start_on_login, True)
+                self.assertFalse(self.entry.exists())
+                desktop.set_start_on_login(False)
+
+    def test_nothing_is_printed_without_a_terminal(self):
+        """The desktop would keep it, with the dictated text, in the system log."""
+        (self.folder / "kurakani").mkdir()
+        launcher = self.folder / "start_kurakani.pyw"
+        launcher.write_text(desktop.LAUNCHER.read_text())
+        (self.folder / "kurakani/__init__.py").write_text("")
+        (self.folder / "kurakani/main.py").write_text(
+            "import os, sys\n"
+            "def main():\n"
+            "    os.write(1, repr((sys.stdout, sys.stderr, sys.argv[1:])).encode())\n"
+        )
+        command = [sys.executable, str(launcher), "--started-in-venv", "--no-tray"]
+        done = subprocess.run(command, capture_output=True, text=True, check=True)
+        self.assertEqual(done.stdout, "(None, None, ['--no-tray'])")
 
 
 # Stand in for the real programs. Each clipboard is a file.

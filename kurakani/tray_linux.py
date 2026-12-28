@@ -12,6 +12,7 @@ carries them out on the UI thread.
 import logging
 import queue
 import threading
+import time
 from collections.abc import Callable
 from typing import Any
 
@@ -19,6 +20,7 @@ from jeepney import (
     DBusAddress, HeaderFields, MatchRule, Message, MessageType, message_bus,
     new_error, new_method_call, new_method_return, new_signal,
 )
+from jeepney.io import blocking
 from jeepney.io.threading import DBusConnection, ReceiveStopped, open_dbus_connection
 
 from .desktop import APP_TITLE
@@ -185,15 +187,8 @@ class LinuxTray:
         )
 
     def _show_message(self, text: str) -> None:
-        size = 64
-        picture = draw_icon(Look.IDLE, size)
-        image = (size, size, 4 * size, True, 8, 4, picture.tobytes())
         self._call(
-            new_method_call(
-                NOTIFICATIONS, "Notify", "susssasa{sv}i",
-                # Not escaped: COSMIC says that it knows markup, but shows it as it is.
-                (APP_TITLE, 0, "", APP_TITLE, text, [], {"image-data": ("(iiibiiay)", image)}, -1),
-            ),
+            _notification(text),
             lambda error: log.warning("%s (No notification: %s)", text, error),
         )
 
@@ -360,6 +355,36 @@ class LinuxTray:
         action = self._actions.get(number)
         if event == "clicked" and action is not None:
             self._post(action)
+
+
+def _notification(text: str) -> Message:
+    size = 64
+    picture = draw_icon(Look.IDLE, size)
+    image = (size, size, 4 * size, True, 8, 4, picture.tobytes())
+    return new_method_call(
+        NOTIFICATIONS, "Notify", "susssasa{sv}i",
+        # Not escaped: COSMIC says that it knows markup, but shows it as it is.
+        (APP_TITLE, 0, "", APP_TITLE, text, [], {"image-data": ("(iiibiiay)", image)}, -1),
+    )
+
+
+def show_notification(text: str, seconds: float = 10) -> bool:
+    """Without a LinuxTray, for when the app cannot start. Returns whether it worked.
+
+    Right after signing in, the notifications of the desktop may not be there yet.
+    """
+    end = time.monotonic() + seconds
+    while True:
+        try:
+            with blocking.open_dbus_connection() as connection:
+                reply = connection.send_and_get_reply(_notification(text), timeout=5)
+            if reply.header.message_type is not MessageType.error:
+                return True
+        except Exception as exc:
+            log.debug("No notification: %s", exc)
+        if time.monotonic() >= end:
+            return False
+        time.sleep(0.5)
 
 
 def _argb(picture) -> bytes:

@@ -50,6 +50,10 @@ def run():
             "uv pip install -r requirements.txt" % error
         )
         return 1
+    if sys.platform == "linux" and not (sys.stdout and sys.stdout.isatty()):
+        # Started by the desktop, which keeps what is printed in the system log.
+        # Dictated text must not end up there. Windows has no output here either.
+        sys.stdout = sys.stderr = None
     return main()
 
 

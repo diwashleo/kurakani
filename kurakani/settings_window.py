@@ -27,7 +27,7 @@ SECTIONS = ("General", "Transcription", "Nepali", "Groq", "Dictionary")
 CHOSEN = "#dfe5f3"
 
 # What Linux has no code for yet.
-NOT_YET = {"live_preview", "login_start"} if sys.platform == "linux" else set()
+NOT_YET = {"live_preview"} if sys.platform == "linux" else set()
 
 SAVED_MS = 2000
 POLL_MS = 250

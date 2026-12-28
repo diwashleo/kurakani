@@ -230,6 +230,16 @@ class TrayIcon(unittest.TestCase):
         width, height, stride, _, _, _, data = hints["image-data"][1]
         self.assertEqual(len(data), stride * height)
 
+    def test_a_message_without_the_tray(self):
+        self.assertFalse(tray_linux.show_notification("Too early", seconds=0))
+        with mock.patch.object(tray_linux.time, "sleep") as sleep:
+            sleep.side_effect = lambda _: services or services.append(
+                self.desktop(NOTIFICATIONS.bus_name)
+            )
+            services = []
+            self.assertTrue(tray_linux.show_notification("It could not start"))
+        self.assertEqual(services[0].bodies("Notify")[0][4], "It could not start")
+
     def test_messages_are_logged_if_nothing_shows_them(self):
         self.desktop(NOTIFICATIONS.bus_name, refuse=True)
         tray = self.tray()

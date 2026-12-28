@@ -1,9 +1,11 @@
 """Small things that need the operating system: messages, editor, single copy."""
 
+import configparser
 import contextlib
 import ctypes
 import logging
 import os
+import re
 import signal
 import subprocess
 import sys
@@ -34,6 +36,10 @@ _APPROVED_KEY = (
 )
 BUNDLE_ID = "io.github.diwashleo.kurakani"  # installer/kurakani_mac.spec uses it too
 _MAC_AGENT = Path.home() / f"Library/LaunchAgents/{BUNDLE_ID}.plist"
+_AUTOSTART = (  # the same place for every Linux desktop
+    Path(os.environ.get("XDG_CONFIG_HOME") or Path.home() / ".config")
+    / "autostart/kurakani.desktop"
+)
 
 _held = None  # keeps the claim for as long as the process lives
 
@@ -163,6 +169,10 @@ def show_message(text: str) -> None:
         # As an argument, so that nothing in the text is read as a script.
         script = f'on run argv\ndisplay alert "{APP_TITLE}" message (item 1 of argv)\nend run'
         subprocess.run(["osascript", "-e", script, text], check=False)
+    else:
+        from .tray_linux import show_notification
+
+        show_notification(text)
 
 
 def ask(text: str, button: str) -> bool:
@@ -263,7 +273,12 @@ def _login_command() -> list[str]:
         python = PROJECT / ".venv" / "Scripts" / "pythonw.exe"
     else:
         python = PROJECT / ".venv" / "bin" / "python"
-    return [str(python), str(LAUNCHER)]
+    command = [str(python), str(LAUNCHER)]
+    if sys.platform == "linux":
+        # So that the launcher does not start a second process and end itself. Before
+        # version 250, systemd then ends the second one too.
+        command.append("--started-in-venv")
+    return command
 
 
 def _read_login_value(key_name: str):
@@ -276,8 +291,10 @@ def _read_login_value(key_name: str):
 
 
 def starts_on_login() -> bool:
-    if DATA_DIR is not None or sys.platform == "linux":
+    if DATA_DIR is not None:
         return False
+    if sys.platform == "linux":
+        return _reads_as_on(_AUTOSTART)
     if sys.platform != "win32":
         return _read_mac_agent() == _login_command()
     if _read_login_value(_RUN_KEY) != subprocess.list2cmdline(_login_command()):
@@ -292,7 +309,8 @@ def set_start_on_login(on: bool) -> None:
     if DATA_DIR is not None:
         raise OSError("It is not available with --data-dir.")
     if sys.platform == "linux":
-        raise OSError("It is not available on Linux yet.")
+        _set_autostart(on)
+        return
     if sys.platform != "win32":
         _set_mac_agent(on)
         return
@@ -341,6 +359,50 @@ def _is_installed() -> bool:
     """Whether this is the app that the Windows installer has put in place."""
     return getattr(sys, "frozen", False) and any(
         Path(sys.executable).parent.glob("unins*.exe")
+    )
+
+
+def _set_autostart(on: bool) -> None:
+    if not on:
+        _AUTOSTART.unlink(missing_ok=True)
+        return
+    if re.search(r"[%\\]", str(PROJECT)):
+        # GLib and systemd then look for the program in the wrong place.
+        raise OSError("It does not work while the name of a folder contains % or \\.")
+    _AUTOSTART.parent.mkdir(parents=True, exist_ok=True)
+    _AUTOSTART.write_text(
+        "[Desktop Entry]\n"
+        "Type=Application\n"
+        f"Name={APP_TITLE}\n"
+        "Comment=Hold a key and speak to type\n"
+        f"Exec={_desktop_exec(_login_command())}\n"
+        "Terminal=false\n",
+        encoding="utf-8",
+    )
+
+
+def _desktop_exec(command: list[str]) -> str:
+    """A command as the Exec line of a .desktop file, which has rules of its own."""
+
+    def quote(argument: str) -> str:
+        return '"' + re.sub(r'(["`$\\])', r"\\\1", argument).replace("%", "%%") + '"'
+
+    # The file format then takes away one more level of backslashes.
+    return " ".join(map(quote, command)).replace("\\", "\\\\")
+
+
+def _reads_as_on(file: Path) -> bool:
+    """Tools for startup apps may switch an entry off instead of deleting it."""
+    parser = configparser.RawConfigParser(strict=False)
+    try:
+        parser.read_string(file.read_text(encoding="utf-8"))
+        entry = parser["Desktop Entry"]
+    except (OSError, ValueError, KeyError, configparser.Error):
+        return False
+    return (
+        entry.get("Exec") == _desktop_exec(_login_command())
+        and entry.get("Hidden", "false").lower() != "true"
+        and entry.get("X-GNOME-Autostart-enabled", "true").lower() != "false"
     )
 
 
