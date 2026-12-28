@@ -12,6 +12,7 @@ import android.text.SpannableString;
 import android.text.TextWatcher;
 import android.text.style.StyleSpan;
 import android.util.Log;
+import android.view.WindowInsets;
 import android.view.inputmethod.EditorInfo;
 import android.view.inputmethod.InputMethodManager;
 import android.widget.EditText;
@@ -27,6 +28,7 @@ public class HostActivity extends Activity {
     private final Map<String, EditText> fields = new HashMap<>();
     private final Random random = new Random(7);
     private LinearLayout page;
+    private int seen;
 
     @Override
     protected void onCreate(Bundle saved) {
@@ -61,10 +63,10 @@ public class HostActivity extends Activity {
     /** What android/stress.py asks for. */
     private void obey(Intent intent) {
         String field = intent.getStringExtra("focus");
-        if (field != null) main.postDelayed(() -> keyboard(field, true), 150);
+        if (field != null) main.postDelayed(() -> open(field, 30), 150);
         if (intent.hasExtra("hide")) keyboard("message", false);
         int times = intent.getIntExtra("flicker", 0);
-        if (times > 0) main.postDelayed(() -> flicker(1, times), 300);
+        if (times > 0) main.postDelayed(() -> flicker(1, times), 1000);
         int freeze = intent.getIntExtra("freeze", 0);
         if (freeze > 0) {
             // Like a slow app on a cheap phone, which does not answer for a while.
@@ -78,6 +80,16 @@ public class HostActivity extends Activity {
                 Log.i(TAG, "awake");
             }, 100);
         }
+    }
+
+    /** Until it is there: Android ignores it as long as the window is not ready. */
+    private void open(String name, int tries) {
+        if (hasWindowFocus()) keyboard(name, true);
+        main.postDelayed(() -> {
+            WindowInsets now = page.getRootWindowInsets();
+            boolean there = now != null && now.isVisible(WindowInsets.Type.ime());
+            if (!there && tries > 0) open(name, tries - 1);
+        }, 400);
     }
 
     private void keyboard(String name, boolean open) {
@@ -95,10 +107,14 @@ public class HostActivity extends Activity {
     /** Opens and closes the keyboard, sometimes faster than it can move. */
     private void flicker(int i, int times) {
         String[] names = {"message", "middle", "selected", "bold", "password"};
+        WindowInsets now = page.getRootWindowInsets();
+        if (now != null && now.isVisible(WindowInsets.Type.ime())) seen++;
         keyboard(names[i % names.length], true);
         main.postDelayed(() -> {
+            WindowInsets then = page.getRootWindowInsets();
+            if (then != null && then.isVisible(WindowInsets.Type.ime())) seen++;
             keyboard(names[i % names.length], false);
-            if (i % 25 == 0 || i == times) Log.i(TAG, "flicker " + i);
+            if (i % 25 == 0 || i == times) Log.i(TAG, "flicker " + i + " open " + seen);
             if (i < times) main.postDelayed(() -> flicker(i + 1, times), 30 + random.nextInt(300));
         }, 30 + random.nextInt(500));
     }

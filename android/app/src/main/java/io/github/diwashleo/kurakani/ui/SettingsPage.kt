@@ -52,6 +52,8 @@ import io.github.diwashleo.kurakani.data.Service
 import io.github.diwashleo.kurakani.data.Settings
 import io.github.diwashleo.kurakani.data.Updates
 import io.github.diwashleo.kurakani.speech.SpeechException
+import io.github.diwashleo.kurakani.watch.Report
+import io.github.diwashleo.kurakani.watch.safely
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
@@ -99,6 +101,12 @@ fun SettingsPage(app: KurakaniApp, modifier: Modifier, toKeys: Boolean, onKeysSh
         onKey = { key = it },
         onDictionary = { dictionary = true },
         onPrivacy = { privacy = true },
+        onReport = {
+            scope.launch {
+                val report = withContext(Dispatchers.IO) { Report.write(context) }
+                safely("sending the report") { Report.share(context, report) }
+            }
+        },
         onUpdate = {
             val found = update
             if (found is UpdateState.Found) {
@@ -141,7 +149,7 @@ fun SettingsScreen(
     modifier: Modifier = Modifier, scroll: ScrollState = rememberScrollState(),
     keysAt: BringIntoViewRequester = remember { BringIntoViewRequester() },
     onChange: ((Settings) -> Settings) -> Unit = {}, onKey: (Service) -> Unit = {}, onDictionary: () -> Unit = {},
-    onPrivacy: () -> Unit = {}, onUpdate: () -> Unit = {},
+    onPrivacy: () -> Unit = {}, onReport: () -> Unit = {}, onUpdate: () -> Unit = {},
 ) {
     Page("Settings", modifier, scroll) {
         Section("Writing") {
@@ -197,6 +205,8 @@ fun SettingsScreen(
             UpdateRow(update, onUpdate)
             RowDivider()
             SettingRow("Privacy", "Where your voice and your words go", onClick = onPrivacy) { Arrow() }
+            RowDivider()
+            SettingRow("Send diagnostic report", "Shows why the bubble stops. Has none of your words or keys.", onClick = onReport) { Arrow() }
         }
     }
 }
@@ -298,6 +308,7 @@ fun PrivacySheet(onClose: () -> Unit) {
             "Your words" to "English text goes to Groq to be cleaned up, if you have a Groq key. Nepali text is never sent there.",
             "Your screen" to "Kurakani does not collect what is on your screen or what you type. The bubble stays away from password fields, and from the banking and payment apps that it knows.",
             "Your keys" to "They are encrypted and stay on this phone.",
+            "Diagnostic report" to "Kurakani notes on this phone when it starts, stops or fails, but never what you say or type, or which apps you use. The notes only leave your phone if you send the report.",
             "Updates" to "When you check for updates, Kurakani asks GitHub for the list of versions. Nothing about you is sent.",
         )) {
             Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {

@@ -1,6 +1,8 @@
 package io.github.diwashleo.kurakani.ui
 
 import android.Manifest
+import android.os.Build
+import android.os.SystemClock
 import androidx.activity.compose.LocalActivity
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
@@ -43,6 +45,7 @@ import io.github.diwashleo.kurakani.R
 import io.github.diwashleo.kurakani.bubble.KurakaniService
 import io.github.diwashleo.kurakani.data.Service
 import io.github.diwashleo.kurakani.kurakani
+import io.github.diwashleo.kurakani.watch.Watch
 import kotlinx.coroutines.delay
 
 /** What Kurakani needs before the bubble works, each with one sentence that says why. */
@@ -57,6 +60,7 @@ enum class Step(val title: String, val why: String) {
 class SetupActions(
     val onStep: (Step) -> Unit = {}, val onEnglishOnly: () -> Unit = {}, val onBlocked: (Step) -> Unit = {},
     val onDisappears: () -> Unit = {}, val onTry: () -> Unit = {}, val onReview: () -> Unit = {}, val onResume: () -> Unit = {},
+    val onAutostart: () -> Unit = {}, val onBattery: () -> Unit = {}, val onKeptOn: () -> Unit = {}, val onTell: () -> Unit = {},
 )
 
 @Composable
@@ -65,22 +69,31 @@ fun SetupPage(modifier: Modifier, onTry: () -> Unit) {
     val app = context.kurakani
     val activity = LocalActivity.current
     var allowed by remember { mutableStateOf(allowedNow(context)) }
+    var mayTell by remember { mutableStateOf(Watch.mayTell(context)) }
+    // Android starts the service a moment after it is turned on, and after the app itself.
+    var stopped by remember { mutableStateOf(false) }
     val lifecycle = LocalLifecycleOwner.current
     // The user changes these in the settings of Android, so look again and again.
     LaunchedEffect(lifecycle) {
         lifecycle.repeatOnLifecycle(Lifecycle.State.RESUMED) {
+            var since = 0L
             while (true) {
                 allowed = allowedNow(context)
+                mayTell = Watch.mayTell(context)
+                val now = SystemClock.elapsedRealtime()
+                val gone = Step.ACCESSIBILITY in allowed && !KurakaniService.running.value
+                if (!gone) since = 0 else if (since == 0L) since = now
+                stopped = gone && now - since >= MainActivity.PATIENCE_MS - 1000
                 delay(700)
             }
         }
     }
-    val running by KurakaniService.running.collectAsStateWithLifecycle()
     val keys by app.keys.saved.collectAsStateWithLifecycle()
     val settings by app.settings.all.collectAsStateWithLifecycle()
     var asking by rememberSaveable { mutableStateOf(false) }
     var key by rememberSaveable { mutableStateOf<Service?>(null) }
     var disappears by rememberSaveable { mutableStateOf(false) }
+    val maker = remember { Maker.ofThisPhone() }
     val mayBeBlocked = remember { Access.mayBeRestricted(context) }
     // Android does not tell whether it blocks a setting. But who went there and comes back without it may need help.
     var tried by rememberSaveable { mutableStateOf(emptySet<Step>()) }
@@ -93,7 +106,10 @@ fun SetupPage(modifier: Modifier, onTry: () -> Unit) {
         }
     }
 
-    val stopped = Step.ACCESSIBILITY in allowed && !running
+    val askToTell = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { yes ->
+        if (!yes && activity?.shouldShowRequestPermissionRationale(NOTIFICATIONS) == false) Access.openNotifications(context)
+    }
+
     val done = buildSet {
         addAll(allowed)
         if (keys.isNotEmpty()) add(Step.KEY)
@@ -120,7 +136,8 @@ fun SetupPage(modifier: Modifier, onTry: () -> Unit) {
     SetupScreen(
         done, stopped, settings.wasOn && Step.ACCESSIBILITY !in allowed, mayBeBlocked,
         if (!mayBeBlocked) emptySet() else if (stopped) tried - Step.ACCESSIBILITY else tried, settings.dictated,
-        pausedUntil(context, settings), modifier,
+        pausedUntil(context, settings), modifier, afterUpdate = remember { Watch.afterUpdate(context) },
+        keepOn = maker.battery.isNotEmpty() && !settings.keptOn, mayTell = mayTell,
         SetupActions(
             onStep = ::open,
             onEnglishOnly = { key = Service.GROQ },
@@ -129,6 +146,10 @@ fun SetupPage(modifier: Modifier, onTry: () -> Unit) {
             onTry = onTry,
             onReview = { reviewing = true },
             onResume = { app.settings.change { it.copy(pausedUntil = 0) } },
+            onAutostart = { Access.openAutostart(context, maker) },
+            onBattery = { Access.openBattery(context, maker) },
+            onKeptOn = { app.settings.change { it.copy(keptOn = true) } },
+            onTell = { if (Build.VERSION.SDK_INT >= 33) askToTell.launch(NOTIFICATIONS) else Access.openNotifications(context) },
         ),
     )
 
@@ -170,6 +191,8 @@ fun SetupPage(modifier: Modifier, onTry: () -> Unit) {
     }
 }
 
+private const val NOTIFICATIONS = "android.permission.POST_NOTIFICATIONS"
+
 private fun allowedNow(context: android.content.Context): Set<Step> = buildSet {
     if (Access.microphone(context)) add(Step.MICROPHONE)
     if (Access.overlay(context)) add(Step.OVERLAY)
@@ -180,11 +203,12 @@ private fun allowedNow(context: android.content.Context): Set<Step> = buildSet {
 fun SetupScreen(
     done: Set<Step>, stopped: Boolean, turnedOff: Boolean, mayBeBlocked: Boolean, tried: Set<Step>, dictated: Boolean,
     pausedUntil: String?,
-    modifier: Modifier = Modifier, actions: SetupActions = SetupActions(),
+    modifier: Modifier = Modifier, actions: SetupActions = SetupActions(), afterUpdate: Boolean = false,
+    keepOn: Boolean = false, mayTell: Boolean = true,
 ) {
     val missing = Step.entries - done
     if (missing.isEmpty()) {
-        Page("Kurakani", modifier) { AllSet(dictated, pausedUntil, actions) }
+        Page("Kurakani", modifier) { AllSet(dictated, pausedUntil, keepOn, mayTell, actions) }
         return
     }
     Page("Set up Kurakani", modifier) {
@@ -198,8 +222,9 @@ fun SetupScreen(
             Dim("${done.size} of $count done")
         }
         for (step in missing) {
-            StepCard(step, first = step == missing.first(), stopped, turnedOff, mayBeBlocked, step in tried, actions)
+            StepCard(step, first = step == missing.first(), stopped, turnedOff, afterUpdate, mayBeBlocked, step in tried, actions)
         }
+        if (keepOn && (stopped || turnedOff)) KeepOn(actions)
         if (done.isNotEmpty()) {
             Section("Done") {
                 Step.entries.filter { it in done }.forEachIndexed { i, step ->
@@ -216,7 +241,7 @@ fun SetupScreen(
 
 @Composable
 private fun StepCard(
-    step: Step, first: Boolean, stopped: Boolean, turnedOff: Boolean, mayBeBlocked: Boolean, tried: Boolean,
+    step: Step, first: Boolean, stopped: Boolean, turnedOff: Boolean, afterUpdate: Boolean, mayBeBlocked: Boolean, tried: Boolean,
     actions: SetupActions,
 ) {
     // It worked before, so Android does not block it. Some phones stop it, or turn it off.
@@ -240,7 +265,8 @@ private fun StepCard(
             }
             if (lost && !tried) {
                 Result(
-                    if (stopped) "It is turned on, but your phone has stopped it. Turn it off and on again."
+                    if (stopped && afterUpdate) "Kurakani was updated, and your phone did not start it again. Turn it off and on once."
+                    else if (stopped) "It is turned on, but your phone has stopped it. Turn it off and on again."
                     else "It was on, but it is off now. Some phones turn it off when you close Kurakani.",
                     false,
                 )
@@ -259,7 +285,10 @@ private fun StepCard(
             } else {
                 // Red leads to the next thing to do.
                 if (first) MainButton(text, wide) { actions.onStep(step) } else QuietButton(text, wide) { actions.onStep(step) }
-                if (first && step == Step.MICROPHONE) Dim("If no question appears, tap Permissions and then Microphone on the page that opens.")
+                if (first && step == Step.MICROPHONE) {
+                    Dim("Choose \"While using the app\". After \"Only this time\", Android soon takes it away and stops Kurakani.")
+                    Dim("If no question appears, tap Permissions and then Microphone on the page that opens.")
+                }
             }
             if (lost && !tried) QuietButton("Stop this from happening", wide, onClick = actions.onDisappears)
             if (step == Step.ACCESSIBILITY && (first || tried)) {
@@ -276,7 +305,9 @@ private fun ColumnScope.Link(text: String, onClick: () -> Unit) =
     TextButton(onClick, Modifier.align(Alignment.CenterHorizontally).heightIn(min = 48.dp)) { Text(text) }
 
 @Composable
-private fun ColumnScope.AllSet(dictated: Boolean, pausedUntil: String?, actions: SetupActions) {
+private fun ColumnScope.AllSet(
+    dictated: Boolean, pausedUntil: String?, keepOn: Boolean, mayTell: Boolean, actions: SetupActions,
+) {
     Panel {
         Column(Modifier.padding(24.dp), verticalArrangement = Arrangement.spacedBy(SPACE)) {
             Column(Modifier.fillMaxWidth(), Arrangement.spacedBy(12.dp), Alignment.CenterHorizontally) {
@@ -295,9 +326,36 @@ private fun ColumnScope.AllSet(dictated: Boolean, pausedUntil: String?, actions:
             else MainButton("Try it here first", Modifier.fillMaxWidth(), onClick = actions.onTry)
         }
     }
+    if (keepOn) KeepOn(actions)
+    if (!mayTell) {
+        Panel {
+            SettingRow("Tell me if the bubble stops", "Allow messages from Kurakani", onClick = actions.onTell) { Arrow() }
+        }
+    }
     Column(Modifier.fillMaxWidth()) {
         Link("The bubble disappears?", actions.onDisappears)
         Link("Review permissions", actions.onReview)
+    }
+}
+
+/** Xiaomi phones do not start an app again that has ended, unless the user allows it. */
+@Composable
+private fun KeepOn(actions: SetupActions) {
+    Panel {
+        Column(
+            Modifier.padding(start = SPACE, end = SPACE, top = SPACE, bottom = 4.dp), verticalArrangement = Arrangement.spacedBy(12.dp),
+        ) {
+            Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                Text("Keep the bubble on", style = MaterialTheme.typography.titleMedium)
+                Dim("Xiaomi, Redmi and POCO phones stop apps in the background. Two settings prevent it.")
+            }
+            val wide = Modifier.fillMaxWidth()
+            Numbered(1, "Autostart: turn on Kurakani.")
+            QuietButton("Open Autostart", wide, onClick = actions.onAutostart)
+            Numbered(2, "Battery saver: choose No restrictions.")
+            QuietButton("Open Battery saver", wide, onClick = actions.onBattery)
+            Link("I have done both", actions.onKeptOn)
+        }
     }
 }
 

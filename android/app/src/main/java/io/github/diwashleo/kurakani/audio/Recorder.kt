@@ -5,6 +5,7 @@ import android.media.AudioFormat
 import android.media.AudioRecord
 import android.media.MediaRecorder
 import android.os.Process
+import io.github.diwashleo.kurakani.watch.Diary
 import java.io.ByteArrayOutputStream
 import kotlin.concurrent.thread
 import kotlin.math.sqrt
@@ -41,7 +42,8 @@ class Microphone : Recorder {
             Process.setThreadPriority(Process.THREAD_PRIORITY_URGENT_AUDIO)
             try {
                 record(onLevel)
-            } catch (_: Exception) {
+            } catch (error: Throwable) { // also if there is not enough memory
+                Diary.error("the microphone", error)
                 blocked = true
             }
         }
@@ -50,6 +52,7 @@ class Microphone : Recorder {
     override fun stop(): Recording {
         ending = true
         thread?.join(2000)
+        cancelled = true // if it hangs, it must not go on for ever
         return Recording(synchronized(sound) { sound.toByteArray() }, blocked)
     }
 

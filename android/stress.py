@@ -114,6 +114,17 @@ def pretend(what, extras=""):
     wait(f"the app to {what}", 20, lambda: ident in shell("logcat -d -s Pretend:I"))
 
 
+def settle():
+    """Waits until the new phone has done what it does after its first start."""
+    end = time.monotonic() + 240
+    while time.monotonic() < end:
+        load = float(shell("cat /proc/loadavg").split()[0])
+        if load < 3:
+            break
+        time.sleep(5)
+    print(f"load {load}", flush=True)
+
+
 def start():
     """The app as after the setup, with its service running."""
     shell(f"am force-stop {APP}")
@@ -150,10 +161,13 @@ def memory(of):
 
 
 def alive(was):
-    """Raises an error if the app has died, or its service is no longer connected."""
+    """Raises an error if the app has died or does not answer."""
     now = pid()
     if now != was:
         raise AssertionError(f"Kurakani died (process {was}, now {now or 'none'})")
+    frozen = shell(f"logcat -d -b events | grep 'am_anr.*,{APP},'", check=False).strip()
+    if frozen:
+        raise AssertionError(f"Kurakani did not answer (ANR): {frozen.splitlines()[0].split(',', 4)[-1][:200]}")
 
 
 def growth(samples):
@@ -193,13 +207,15 @@ def keyboard():
         alive(was)
         assert connected(), "The service was disconnected"
         samples.append(memory(was))
+    opened = re.findall(r"flicker 50 open (\d+)", shell("logcat -d -s Host:I"))
+    assert opened and int(opened[-1]) >= KEYBOARD_TIMES // 3, f"The keyboard was hardly ever open: {opened}"
     host("--es focus message")
     wait("the bubble after all that", 15, bubble)
     host("--ez hide true")
     wait("the bubble to go", 15, lambda: not bubble())
     problem = growth(samples)
     assert not problem, f"Memory: {problem}"
-    return f"{KEYBOARD_TIMES} times. MB: {line(samples)}"
+    return f"{KEYBOARD_TIMES} times, and seen open {opened[-1]} times. MB: {line(samples)}"
 
 
 def dictation(i, was):
@@ -260,7 +276,10 @@ def dictations():
     problem = growth(samples)
     assert not problem, f"Memory: {problem}"
     assert not missed, f"{len(missed)} of {DICTATIONS} did not work: {missed}"
-    return f"{DICTATIONS} in a row. MB: {line(samples)}"
+    heard = shell("logcat -d -s Pretend:I")
+    blocked = heard.count("blocked true")
+    assert not blocked, f"Android kept the microphone away {blocked} times"
+    return f"{DICTATIONS} in a row, with the real microphone {heard.count('blocked false')} times. MB: {line(samples)}"
 
 
 def refused():
@@ -295,8 +314,6 @@ def frozen():
             time.sleep(2)
         time.sleep(6)
         alive(was)
-    frozen_app = shell("logcat -d -b events | grep am_anr", check=False)
-    assert f",{APP}," not in frozen_app, "Kurakani did not answer (ANR)"
     assert connected(), "The service was disconnected"
     return "Kurakani went on"
 
@@ -324,12 +341,34 @@ def killed():
     return "Android connected it again"
 
 
+def crashed():
+    """Kurakani crashes so often that Android gives up. Then the user has to be told."""
+    start()
+    for _ in range(3):
+        wait("the app", 30, pid)
+        time.sleep(3)
+        shell(f"am crash {APP}")
+        time.sleep(5)
+    told = "Kurakani stopped" in shell("dumpsys notification --noredact")
+    back = bool(pid()) and connected()
+    note = shell(f"run-as {APP} cat files/diary.txt", check=False)
+    shell("cmd statusbar expand-notifications")
+    time.sleep(2)
+    shell("screencap -p /data/local/tmp/notice.png")
+    shell("cmd statusbar collapse")
+    (OUT / "diary.txt").write_text(note, encoding="utf-8")
+    assert back or told, "The service is gone, and the user is not told"
+    assert "CRASH" in note, "There is no note about the crash"
+    return "Android started it again" if back else "Android gave up, and the user was told"
+
+
 PARTS = {
     "keyboard": ("Keyboard opened and closed 300 times", keyboard),
     "dictations": ("100 dictations in a row", dictations),
     "refused": ("Android refuses the microphone service", refused),
     "frozen": ("Another app freezes", frozen),
     "updated": ("New version installed over the old one", updated),
+    "crashed": ("Kurakani crashes 3 times", crashed),
     "killed": ("Android ends the app to free memory", killed),
 }
 
@@ -339,11 +378,15 @@ def main():
     OUT.mkdir(exist_ok=True)
     server = http.server.ThreadingHTTPServer(("127.0.0.1", PORT), ElevenLabs)
     threading.Thread(target=server.serve_forever, daemon=True).start()
-    adb("logcat", "-G", "8M", check=False)
+    adb("root", check=False)  # to read why something did not answer
+    adb("wait-for-device")
+    time.sleep(2)
+    adb("logcat", "-G", "16M", check=False)
     adb("install", "-r", "-t", app, timeout=300)
     adb("install", "-r", "-t", tests, timeout=300)
     adb("reverse", f"tcp:{PORT}", f"tcp:{PORT}")
     shell("settings put secure show_ime_with_hard_keyboard 1")
+    settle()
     print(shell("grep MemTotal /proc/meminfo; getprop ro.build.version.release"), flush=True)
     for part in wanted or PARTS:
         title, run = PARTS[part]
@@ -362,6 +405,8 @@ def main():
         exits = shell(f"dumpsys activity exit-info {APP}", check=False)
         (OUT / f"{part}-crash.txt").write_text(crash + "\n\n" + exits, encoding="utf-8")
         if not result[1]:
+            shell(f"mkdir -p /data/local/tmp/anr; cp /data/anr/* /data/local/tmp/anr/; chmod -R 777 /data/local/tmp/anr", check=False)
+            adb("pull", "/data/local/tmp/anr", str(OUT / f"{part}-anr"), check=False)
             mine = [one for one in re.split(r"(?=^.*FATAL EXCEPTION)", crash, flags=re.M) if f"Process: {APP}," in one]
             print("\n".join(mine[-1].splitlines()[:14]) if mine else "  (no crash of Kurakani in the log)", flush=True)
             print("\n".join(re.findall(r"^\s*(?:timestamp|reason|description|subreason).*", exits, re.M)[:4]), flush=True)

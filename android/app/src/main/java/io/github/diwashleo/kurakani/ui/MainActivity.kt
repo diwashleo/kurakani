@@ -16,6 +16,7 @@ import androidx.compose.material3.NavigationBarItem
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.setValue
@@ -23,7 +24,9 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.res.painterResource
 import io.github.diwashleo.kurakani.R
 import io.github.diwashleo.kurakani.audio.Message
+import io.github.diwashleo.kurakani.bubble.KurakaniService
 import io.github.diwashleo.kurakani.kurakani
+import kotlinx.coroutines.delay
 
 enum class Tab(val title: String, val icon: Int) {
     SETUP("Setup", R.drawable.ic_setup),
@@ -60,6 +63,11 @@ class MainActivity : ComponentActivity() {
         choose(intent)
         setContent {
             KurakaniTheme {
+                // Leads to the page that helps if Android has not started the service, for example after an update.
+                LaunchedEffect(Unit) {
+                    delay(PATIENCE_MS)
+                    if (Access.accessibility(this@MainActivity) && !KurakaniService.running.value) tab = Tab.SETUP
+                }
                 Frame(tab, onTab = { tab = it }) { inside ->
                     when (tab) {
                         Tab.SETUP -> SetupPage(inside, onTry = { tab = Tab.TRY })
@@ -98,6 +106,9 @@ class MainActivity : ComponentActivity() {
     companion object {
         private const val TAB = "tab"
         private const val PAGE = "page"
+
+        /** Android starts the app first, and the service a moment later. */
+        const val PATIENCE_MS = 5000L
 
         fun open(context: Context, page: Message.Page): Intent = Intent(context, MainActivity::class.java)
             .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP)

@@ -100,7 +100,7 @@ class Inserter(private val service: KurakaniService) {
     )
 
     /** Android does not let Kurakani read the clipboard, so what was there cannot be put back. */
-    private fun copy(text: String) {
+    fun copy(text: String) {
         val clip = ClipData.newPlainText("Kurakani", text)
         if (Build.VERSION.SDK_INT >= 33) {
             clip.description.extras = PersistableBundle().apply { putBoolean(ClipDescription.EXTRA_IS_SENSITIVE, true) }

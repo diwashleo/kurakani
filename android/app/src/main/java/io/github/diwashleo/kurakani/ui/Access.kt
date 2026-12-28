@@ -9,6 +9,7 @@ import android.content.pm.PackageInstaller
 import android.content.pm.PackageManager
 import android.net.Uri
 import android.os.Build
+import android.os.Bundle
 import android.provider.Settings
 import io.github.diwashleo.kurakani.bubble.KurakaniService
 import io.github.diwashleo.kurakani.kurakani
@@ -42,13 +43,32 @@ object Access {
 
     fun openOverlay(context: Context) = open(context, Intent(Settings.ACTION_MANAGE_OVERLAY_PERMISSION, own(context)))
 
-    fun openAccessibility(context: Context) = open(context, Intent(Settings.ACTION_ACCESSIBILITY_SETTINGS))
+    /** Android does not let apps open the page of one service, but many phones scroll to it and highlight it. */
+    fun accessibilityPage(context: Context): Intent {
+        val name = ComponentName(context, KurakaniService::class.java).flattenToString()
+        return Intent(Settings.ACTION_ACCESSIBILITY_SETTINGS).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+            .putExtra(":settings:fragment_args_key", name)
+            .putExtra(":settings:show_fragment_args", Bundle().apply { putString(":settings:fragment_args_key", name) })
+    }
+
+    fun openAccessibility(context: Context) = open(context, accessibilityPage(context))
+
+    fun openNotifications(context: Context) = open(
+        context, Intent(Settings.ACTION_APP_NOTIFICATION_SETTINGS).putExtra(Settings.EXTRA_APP_PACKAGE, context.packageName),
+    )
 
     /** The makers do not describe this page and sometimes move or close it. Then App info has the switch. */
-    fun openAutostart(context: Context, maker: Maker) {
-        for (page in maker.autostart) {
+    fun openAutostart(context: Context, maker: Maker) = openOneOf(context, maker.autostart)
+
+    fun openBattery(context: Context, maker: Maker) = openOneOf(context, maker.battery)
+
+    private fun openOneOf(context: Context, pages: List<ComponentName>) {
+        for (page in pages) {
             try {
-                context.startActivity(Intent().setComponent(page).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
+                context.startActivity(
+                    Intent().setComponent(page).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+                        .putExtra("package_name", context.packageName).putExtra("package_label", "Kurakani") // for the battery page
+                )
                 return
             } catch (_: ActivityNotFoundException) {
             } catch (_: SecurityException) {
@@ -72,6 +92,7 @@ object Access {
 /** How a maker of phones calls the settings that let an app keep running, and where its page Autostart may be. */
 enum class Maker(
     val title: String, private val names: List<String>, val steps: List<String>, val autostart: List<ComponentName> = emptyList(),
+    val battery: List<ComponentName> = emptyList(),
 ) {
     SAMSUNG(
         "Samsung", listOf("samsung"),
@@ -87,6 +108,7 @@ enum class Maker(
             "Open your recent apps, hold the picture of Kurakani, and tap the lock.",
         ),
         listOf(ComponentName("com.miui.securitycenter", "com.miui.permcenter.autostart.AutoStartManagementActivity")),
+        listOf(ComponentName("com.miui.powerkeeper", "com.miui.powerkeeper.ui.HiddenAppsConfigActivity")),
     ),
     VIVO(
         "Vivo, iQOO", listOf("vivo", "iqoo"),

@@ -6,6 +6,7 @@ import android.graphics.Canvas
 import android.graphics.Paint
 import android.os.SystemClock
 import android.view.View
+import io.github.diwashleo.kurakani.watch.safely
 
 /** Draws the bubble: a round button with the bars of the Kurakani icon, or the sound bars of the
  * desktop HUD while it is listening and working. */
@@ -44,7 +45,9 @@ class BubbleView(context: Context, private val levels: Levels) : View(context) {
         isClickable = true
     }
 
-    override fun onDraw(canvas: Canvas) {
+    override fun onDraw(canvas: Canvas) = safely("drawing the bubble") { draw(canvas, unit) }
+
+    private fun draw(canvas: Canvas, unit: Float) {
         canvas.scale(unit, unit)
         val width = look.width
         val height = SoundBars.HEIGHT
@@ -66,7 +69,7 @@ class BubbleView(context: Context, private val levels: Levels) : View(context) {
             val x = bar.x.toFloat()
             canvas.drawRoundRect(x - half, bar.top.toFloat(), x + half, bar.bottom.toFloat(), half, half, fill)
         }
-        postInvalidateDelayed(SoundBars.FRAME_MS)
+        if (isAttachedToWindow) postInvalidateDelayed(SoundBars.FRAME_MS)
     }
 
     private fun drawIcon(canvas: Canvas) {

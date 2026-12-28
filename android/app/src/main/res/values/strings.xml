@@ -5,4 +5,9 @@
     <string name="accessibility_description">Kurakani uses this to see when you are in a text field and the keyboard is open, so that it can show its bubble there, and to type what you said at your cursor.\n\nIt does not collect what is on your screen or what you type. The bubble stays away from password fields and from banking and payment apps.</string>
     <string name="listening_channel">Listening</string>
     <string name="listening_title">Kurakani is listening</string>
+    <string name="writing_title">Kurakani is writing</string>
+    <string name="stopped_channel">The bubble has stopped</string>
+    <string name="stopped_title">Kurakani stopped — tap to fix</string>
+    <string name="stopped_text_on">In Accessibility, turn Kurakani off and on again. Then the bubble comes back.</string>
+    <string name="stopped_text_off">In Accessibility, turn Kurakani on again. Then the bubble comes back.</string>
 </resources>

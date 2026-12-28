@@ -7,6 +7,7 @@ import java.io.IOException
 import java.io.InterruptedIOException
 import java.net.UnknownHostException
 import java.util.concurrent.TimeUnit
+import kotlin.concurrent.thread
 
 enum class Problem { NO_KEY, NO_INTERNET, TOO_SLOW, KEY_REJECTED, LIMIT_REACHED, MODEL_GONE, OTHER }
 
@@ -36,6 +37,11 @@ internal object Http {
             // Without the details, which might quote the request.
             throw SpeechException(Problem.NO_INTERNET, "Could not connect to $service. Check your internet connection.")
         }
+    }
+
+    /** Frees their memory. */
+    fun forgetConnections() {
+        thread(name = "connections") { runCatching { client.connectionPool.evictAll() } }
     }
 
     /** Seconds to wait, from a Retry-After header. */

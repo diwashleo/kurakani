@@ -7,11 +7,13 @@ import android.util.Base64
 import androidx.core.content.edit
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.update
 import java.security.KeyStore
 import javax.crypto.Cipher
 import javax.crypto.KeyGenerator
 import javax.crypto.SecretKey
 import javax.crypto.spec.GCMParameterSpec
+import kotlin.concurrent.thread
 
 enum class Service(val title: String) {
     ELEVENLABS("ElevenLabs") {
@@ -41,10 +43,19 @@ interface KeySource {
 class Keys(context: Context) : KeySource {
     private val file = context.getSharedPreferences("keys", Context.MODE_PRIVATE)
     private val cache = HashMap<Service, String?>()
-    private val _saved = MutableStateFlow(Service.entries.filter(::has).toSet())
+    private val _saved = MutableStateFlow(Service.entries.filter { file.contains(it.name) }.toSet())
 
     /** For which services there is a key. */
     val saved: StateFlow<Set<Service>> = _saved
+
+    init {
+        // The Keystore of a cheap phone can take long, so the start of the app does not wait for it.
+        thread(name = "keys") {
+            for (service in _saved.value) if (get(service) == null) _saved.update { it - service }
+        }
+    }
+
+    override fun has(service: Service): Boolean = service in _saved.value
 
     @Synchronized
     override fun get(service: Service): String? = cache.getOrPut(service) {
@@ -67,14 +78,14 @@ class Keys(context: Context) : KeySource {
         val bytes = cipher.iv + cipher.doFinal(key.toByteArray())
         file.edit { putString(service.name, Base64.encodeToString(bytes, Base64.NO_WRAP)) }
         cache[service] = key
-        _saved.value += service
+        _saved.update { it + service }
     }
 
     @Synchronized
     fun remove(service: Service) {
         file.edit { remove(service.name) }
         cache[service] = null
-        _saved.value -= service
+        _saved.update { it - service }
     }
 
     private fun secret(): SecretKey {

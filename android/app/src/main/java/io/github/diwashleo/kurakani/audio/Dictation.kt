@@ -6,14 +6,14 @@ import android.content.pm.PackageManager
 import android.net.ConnectivityManager
 import android.os.Handler
 import android.os.Looper
+import android.os.SystemClock
 import io.github.diwashleo.kurakani.bubble.Levels
-import io.github.diwashleo.kurakani.speech.Problem
 import io.github.diwashleo.kurakani.speech.Speech
-import io.github.diwashleo.kurakani.speech.SpeechException
-import io.github.diwashleo.kurakani.speech.Written
+import io.github.diwashleo.kurakani.watch.Diary
+import io.github.diwashleo.kurakani.watch.Watch
+import io.github.diwashleo.kurakani.watch.safely
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
-import java.util.concurrent.Executors
 
 /** Something to tell the user. page is where in the app it can be solved, if it can. */
 data class Message(val text: String, val page: Page? = null) {
@@ -43,8 +43,8 @@ class Dictation(
     var newRecorder: () -> Recorder = ::Microphone
 
     private val main = Handler(Looper.getMainLooper())
-    private val worker = Executors.newSingleThreadExecutor()
-    private var recorder: Recorder? = null
+    private var work: Work? = null
+    private var count = 0
 
     /** Who the dictation that is going on belongs to. */
     var owner: Client? = null
@@ -52,7 +52,7 @@ class Dictation(
     private val timeUp = Runnable {
         val client = owner
         finish()
-        client?.onMessage(Message("Kurakani stops after 5 minutes. Here is what you said until now."))
+        safely("the end of the time") { client?.onMessage(Message("Kurakani stops after 5 minutes. Here is what you said until now.")) }
     }
 
     /** Whether it is listening now. If not, the client was told why, or it is still busy. */
@@ -65,10 +65,12 @@ class Dictation(
         }
         owner = client
         levels.clear()
-        ListeningService.start(context)
-        recorder = newRecorder().also { it.start(levels::add) }
-        main.postDelayed(timeUp, LONGEST_MS)
+        val new = Work(newRecorder(), speech, levels::add)
+        work = new
         _state.value = State.LISTENING
+        main.postDelayed(timeUp, LONGEST_MS)
+        Watch.phase(context, "listening, dictation ${++count}")
+        ListeningService.begin(context, new)
         return true
     }
 
@@ -85,67 +87,39 @@ class Dictation(
 
     /** Stops listening. The client gets the text a moment later. */
     fun finish() {
-        val recorder = recorder ?: return
+        val work = work ?: return
         val client = owner
         end()
         _state.value = State.PROCESSING
-        worker.execute {
-            var written = Written("")
-            var message: Message? = null
-            try {
-                val recording = recorder.stop()
-                main.post { ListeningService.stop() }
-                val problem = problemWith(recording)
-                if (problem != null) {
-                    message = Message(problem)
-                } else {
-                    written = speech.write(recording.audio)
-                    message = written.notice?.let { Message(it) }
-                    if (written.text.isEmpty() && message == null) message = Message(NOTHING)
-                }
-            } catch (error: SpeechException) {
-                val inSettings = error.problem in setOf(Problem.NO_KEY, Problem.KEY_REJECTED, Problem.LIMIT_REACHED)
-                message = Message(error.message!!, if (inSettings) Message.Page.SETTINGS else null)
-            } catch (error: Exception) {
-                message = Message("Something went wrong (${error.javaClass.simpleName}). Please try again.")
+        val since = SystemClock.elapsedRealtime()
+        ListeningService.finish(work) { outcome ->
+            owner = null
+            _state.value = State.IDLE
+            Diary.add("Dictation $count: ${outcome.how}, after ${SystemClock.elapsedRealtime() - since} ms. ${Diary.memory()}")
+            Watch.phase(context, "idle after dictation $count")
+            if (outcome.text.isNotEmpty()) {
+                safely("handing over the text") { client?.onText(outcome.text) }
+                onSuccess()
             }
-            main.post {
-                owner = null
-                _state.value = State.IDLE
-                if (written.text.isNotEmpty()) {
-                    client?.onText(written.text)
-                    onSuccess()
-                }
-                message?.let { client?.onMessage(it) }
-            }
+            outcome.message?.let { client?.onMessage(it) }
         }
     }
 
     /** Forgets what was said. */
     fun cancel() {
-        val recorder = recorder ?: return
+        val work = work ?: return
         end()
-        recorder.cancel()
-        ListeningService.stop()
+        ListeningService.cancel(work)
         owner = null
         _state.value = State.IDLE
     }
 
     private fun end() {
         main.removeCallbacks(timeUp)
-        recorder = null
-    }
-
-    private fun problemWith(recording: Recording): String? = when {
-        recording.audio.isEmpty() || Sound.isSilent(recording.audio) ->
-            if (recording.blocked) "Another app is using the microphone, or Android has turned it off."
-            else "The microphone only delivers silence. Is it turned off in the quick settings?"
-        !Sound.mayHaveSpeech(recording.audio) -> NOTHING
-        else -> null
+        work = null
     }
 
     private companion object {
         const val LONGEST_MS = 5 * 60 * 1000L
-        const val NOTHING = "Nothing was heard. Please try again."
     }
 }

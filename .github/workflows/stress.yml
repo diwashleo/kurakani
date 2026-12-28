@@ -64,7 +64,7 @@ jobs:
       fail-fast: false
       matrix:
         version: [before, now]
-        parts: [keyboard, dictations, refused frozen, updated killed]
+        parts: [keyboard, dictations, refused frozen, updated killed crashed]
     runs-on: ubuntu-24.04
     timeout-minutes: 45
     continue-on-error: ${{ matrix.version == 'before' }}

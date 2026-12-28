@@ -107,8 +107,12 @@ class PicturesTest {
     @Composable
     private fun Setup(
         done: Set<Step>, modifier: Modifier, stopped: Boolean = false, dictated: Boolean = false, paused: String? = null,
-        tried: Set<Step> = emptySet(), turnedOff: Boolean = false,
-    ) = SetupScreen(done, stopped, turnedOff, mayBeBlocked = true, tried, dictated, paused, modifier)
+        tried: Set<Step> = emptySet(), turnedOff: Boolean = false, afterUpdate: Boolean = false, keepOn: Boolean = false,
+        mayTell: Boolean = true,
+    ) = SetupScreen(
+        done, stopped, turnedOff, mayBeBlocked = true, tried, dictated, paused, modifier,
+        afterUpdate = afterUpdate, keepOn = keepOn, mayTell = mayTell,
+    )
 
     @Test @Config(qualifiers = "+h1210dp")
     fun setupNothingDone() = page("setup-1-start", Tab.SETUP) { Setup(emptySet(), it) }
@@ -122,6 +126,16 @@ class PicturesTest {
     @Test @Config(qualifiers = "+h900dp")
     fun setupTurnedOff() =
         page("setup-4-turned-off", Tab.SETUP) { Setup(Step.entries.toSet() - Step.ACCESSIBILITY, it, turnedOff = true) }
+
+    @Test @Config(qualifiers = "+h1150dp")
+    fun setupAfterUpdate() = page("setup-f-after-update", Tab.SETUP) {
+        Setup(Step.entries.toSet() - Step.ACCESSIBILITY, it, stopped = true, afterUpdate = true, keepOn = true)
+    }
+
+    @Test @Config(qualifiers = "+h1150dp")
+    fun allSetOnXiaomi() = page("setup-g-keep-on", Tab.SETUP) {
+        Setup(Step.entries.toSet(), it, dictated = true, keepOn = true, mayTell = false)
+    }
 
     @Test fun allSet() = page("setup-5-all-set", Tab.SETUP) { Setup(Step.entries.toSet(), it) }
 

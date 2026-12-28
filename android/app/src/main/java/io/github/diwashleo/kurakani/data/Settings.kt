@@ -30,6 +30,8 @@ data class Settings(
     val agreed: Boolean = false,
     /** Whether the accessibility service has ever run. If it is off now, the phone or the user turned it off. */
     val wasOn: Boolean = false,
+    /** Whether the user has done what keeps the app running on a Xiaomi phone. */
+    val keptOn: Boolean = false,
     /** Whether a dictation has ever worked, here or in another app. */
     val dictated: Boolean = false,
     /** The bubble stays away until then, in milliseconds since 1970. */
@@ -76,6 +78,7 @@ class SettingsStore(context: Context) : SettingsSource {
             putString("groq_cleanup_model", new.groqCleanupModel)
             putBoolean("agreed", new.agreed)
             putBoolean("was_on", new.wasOn)
+            putBoolean("kept_on", new.keptOn)
             putBoolean("dictated", new.dictated)
             putLong("paused_until", new.pausedUntil)
             putStringSet("refused_keys", new.refusedKeys.map { it.name }.toSet())
@@ -96,6 +99,7 @@ class SettingsStore(context: Context) : SettingsSource {
             groqCleanupModel = file.getString("groq_cleanup_model", null) ?: normal.groqCleanupModel,
             agreed = file.getBoolean("agreed", normal.agreed),
             wasOn = file.getBoolean("was_on", normal.wasOn),
+            keptOn = file.getBoolean("kept_on", normal.keptOn),
             dictated = file.getBoolean("dictated", normal.dictated),
             pausedUntil = file.getLong("paused_until", normal.pausedUntil),
             refusedKeys = file.getStringSet("refused_keys", null).orEmpty()
