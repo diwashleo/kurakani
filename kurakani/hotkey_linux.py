@@ -8,6 +8,7 @@ so no key can be swallowed. That needs permission: see permissions.py.
 import logging
 import os
 import select
+import subprocess
 import threading
 import time
 from pathlib import Path
@@ -22,6 +23,23 @@ log = logging.getLogger(__name__)
 
 FIND_SECONDS = 2.0  # how often to look for keyboards that were plugged in
 _UP, _DOWN = 0, 1  # 2 is a held key that repeats
+
+
+def session_in_use() -> bool:
+    """Whether the screen shows the session of this user, and is not locked.
+
+    The keyboards also report what is typed on the lock screen and by other users.
+    Not every desktop says that it is locked. If nobody knows, the answer is yes.
+    """
+    session = os.environ.get("XDG_SESSION_ID", "auto")
+    try:
+        answer = subprocess.run(
+            ["loginctl", "show-session", session, "-p", "Active", "-p", "LockedHint"],
+            capture_output=True, text=True, timeout=0.5,
+        ).stdout.split()
+    except (OSError, subprocess.SubprocessError):
+        return True
+    return "Active=no" not in answer and "LockedHint=yes" not in answer
 
 
 class HotkeyListener(HotkeyRules):
@@ -125,7 +143,8 @@ class HotkeyListener(HotkeyRules):
     def _handle(self, kind: int, code: int, value: int) -> None:
         if kind == ecodes.EV_KEY and code not in ecodes.BTN:  # no mouse buttons
             if value == _DOWN:
-                self._handle_press(code, False)
+                if not self._matches(code) or session_in_use():
+                    self._handle_press(code, False)
             elif value == _UP:
                 self._handle_release(code, False)
         elif kind == ecodes.EV_SYN and code == ecodes.SYN_DROPPED:

@@ -49,7 +49,7 @@ from .dictionary import Dictionary, add_word, list_words, remove_word
 from .english_letters import has_devanagari
 from .groq_speech import GroqSpeech
 from .hotkey import HotkeyListener
-from .hud import HudLink, HudState, create_hud
+from .hud import HudLink, HudState, NoHudError, create_hud
 from .inject import Injector, PasteError
 from .logs import CONSOLE_ONLY, ensure_streams, hide_in_file, start_logging
 from .repeats import cut_runaway
@@ -66,6 +66,7 @@ log = logging.getLogger("kurakani")
 RETRY_FIRST, RETRY_LONGEST = 5, 60
 MICROPHONE_PAGE = (
     "System Settings > Privacy & Security > Microphone" if sys.platform == "darwin"
+    else "the sound settings" if sys.platform == "linux"
     else "Settings > Privacy & security > Microphone"
 )
 EXIT_SECONDS = 10  # after Quit, how long the process may take to end
@@ -1134,6 +1135,8 @@ def _run_with_ui(config: Config, with_tray: bool, has_console: bool) -> None:
     try:
         # With a tray this is also the event loop, even if the HUD is never shown.
         hud = create_hud(link)
+    except NoHudError as exc:
+        log.info("%s. Dictation works without it", exc)
     except Exception:
         log.exception("The HUD could not start. Dictation works without it")
     settings = None

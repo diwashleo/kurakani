@@ -7,6 +7,7 @@ Run from the project folder: python -m unittest discover tests
 
 import contextlib
 import os
+import subprocess
 import sys
 import tempfile
 import time
@@ -20,7 +21,11 @@ if sys.platform != "linux":
 
 from evdev import ecodes
 
-from kurakani import hotkey_linux, inject, keyboards_linux, paste_linux, permissions, settings
+from kurakani import (
+    audio, desktop, hotkey_linux, hud, inject, keyboards_linux, main, paste_linux,
+    permissions, settings,
+)
+from kurakani.config import Config
 from kurakani.hotkey import HotkeyListener
 
 RIGHT_CTRL, LEFT_CTRL, A = ecodes.KEY_RIGHTCTRL, ecodes.KEY_LEFTCTRL, ecodes.KEY_A
@@ -166,6 +171,8 @@ class Hotkey(unittest.TestCase):
         patched(self, hotkey_linux, "keyboards", lambda: list(self.plugged_in))
         patched(self, hotkey_linux, "InputDevice", self.open)
         patched(self, hotkey_linux, "FIND_SECONDS", 0.02)
+        self.in_use = True
+        patched(self, hotkey_linux, "session_in_use", lambda: self.in_use)
         patched(self, permissions, "allowed", lambda _: self.allowed)
         self.hotkey = HotkeyListener(
             "ctrl_r", lambda: self.events.append("press"),
@@ -275,6 +282,19 @@ class Hotkey(unittest.TestCase):
         again.key(RIGHT_CTRL, DOWN)
         self.assert_events("press", "press")
 
+    def test_nothing_happens_while_the_screen_is_locked(self):
+        self.hotkey.start()
+        self.in_use = False
+        self.keyboard.key(RIGHT_CTRL, DOWN)
+        self.keyboard.key(A, DOWN)
+        self.keyboard.key(RIGHT_CTRL, UP)
+        self.assert_events()
+        self.assertTrue(self.hotkey.wait_until_up(0))
+        self.in_use = True
+        self.keyboard.key(RIGHT_CTRL, DOWN)
+        self.keyboard.key(RIGHT_CTRL, UP)
+        self.assert_events("press", "release")
+
     def test_not_allowed(self):
         self.allowed = False
         self.hotkey.start()
@@ -282,6 +302,69 @@ class Hotkey(unittest.TestCase):
         self.allowed = True
         self.hotkey.restart()
         self.assertTrue(self.hotkey.is_alive())
+
+
+class Session(unittest.TestCase):
+    def answer(self, text: str) -> bool:
+        run = mock.Mock(return_value=SimpleNamespace(stdout=text))
+        with mock.patch.object(hotkey_linux.subprocess, "run", run):
+            return hotkey_linux.session_in_use()
+
+    def test_locked_or_another_user(self):
+        self.assertTrue(self.answer("Active=yes\nLockedHint=no\n"))
+        self.assertFalse(self.answer("Active=yes\nLockedHint=yes\n"))
+        self.assertFalse(self.answer("Active=no\nLockedHint=no\n"))
+
+    def test_nobody_knows(self):
+        self.assertTrue(self.answer(""))
+        for error in (FileNotFoundError(), subprocess.TimeoutExpired("loginctl", 1)):
+            with mock.patch.object(hotkey_linux.subprocess, "run", side_effect=error):
+                self.assertTrue(hotkey_linux.session_in_use())
+
+
+class Microphone(unittest.TestCase):
+    def open(self, channels: int) -> int:
+        """Returns with how many channels a microphone is opened."""
+        device = {"index": 0, "name": "default", "default_samplerate": 44100.0,
+                  "max_input_channels": channels}
+        sound = mock.Mock(PortAudioError=OSError)
+        sound.query_devices.return_value = device
+        with mock.patch.object(audio, "sd", sound):
+            audio.Recorder(500).open()
+        return sound.InputStream.call_args.kwargs["channels"]
+
+    def test_silent_channels_are_left_out(self):
+        self.assertEqual([self.open(128), self.open(2), self.open(1)], [2, 2, 1])
+
+    def test_missing_library(self):
+        with mock.patch.object(audio, "sd", None):
+            with self.assertRaisesRegex(audio.AudioError, "apt install libportaudio2"):
+                audio.Recorder(500).open()
+
+
+class Terminal(unittest.TestCase):
+    """Without the tray icon, the terminal is all there is to tell something."""
+
+    def test_problems_are_logged_once(self):
+        notifier = desktop.Notifier()
+        with self.assertLogs("kurakani", "WARNING") as logged:
+            notifier.report("hotkey", "Not allowed")
+            notifier.report("hotkey", "Not allowed")
+        self.assertEqual(len(logged.records), 1)
+
+    def test_the_missing_hud_is_no_error(self):
+        with self.assertRaises(hud.NoHudError):
+            hud.create_hud(hud.HudLink())
+        app = mock.Mock(stopping=True)
+        patched(self, main, "App", lambda *_, **__: app)
+        patched(self, main, "_start_update_check", mock.Mock())
+        before = main.signal.getsignal(main.signal.SIGINT)
+        self.addCleanup(main.signal.signal, main.signal.SIGINT, before)
+        with self.assertLogs("kurakani", "INFO") as logged:
+            main._run_with_ui(Config(), with_tray=False, has_console=True)
+        self.assertIn("no HUD", logged.output[0])
+        self.assertFalse([r for r in logged.records if r.levelname != "INFO"])
+        app.run.assert_called_once_with()
 
 
 # Stand in for the real programs. Each clipboard is a file.

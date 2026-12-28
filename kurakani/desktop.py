@@ -57,7 +57,9 @@ class Notifier:
             if problem in self._known:
                 return
             self._known.add(problem)
-        if self._show is not None:
+        if self._show is None:
+            log.warning("%s", message)
+        else:
             self._show(message)
 
     def solved(self, problem: str) -> None:

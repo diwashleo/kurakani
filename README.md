@@ -549,6 +549,41 @@ The default hotkey is **Right Option**. In System Settings > Privacy & Security,
 Terminal under **Accessibility**, **Input Monitoring** and **Microphone**, then restart
 Terminal. A Groq key is stored in the macOS Keychain.
 
+### Run from source on Linux
+
+This is new and incomplete: dictation works, but there is no tray icon, settings window or
+sound-wave HUD yet. It is meant for Debian 12, Ubuntu 22.04 and later, and systems based on
+them, with Wayland or X11. It has only been tested on Pop!_OS 24.04 with COSMIC.
+
+1. Install what Kurakani needs. With X11, install `xsel` instead of `wl-clipboard`:
+
+   ```sh
+   sudo apt install python3-venv python3-dev gcc libportaudio2 wl-clipboard
+   ```
+
+2. Allow Kurakani to notice the hotkey and to paste, then restart the computer. **Every program
+   you start can then see what you type, and press keys.** Only do this if you accept that:
+
+   ```sh
+   sudo usermod -aG input $USER
+   echo 'KERNEL=="uinput", GROUP="input", MODE="0660", OPTIONS+="static_node=uinput"' | sudo tee /etc/udev/rules.d/70-kurakani.rules
+   ```
+
+3. In the project folder, with Python 3.11 or later:
+
+   ```sh
+   python3 -m venv .venv
+   .venv/bin/python -m pip install -r requirements.txt
+   .venv/bin/python -m kurakani.main --no-tray
+   ```
+
+Hold **Right Ctrl**, speak, and release. The text is pasted with Shift+Insert. To use another
+key, set `hotkey` in `~/.config/kurakani/config.json`, for example to `alt_r` or `f9`, and start
+Kurakani again. If Right Ctrl is your Compose key, you have to: it would swallow the paste.
+
+To save a Groq key, run `.venv/bin/python -m kurakani.main --set-groq-key`. Without one, the
+first start downloads the speech model (about 1.6 GB).
+
 ## Project structure
 
 ```text
