@@ -1,5 +1,5 @@
 """The permissions that macOS asks for. Windows needs none, so there all are given.
-Linux has one of them: only some users may read the keyboards.
+Linux has two of them: only some users may read the keyboards and press keys.
 
 macOS tells a running app about some changes only after a restart. A new process
 of the same app sees them at once, so that is how such a change is noticed.
@@ -38,11 +38,22 @@ _PROBLEMS = {
     "input_monitoring": "Kurakani may not notice the hotkey",
     "accessibility": "Kurakani may not paste text",
 }
-_LINUX_PROBLEM = (
-    "Kurakani may not notice the hotkey. To allow it, run this in a terminal, then "
-    "restart the computer: sudo usermod -aG input $USER. Every program you start can "
-    "then see what you type."
+_LINUX_GROUP = "sudo usermod -aG input $USER"
+_LINUX_RULE = (
+    """echo 'KERNEL=="uinput", GROUP="input", MODE="0660", OPTIONS+="static_node=uinput"' """
+    "| sudo tee /etc/udev/rules.d/70-kurakani.rules"
 )
+_LINUX_SOLUTIONS = {
+    "input_monitoring": (
+        "To allow it, run this in a terminal, then restart the computer:\n"
+        f"{_LINUX_GROUP}\nEvery program you start can then see what you type."
+    ),
+    "accessibility": (
+        "To allow it, run these in a terminal, then restart the computer:\n"
+        f"{_LINUX_GROUP}\n{_LINUX_RULE}\n"
+        "Every program you start can then see what you type, and press keys."
+    ),
+}
 CHECK_SECONDS = 1.5
 CHECK_TIMEOUT = 20
 
@@ -53,10 +64,12 @@ _seen_by_new_process: dict[str, bool] = {}
 
 def allowed(name: str) -> bool:
     """Whether the system allows it to this process."""
-    if IS_LINUX and name == "input_monitoring":
-        from .keyboards_linux import may_read_keyboards
+    if IS_LINUX and name in _LINUX_SOLUTIONS:
+        from . import keyboards_linux
 
-        return may_read_keyboards()
+        if name == "input_monitoring":
+            return keyboards_linux.may_read_keyboards()
+        return keyboards_linux.may_press_keys()
     if not IS_MAC:
         return True
     if name == "microphone":
@@ -80,7 +93,7 @@ def problem(name: str) -> str | None:
     if allowed(name):
         return None
     if IS_LINUX:
-        return _LINUX_PROBLEM
+        return f"{_PROBLEMS[name]}. {_LINUX_SOLUTIONS[name]}"
     if _seen_by_new_process.get(name):
         return f"{_PROBLEMS[name]} until you restart it."
     return (

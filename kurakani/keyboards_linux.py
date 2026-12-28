@@ -11,6 +11,8 @@ from pathlib import Path
 
 from evdev import ecodes
 
+OWN_KEYBOARD = "Kurakani paste"  # the virtual one of paste_linux.py
+VIRTUAL_KEYBOARDS = Path("/dev/uinput")  # where they are made
 _DEVICES = Path("/dev/input")
 _DESCRIPTIONS = Path("/sys/class/input")  # everyone may read these
 
@@ -52,11 +54,13 @@ def code_of(name: str) -> int:
 def keyboards() -> list[Path]:
     """Every device with a key that could be the hotkey, readable or not.
 
-    Goes by the descriptions, so that no mouse or power button is ever opened.
+    Goes by the descriptions, so that no mouse or power button is ever opened. Our own
+    keyboard is left out, or pasting would cancel a dictation.
     """
     return [
         _DEVICES / entry.name for entry in _DESCRIPTIONS.glob("event*")
         if not _key_codes(entry).isdisjoint(_CODES.values())
+        and _read(entry / "device/name").strip() != OWN_KEYBOARD
     ]
 
 
@@ -66,11 +70,19 @@ def may_read_keyboards() -> bool:
     return not found or any(os.access(path, os.R_OK) for path in found)
 
 
-def _key_codes(entry: Path) -> set[int]:
+def may_press_keys() -> bool:
+    return os.access(VIRTUAL_KEYBOARDS, os.W_OK)
+
+
+def _read(description: Path) -> str:
     try:
-        words = (entry / "device/capabilities/key").read_text().split()
+        return description.read_text(errors="replace")
     except OSError:
-        return set()  # unplugged just now
+        return ""  # unplugged just now
+
+
+def _key_codes(entry: Path) -> set[int]:
+    words = _read(entry / "device/capabilities/key").split()
     # One bit for each key code, in words of the size of a C long, the last one first.
     size = 8 * struct.calcsize("l")
     return {

@@ -1,9 +1,11 @@
 """Tests for the Linux version. They only run on Linux.
 
-They need no permission and no keyboard, and never read the real ones.
+They need no permission and no keyboard, and never read the real ones. The clipboard
+is not the real one either.
 Run from the project folder: python -m unittest discover tests
 """
 
+import contextlib
 import os
 import sys
 import tempfile
@@ -18,7 +20,7 @@ if sys.platform != "linux":
 
 from evdev import ecodes
 
-from kurakani import hotkey_linux, keyboards_linux, permissions, settings
+from kurakani import hotkey_linux, inject, keyboards_linux, paste_linux, permissions, settings
 from kurakani.hotkey import HotkeyListener
 
 RIGHT_CTRL, LEFT_CTRL, A = ecodes.KEY_RIGHTCTRL, ecodes.KEY_LEFTCTRL, ecodes.KEY_A
@@ -117,10 +119,11 @@ class Keyboards(unittest.TestCase):
         # A 32-bit system describes them in shorter words.
         patched(self, keyboards_linux.struct, "calcsize", lambda _: 8)
 
-    def add(self, name: str, keys: str) -> Path:
+    def add(self, name: str, keys: str, title: str = "A device") -> Path:
         folder = self.descriptions / name / "device/capabilities"
         folder.mkdir(parents=True)
         (folder / "key").write_text(keys + "\n")
+        (folder.parent / "name").write_text(title + "\n")
         (self.devices / name).touch()
         return self.devices / name
 
@@ -130,6 +133,7 @@ class Keyboards(unittest.TestCase):
         self.add("event2", LID)
         (self.descriptions / "event3").mkdir()  # unplugged at this moment
         keyboard = self.add("event4", LAPTOP_KEYBOARD)
+        self.add("event5", LAPTOP_KEYBOARD, keyboards_linux.OWN_KEYBOARD)
         self.assertEqual(keyboards_linux.keyboards(), [keyboard])
 
     def test_permission(self):
@@ -142,6 +146,13 @@ class Keyboards(unittest.TestCase):
         self.assertFalse(permissions.allowed("input_monitoring"))
         self.assertIn("usermod", permissions.problem("input_monitoring"))
         self.assertIsNone(permissions.problem("microphone"))
+
+    def test_permission_to_paste(self):
+        device = self.devices / "uinput"
+        patched(self, keyboards_linux, "VIRTUAL_KEYBOARDS", device)
+        self.assertIn("udev", permissions.problem("accessibility"))
+        device.touch()
+        self.assertIsNone(permissions.problem("accessibility"))
 
 
 class Hotkey(unittest.TestCase):
@@ -271,6 +282,133 @@ class Hotkey(unittest.TestCase):
         self.allowed = True
         self.hotkey.restart()
         self.assertTrue(self.hotkey.is_alive())
+
+
+# Stand in for the real programs. Each clipboard is a file.
+WL_COPY = """#!/bin/sh
+file=clipboard; [ "$1" = --primary ] && { file=primary; shift; }
+case "$1" in --clear) rm -f "$STORE/$file";; *) cat > "$STORE/$file";; esac
+"""
+WL_PASTE = """#!/bin/sh
+file=clipboard; [ "$1" = --primary ] && file=primary
+[ -e "$STORE/picture" ] && {
+    echo 'Clipboard content is not available as requested type "text"' >&2; exit 1; }
+[ -e "$STORE/$file" ] || { echo "Nothing is copied" >&2; exit 1; }
+cat "$STORE/$file"
+"""
+XSEL = """#!/bin/sh
+file=${1#--}
+case "$2" in --clear) rm -f "$STORE/$file";; --input) cat > "$STORE/$file";;
+*) [ -e "$STORE/$file" ] && cat "$STORE/$file"; exit 0;; esac
+"""
+NEPALI = "नमस्ते, ठीक छ?\nsecond line\n"
+
+
+class Clipboard(unittest.TestCase):
+    """The whole way of a paste, except for the desktop and its programs."""
+
+    def setUp(self):
+        folder = tempfile.TemporaryDirectory()
+        self.addCleanup(folder.cleanup)
+        self.store, self.programs = Path(folder.name, "store"), Path(folder.name, "bin")
+        self.store.mkdir()
+        self.programs.mkdir()
+        self.install("wl-copy", WL_COPY)
+        self.install("wl-paste", WL_PASTE)
+        self.install("xsel", XSEL)
+        patch = mock.patch.dict(os.environ, {
+            "PATH": f"{self.programs}:/usr/bin:/bin", "STORE": str(self.store),
+            "WAYLAND_DISPLAY": "wayland-9",
+        })
+        patch.start()
+        self.addCleanup(patch.stop)
+        patched(self, permissions, "allowed", lambda _: True)
+        patched(self, paste_linux, "SETTLE_SECONDS", 0)
+        patched(self, paste_linux, "_keyboard", None)
+        patched(self, paste_linux, "UInput", self.new_keyboard)
+        self.keyboards, self.keys, self.at_paste = [], [], {}
+        self.injector = inject.Injector(0, 0, contextlib.nullcontext)
+
+    def install(self, name: str, script: str) -> None:
+        file = self.programs / name
+        file.write_text(script)
+        file.chmod(0o755)
+
+    def new_keyboard(self, events, name):
+        self.keyboards.append(name)
+
+        def write(_, key, value):
+            self.keys.append((key, value))
+            self.at_paste = self.stored()
+
+        return SimpleNamespace(write=write, syn=lambda: None)
+
+    def stored(self) -> dict[str, str]:
+        return {file.name: file.read_text() for file in self.store.iterdir()}
+
+    def test_paste_and_restore(self):
+        for desktop in ("wayland-9", ""):
+            with self.subTest(desktop or "X11"):
+                os.environ["WAYLAND_DISPLAY"] = desktop
+                before = {"clipboard": "copied\n", "primary": "selected"}
+                for name, text in before.items():
+                    (self.store / name).write_text(text)
+                self.injector.paste(NEPALI)
+                self.assertEqual(self.at_paste, {"clipboard": NEPALI, "primary": NEPALI})
+                self.assertEqual(self.stored(), before)
+
+    def test_nothing_was_copied(self):
+        for desktop in ("wayland-9", ""):
+            with self.subTest(desktop or "X11"):
+                os.environ["WAYLAND_DISPLAY"] = desktop
+                self.injector.paste("Hello")
+                self.assertEqual(self.at_paste["clipboard"], "Hello")
+                self.assertEqual(self.stored(), {})
+
+    def test_a_picture_counts_as_nothing(self):
+        (self.store / "picture").touch()
+        self.assertEqual(paste_linux.paste(), "")
+
+    def test_the_shortcut_is_layout_independent_and_uses_one_keyboard(self):
+        self.injector.paste("one")
+        shift, insert = ecodes.KEY_LEFTSHIFT, ecodes.KEY_INSERT
+        self.assertEqual(self.keys, [(shift, 1), (insert, 1), (insert, 0), (shift, 0)])
+        self.injector.paste("two")
+        self.assertEqual(self.keyboards, [keyboards_linux.OWN_KEYBOARD])
+
+    def test_what_was_selected_in_the_meantime_stays(self):
+        with paste_linux.selected("ours"):
+            paste_linux.copy("theirs", selection=True)
+        self.assertEqual(self.stored(), {"primary": "theirs"})
+
+    def test_a_missing_program_is_named_and_nothing_is_pasted(self):
+        os.environ["PATH"] = str(self.programs)
+        for desktop, program, package in (
+            ("wayland-9", "wl-paste", "wl-clipboard"), ("", "xsel", "xsel")
+        ):
+            os.environ["WAYLAND_DISPLAY"] = desktop
+            (self.programs / program).unlink()
+            with self.assertRaisesRegex(inject.PasteError, f"apt install {package}"):
+                self.injector.paste("Hello")
+        self.assertEqual(self.keys, [])
+
+    def test_a_broken_desktop(self):
+        self.install("wl-paste", "#!/bin/sh\necho 'Failed to connect' >&2; exit 1\n")
+        with self.assertRaisesRegex(inject.PasteError, "Failed to connect"):
+            self.injector.paste("Hello")
+        self.assertEqual(self.keys, [])
+
+    def test_a_stuck_app(self):
+        patched(self, paste_linux, "TIMEOUT", 0.05)
+        self.install("wl-paste", "#!/bin/sh\nexec sleep 5\n")
+        with self.assertRaisesRegex(inject.PasteError, "did not answer"):
+            self.injector.paste("Hello")
+
+    def test_not_allowed(self):
+        patched(self, permissions, "allowed", lambda _: False)
+        with self.assertRaisesRegex(inject.PasteError, "may not paste"):
+            self.injector.paste("Hello")
+        self.assertEqual((self.keys, self.stored()), ([], {}))
 
 
 if __name__ == "__main__":

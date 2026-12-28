@@ -8,8 +8,11 @@ from collections.abc import Callable
 
 from . import permissions
 
+selected = contextlib.nullcontext  # only Linux has a second clipboard
 if sys.platform == "darwin":
     from .paste_macos import ClipboardError, copy, paste, press_paste
+elif sys.platform == "linux":
+    from .paste_linux import ClipboardError, copy, paste, press_paste, selected
 else:
     from .paste_windows import ClipboardError, copy, paste, press_paste
 
@@ -45,7 +48,7 @@ class Injector:
             time.sleep(self._paste_delay)
             # The synthetic keys reach the listener a little later, so keep
             # ignoring them during the restore delay too.
-            with self._ignoring_own_keys():
+            with self._ignoring_own_keys(), selected(text):
                 press_paste()
                 sent_at = time.perf_counter()
                 # The target app reads the clipboard when it handles the

@@ -590,6 +590,7 @@ kurakani/
   inject.py              Pastes the text and restores the clipboard
   paste_windows.py       Clipboard and paste shortcut on Windows
   paste_macos.py         Clipboard and paste shortcut on macOS
+  paste_linux.py         Clipboard and paste shortcut on Linux
   hotkey.py              Watches the hotkey
   hotkey_rules.py        What the hotkey does, on both systems
   hotkey_windows.py      The hotkey on Windows
