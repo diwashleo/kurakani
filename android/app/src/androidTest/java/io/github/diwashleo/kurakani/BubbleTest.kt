@@ -12,6 +12,7 @@ import android.view.MotionEvent
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import androidx.test.platform.app.InstrumentationRegistry
 import androidx.test.uiautomator.By
+import androidx.test.uiautomator.StaleObjectException
 import androidx.test.uiautomator.Configurator
 import androidx.test.uiautomator.UiDevice
 import androidx.test.uiautomator.UiObject2
@@ -135,7 +136,12 @@ class BubbleTest {
         val KEYBOARD: Pattern = Pattern.compile(".*inputmethod.*")
     }
 
-    private fun textOf(field: String): String? = device.findObject(By.desc(field))?.text
+    /** Null also if the field changes just while it is read. */
+    private fun textOf(field: String): String? = try {
+        device.findObject(By.desc(field))?.text
+    } catch (_: StaleObjectException) {
+        null
+    }
 
     private fun dictate(field: String) {
         open(field)
