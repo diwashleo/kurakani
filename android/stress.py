@@ -156,7 +156,8 @@ def memory(of):
     return {
         "java": number("Java Heap") / 1024, "native": number("Native Heap") / 1024, "total": number("TOTAL PSS") / 1024,
         "views": number("Views"), "windows": number("ViewRootImpl"),
-        "threads": int(shell(f"ls /proc/{of}/task | wc -l").strip() or 0),
+        # Without those that Android itself adds to every app, up to 16, as it needs them.
+        "threads": int(shell(f"cat /proc/{of}/task/*/comm | grep -vc binder:", check=False).strip() or 0),
     }
 
 

@@ -84,9 +84,9 @@ class KurakaniService : AccessibilityService() {
         @Volatile
         private var ended = false
 
-        private val now = Runnable { look() }
-        private val later = Runnable { look() }
-        private val afterPause = Runnable { look() }
+        private val now = Runnable(::look)
+        private val later = Runnable(::look)
+        private val afterPause = Runnable(::look)
 
         /** However many events come, it looks at most every 60 ms. */
         fun soon() {
@@ -102,7 +102,11 @@ class KurakaniService : AccessibilityService() {
             thread.quitSafely()
         }
 
-        private fun look() = safely("looking for the text field") {
+        private fun look() {
+            safely("looking for the text field") { findOut() }
+        }
+
+        private fun findOut() {
             val pause = kurakani.settings.now.pauseLeft()
             if (pause > 0) { // comes back even if nothing else happens
                 handler.removeCallbacks(afterPause)

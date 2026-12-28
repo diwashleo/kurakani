@@ -136,9 +136,10 @@ fun SetupPage(modifier: Modifier, onTry: () -> Unit) {
     SetupScreen(
         done, stopped, settings.wasOn && Step.ACCESSIBILITY !in allowed, mayBeBlocked,
         if (!mayBeBlocked) emptySet() else if (stopped) tried - Step.ACCESSIBILITY else tried, settings.dictated,
-        pausedUntil(context, settings), modifier, afterUpdate = remember { Watch.afterUpdate(context) },
+        pausedUntil(context, settings), modifier,
+        afterUpdate = remember { Watch.afterUpdate(context) },
         keepOn = maker.battery.isNotEmpty() && !settings.keptOn, mayTell = mayTell,
-        SetupActions(
+        actions = SetupActions(
             onStep = ::open,
             onEnglishOnly = { key = Service.GROQ },
             onBlocked = { blocked = it },
