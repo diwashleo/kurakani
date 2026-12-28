@@ -43,12 +43,17 @@ class ProcessOpener:
             lambda: link.post_action(self.open_welcome), self._is_open,
         )
 
-    def start(self, needs_model: bool = True) -> None:
-        """Show the welcome window if something is needed, and watch from then on."""
+    def start(self, needs_model: bool = True, show_settings: bool = False) -> None:
+        """Show the welcome window if something is needed, and watch from then on.
+
+        With show_settings, show the settings if nothing is needed.
+        """
         log.info("Permissions: %s", permissions.describe(self._watcher.states()))
         no_model = needs_model and not is_downloaded(self._app.model)
         if not self._watcher.all_given() or no_model:
             self.open_welcome()
+        elif show_settings:
+            self.open()
         self._watcher.start()
 
     def open(self, section: str | None = None) -> None:

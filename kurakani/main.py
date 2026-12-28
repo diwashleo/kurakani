@@ -1128,7 +1128,9 @@ def _state_path():
     return CONFIG_PATH.with_name("state.json")
 
 
-def _run_with_ui(config: Config, with_tray: bool, has_console: bool) -> None:
+def _run_with_ui(
+    config: Config, with_tray: bool, has_console: bool, show_settings: bool = False
+) -> None:
     """Run the UI on this thread, the main one, and dictation on another."""
     link = HudLink()
     notifier = Notifier()
@@ -1147,7 +1149,7 @@ def _run_with_ui(config: Config, with_tray: bool, has_console: bool) -> None:
         settings = _create_settings(app, link, hud)
         on_open_settings_request(lambda: link.post_action(settings.open))
         log.info("To open the settings, start Kurakani once more while it runs")
-        settings.start(needs_model=app._needs_local_model())
+        settings.start(app._needs_local_model(), show_settings)
         if with_tray:
             tray = _start_tray(app, link, notifier, settings, has_console)
             app.on_slow = lambda: tray and tray.notify(SLOW)
@@ -1338,6 +1340,10 @@ def _parse_arguments() -> argparse.Namespace:
     )
     if sys.platform == "linux":
         group.add_argument("--quit", action="store_true", help="quit the running Kurakani")
+        parser.add_argument(
+            "--settings", action="store_true",
+            help="open the settings too, as the app menu does",
+        )
     parser.add_argument(
         "--data-dir", metavar="FOLDER",
         help="keep settings, models and logs in this folder, to try the app as a new user",
@@ -1431,7 +1437,8 @@ def main() -> int:
         # On macOS the hotkey needs the event loop of the UI in any case. On Linux it
         # opens the settings.
         if config.hud_enabled or not arguments.no_tray or sys.platform != "win32":
-            _run_with_ui(config, not arguments.no_tray, has_console)
+            show_settings = sys.platform == "linux" and arguments.settings
+            _run_with_ui(config, not arguments.no_tray, has_console, show_settings)
         else:
             App(config).run()
     except KeyboardInterrupt:

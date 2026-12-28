@@ -97,7 +97,8 @@ Pop!_OS 24.04 with COSMIC. There is no live preview yet.
 2. Open **Kurakani** from your apps. The welcome window shows two commands that allow it to
    notice the hotkey and to paste. **Every program you start can then see what you type, and
    press keys.** Only run them if you accept that, then restart the computer.
-3. Open Kurakani again. In the settings, turn on **Start on login** if you like.
+3. Open Kurakani again. The settings open. Turn on **Start on login** there if you like: it then
+   starts without a window.
 
 Hold **Right Ctrl** to speak. If that is your Compose key, choose another one in the settings:
 Compose would swallow the paste. Click the tray icon to mute Kurakani, open the settings or

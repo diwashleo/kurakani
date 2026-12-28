@@ -36,7 +36,8 @@ tail -n 1 result.txt
 grep -E '^(version|windows|key storage)' result.txt
 
 # Start it like the app menu does, without a terminal.
-kurakani --data-dir data > printed.txt 2>&1 &
+$(sed -n 's/^Exec=//p' /usr/share/applications/kurakani.desktop | head -n 1) \
+    --data-dir data > printed.txt 2>&1 &
 for _ in $(seq 50); do grep -qs "Config:" data/Logs/kurakani.log && break; sleep 0.2; done
 sleep 2
 kurakani --data-dir data | grep "already running"

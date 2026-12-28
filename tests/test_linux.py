@@ -457,6 +457,16 @@ class Windows(unittest.TestCase):
         return opener
 
     def test_the_setup_opens_only_if_something_is_needed(self):
+        # The app menu asks for the settings. Start on login does not.
+        for allowed, show_settings, opens in (
+            (True, True, "settings"), (True, False, None), (False, True, "welcome"),
+        ):
+            with self.subTest(allowed=allowed, show_settings=show_settings):
+                opener = self.opener(allowed, True)
+                opener.open = mock.Mock()
+                opener.start(True, show_settings)
+                self.assertEqual(opener.open.called, opens == "settings")
+                self.assertEqual(opener.open_welcome.called, opens == "welcome")
         for allowed, downloaded, needs_model, opens in (
             (True, True, True, False), (False, True, True, True),
             (True, False, True, True), (True, False, False, False),  # Groq only
