@@ -51,5 +51,3 @@ model.bin
 # The Nepali test tool keeps its own environment
 .venv-nepali/
 .venv-openvino/
-
-CLAUDE.local.md
