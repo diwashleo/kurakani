@@ -319,6 +319,20 @@ class Session(unittest.TestCase):
         self.assertFalse(self.answer("Active=yes\nLockedHint=yes\n"))
         self.assertFalse(self.answer("Active=no\nLockedHint=no\n"))
 
+    def test_locked_by_cosmic(self):
+        with tempfile.TemporaryDirectory() as folder, \
+                mock.patch.dict(os.environ, XDG_RUNTIME_DIR=folder):
+            answer = "Id=3\nActive=yes\nLockedHint=no\n"
+            self.assertTrue(self.answer(answer))
+            other = Path(folder, "cosmic-greeter-33.lock")
+            other.touch()  # left behind by another session
+            self.assertTrue(self.answer(answer))
+            lock = Path(folder, "cosmic-greeter-3.lock")
+            lock.touch()
+            self.assertFalse(self.answer(answer))
+            lock.unlink()
+            self.assertTrue(self.answer(answer))
+
     def test_nobody_knows(self):
         self.assertTrue(self.answer(""))
         for error in (FileNotFoundError(), subprocess.TimeoutExpired("loginctl", 1)):
