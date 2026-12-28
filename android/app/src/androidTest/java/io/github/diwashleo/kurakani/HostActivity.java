@@ -1,17 +1,31 @@
 package io.github.diwashleo.kurakani;
 
 import android.app.Activity;
+import android.content.Intent;
 import android.graphics.Typeface;
 import android.os.Bundle;
+import android.os.Handler;
+import android.os.Looper;
+import android.text.Editable;
 import android.text.InputType;
 import android.text.SpannableString;
+import android.text.TextWatcher;
 import android.text.style.StyleSpan;
+import android.util.Log;
 import android.view.inputmethod.EditorInfo;
+import android.view.inputmethod.InputMethodManager;
 import android.widget.EditText;
 import android.widget.LinearLayout;
+import java.util.HashMap;
+import java.util.Map;
+import java.util.Random;
 
 /** Runs as another app. In Java, because the test APK has no Kotlin library of its own. */
 public class HostActivity extends Activity {
+    private static final String TAG = "Host";
+    private final Handler main = new Handler(Looper.getMainLooper());
+    private final Map<String, EditText> fields = new HashMap<>();
+    private final Random random = new Random(7);
     private LinearLayout page;
 
     @Override
@@ -35,6 +49,58 @@ public class HostActivity extends Activity {
         add("password", "Secret", "", InputType.TYPE_CLASS_TEXT | InputType.TYPE_TEXT_VARIATION_PASSWORD);
         add("pin", "Enter your PIN", "", InputType.TYPE_CLASS_NUMBER);
         setContentView(page);
+        obey(getIntent());
+    }
+
+    @Override
+    protected void onNewIntent(Intent intent) {
+        super.onNewIntent(intent);
+        obey(intent);
+    }
+
+    /** What android/stress.py asks for. */
+    private void obey(Intent intent) {
+        String field = intent.getStringExtra("focus");
+        if (field != null) main.postDelayed(() -> keyboard(field, true), 150);
+        if (intent.hasExtra("hide")) keyboard("message", false);
+        int times = intent.getIntExtra("flicker", 0);
+        if (times > 0) main.postDelayed(() -> flicker(1, times), 300);
+        int freeze = intent.getIntExtra("freeze", 0);
+        if (freeze > 0) {
+            // Like a slow app on a cheap phone, which does not answer for a while.
+            main.postDelayed(() -> {
+                Log.i(TAG, "frozen");
+                fields.get("middle").requestFocus();
+                try {
+                    Thread.sleep(freeze);
+                } catch (InterruptedException ignored) {
+                }
+                Log.i(TAG, "awake");
+            }, 100);
+        }
+    }
+
+    private void keyboard(String name, boolean open) {
+        EditText field = fields.get(name);
+        InputMethodManager keyboard = getSystemService(InputMethodManager.class);
+        if (open) {
+            if (name.equals("message")) field.setText("");
+            field.requestFocus();
+            keyboard.showSoftInput(field, 0);
+        } else {
+            keyboard.hideSoftInputFromWindow(page.getWindowToken(), 0);
+        }
+    }
+
+    /** Opens and closes the keyboard, sometimes faster than it can move. */
+    private void flicker(int i, int times) {
+        String[] names = {"message", "middle", "selected", "bold", "password"};
+        keyboard(names[i % names.length], true);
+        main.postDelayed(() -> {
+            keyboard(names[i % names.length], false);
+            if (i % 25 == 0 || i == times) Log.i(TAG, "flicker " + i);
+            if (i < times) main.postDelayed(() -> flicker(i + 1, times), 30 + random.nextInt(300));
+        }, 30 + random.nextInt(500));
     }
 
     private EditText add(String name, String hint, String content, int type) {
@@ -45,6 +111,16 @@ public class HostActivity extends Activity {
         field.setText(content);
         field.setImeOptions(EditorInfo.IME_FLAG_NO_EXTRACT_UI);
         page.addView(field);
+        fields.put(name, field);
+        field.addTextChangedListener(new TextWatcher() {
+            @Override public void beforeTextChanged(CharSequence text, int start, int count, int after) {}
+
+            @Override public void onTextChanged(CharSequence text, int start, int before, int count) {
+                if (count > before + 1) Log.i(TAG, "typed " + name);
+            }
+
+            @Override public void afterTextChanged(Editable text) {}
+        });
         return field;
     }
 }
