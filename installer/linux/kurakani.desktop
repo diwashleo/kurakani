@@ -1,0 +1,16 @@
+[Desktop Entry]
+Type=Application
+Name=Kurakani
+GenericName=Dictation
+Comment=Hold a key and speak to type, in English and Nepali
+Exec=/usr/bin/kurakani
+Icon=kurakani
+Terminal=false
+Categories=Utility;Accessibility;
+Keywords=dictation;speech;voice;transcribe;nepali;
+StartupNotify=false
+Actions=quit;
+
+[Desktop Action quit]
+Name=Quit Kurakani
+Exec=/usr/bin/kurakani --quit

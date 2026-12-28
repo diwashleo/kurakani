@@ -1,0 +1,15 @@
+Package: kurakani
+Version: @VERSION@
+Architecture: amd64
+Maintainer: diwashleo <https://github.com/diwashleo/kurakani>
+Installed-Size: @SIZE@
+Section: utils
+Priority: optional
+Homepage: https://github.com/diwashleo/kurakani
+Depends: libc6 (>= 2.35), libgcc-s1, libportaudio2, libstdc++6 (>= 12), libxfixes3, libxrandr2, wl-clipboard, xsel
+Recommends: gnome-keyring | org.freedesktop.secrets, xdg-utils
+Description: hold-to-talk dictation for Nepali and English
+ Hold a key, speak, and what you said is typed where your cursor is. It works in any
+ app, with Wayland and X11.
+ .
+ Speech is recognised on this computer, or with your own key for Groq or ElevenLabs.

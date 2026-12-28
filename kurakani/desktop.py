@@ -115,10 +115,20 @@ def open_settings_of_running_copy(lock_file: Path) -> bool:
 
     Returns whether the other copy was told. See on_open_settings_request().
     """
-    if sys.platform != "linux":
-        return False
+    return sys.platform == "linux" and _signal_running_copy(lock_file, signal.SIGUSR1)
+
+
+def quit_running_copy(lock_file: Path) -> bool:
+    """Linux only, for the app menu: a desktop without tray icons offers no other way.
+
+    Only call it after claim_single_copy() has failed. Returns whether it was told.
+    """
+    return _signal_running_copy(lock_file, signal.SIGTERM)
+
+
+def _signal_running_copy(lock_file: Path, number: int) -> bool:
     try:
-        os.kill(int(lock_file.read_text()), signal.SIGUSR1)
+        os.kill(int(lock_file.read_text()), number)
     except (OSError, ValueError):
         return False
     return True
@@ -135,7 +145,12 @@ def on_open_settings_request(action: Callable[[], None] | None) -> None:
 
 
 def on_quit_request(action: Callable[[], None]) -> None:
-    """Run the action when the installer asks for it. On a thread of its own."""
+    """Run the action when the installer asks for it. On a thread of its own.
+
+    On Linux it is quit_running_copy() that asks, or the system before it shuts down.
+    """
+    if sys.platform == "linux":
+        signal.signal(signal.SIGTERM, lambda *_: action())  # on the main thread
     if sys.platform != "win32":
         return
     kernel32 = ctypes.WinDLL("kernel32", use_last_error=True)
@@ -336,6 +351,9 @@ def update_login_start() -> None:
     if sys.platform == "darwin":
         _update_mac_agent()
         return
+    if sys.platform == "linux":
+        _update_autostart()
+        return
     if not _is_installed():
         return
     command = _read_login_value(_RUN_KEY)
@@ -366,7 +384,7 @@ def _set_autostart(on: bool) -> None:
     if not on:
         _AUTOSTART.unlink(missing_ok=True)
         return
-    if re.search(r"[%\\]", str(PROJECT)):
+    if re.search(r"[%\\]", _login_command()[0]):
         # GLib and systemd then look for the program in the wrong place.
         raise OSError("It does not work while the name of a folder contains % or \\.")
     _AUTOSTART.parent.mkdir(parents=True, exist_ok=True)
@@ -381,6 +399,18 @@ def _set_autostart(on: bool) -> None:
     )
 
 
+def _update_autostart() -> None:
+    if not getattr(sys, "frozen", False) or _reads_as_on(_AUTOSTART):
+        return
+    if not _reads_as_on(_AUTOSTART, any_command=True):
+        return
+    try:
+        _set_autostart(True)
+        log.info("Start on login now uses the installed app")
+    except OSError as exc:
+        log.warning("Could not update start on login: %s", exc)
+
+
 def _desktop_exec(command: list[str]) -> str:
     """A command as the Exec line of a .desktop file, which has rules of its own."""
 
@@ -391,7 +421,7 @@ def _desktop_exec(command: list[str]) -> str:
     return " ".join(map(quote, command)).replace("\\", "\\\\")
 
 
-def _reads_as_on(file: Path) -> bool:
+def _reads_as_on(file: Path, any_command: bool = False) -> bool:
     """Tools for startup apps may switch an entry off instead of deleting it."""
     parser = configparser.RawConfigParser(strict=False)
     try:
@@ -400,7 +430,7 @@ def _reads_as_on(file: Path) -> bool:
     except (OSError, ValueError, KeyError, configparser.Error):
         return False
     return (
-        entry.get("Exec") == _desktop_exec(_login_command())
+        (any_command or entry.get("Exec") == _desktop_exec(_login_command()))
         and entry.get("Hidden", "false").lower() != "true"
         and entry.get("X-GNOME-Autostart-enabled", "true").lower() != "false"
     )

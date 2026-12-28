@@ -409,6 +409,32 @@ class SecondStart(unittest.TestCase):
             self.assertEqual(self.claim(), ["False", "True"])
             self.assertTrue(wait_for(lambda: len(asked) == count))
 
+    def test_quitting_the_running_copy(self):
+        before = signal.getsignal(signal.SIGTERM)
+        self.addCleanup(signal.signal, signal.SIGTERM, before)
+        asked = []
+        desktop.on_quit_request(lambda: asked.append(1))
+        patched(self, desktop, "_held", None)
+        self.assertTrue(desktop.claim_single_copy(self.lock))
+        self.addCleanup(lambda: desktop._held.close())
+        self.assertTrue(desktop.quit_running_copy(self.lock))
+        self.assertTrue(wait_for(lambda: asked))
+
+    def test_quit_when_nothing_runs(self):
+        # A number left behind may belong to another program by now.
+        self.lock.write_text(str(os.getpid()))
+        before = signal.getsignal(signal.SIGTERM)
+        self.addCleanup(signal.signal, signal.SIGTERM, before)
+        signal.signal(signal.SIGTERM, lambda *_: self.fail("was told to quit"))
+        patched(self, main, "LOG_PATH", self.lock.with_name("x.log"))
+        patched(self, desktop, "_held", None)
+        self.addCleanup(lambda: desktop._held.close())
+        with mock.patch.object(sys, "argv", ["kurakani", "--quit"]), \
+                contextlib.redirect_stdout(io.StringIO()) as printed, \
+                mock.patch.object(main, "ensure_streams", lambda: True):
+            self.assertEqual(main.main(), 1)
+        self.assertIn("not running", printed.getvalue())
+
     def test_too_early(self):
         desktop.on_open_settings_request(None)
         os.kill(os.getpid(), signal.SIGUSR1)  # would end this process otherwise
@@ -505,9 +531,26 @@ class LoginStart(unittest.TestCase):
         ):
             with self.subTest(command):
                 self.assertEqual(desktop._desktop_exec(command), exec_line)
-                patched(self, desktop, "_login_command", lambda c=command: c)
-                desktop.set_start_on_login(True)
-                self.assertTrue(desktop.starts_on_login())
+        patched(self, desktop, "_login_command", lambda: ['/a "b" $c/python', "x"])
+        desktop.set_start_on_login(True)
+        self.assertTrue(desktop.starts_on_login())
+
+    def test_the_installed_app_replaces_the_source(self):
+        desktop.set_start_on_login(True)
+        source = self.entry.read_text()
+        desktop.update_login_start()  # the source does not
+        self.assertEqual(self.entry.read_text(), source)
+
+        with mock.patch.object(sys, "frozen", True, create=True), \
+                mock.patch.object(sys, "executable", "/usr/lib/kurakani/kurakani"):
+            desktop.update_login_start()
+            self.assertIn('Exec="/usr/lib/kurakani/kurakani"\n', self.entry.read_text())
+            self.assertTrue(desktop.starts_on_login())
+            for text in (source + "Hidden=true\n", None):  # switched off, or not there
+                with self.subTest(text):
+                    self.entry.write_text(text) if text else self.entry.unlink()
+                    desktop.update_login_start()
+                    self.assertFalse(desktop.starts_on_login())
 
     def test_folders_that_desktops_cannot_start_from(self):
         for name in ("/50%", "/a\\b"):

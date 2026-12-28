@@ -1,5 +1,6 @@
-"""What Kurakani.exe and Kurakani.app run."""
+"""What Kurakani.exe, Kurakani.app and the Linux package run."""
 
+import os
 import sys
 
 
@@ -11,8 +12,8 @@ def self_test_file() -> str | None:
 
 
 def run_helper() -> int | None:
-    """macOS: the parts that need a process of their own, see helper_command()."""
-    if sys.platform != "darwin" or sys.argv[1:2] != ["--run"]:
+    """The parts that need a process of their own, see helper_command()."""
+    if sys.platform == "win32" or sys.argv[1:2] != ["--run"]:
         return None
     module = sys.argv[2]
     del sys.argv[1:3]
@@ -25,9 +26,22 @@ def run_helper() -> int | None:
     return helper.main() or 0
 
 
+def use_system_libraries_in_other_programs() -> None:
+    """Linux: PyInstaller points this variable to our libraries. This process has already
+    read it. Programs that we start, such as the browser, must find their own ones."""
+    before = os.environ.pop("LD_LIBRARY_PATH_ORIG", None)
+    os.environ.pop("LD_LIBRARY_PATH", None)
+    if before:
+        os.environ["LD_LIBRARY_PATH"] = before
+    # A second copy of us would otherwise expect to find the variable as it was.
+    os.environ["PYINSTALLER_RESET_ENVIRONMENT"] = "1"
+
+
 if __name__ == "__main__":
-    if sys.platform == "darwin":
-        # A library starts a helper of multiprocessing there. Without this, that would
+    if sys.platform == "linux":
+        use_system_libraries_in_other_programs()
+    if sys.platform != "win32":
+        # A library starts a helper of multiprocessing. Without this, that would
         # be a second Kurakani.
         import multiprocessing
 

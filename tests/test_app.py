@@ -20,7 +20,7 @@ from unittest import mock
 
 import numpy as np
 
-from kurakani import cleanup, logs, main, scribe, transcribe, tray
+from kurakani import cleanup, logs, main, permissions, scribe, transcribe, tray
 from kurakani.audio import AudioError
 from kurakani.config import Config
 from kurakani.desktop import Notifier
@@ -234,6 +234,10 @@ class AppHarness(WithLog):
     """A running app with fakes for everything outside. It has no tests itself."""
 
     def setUp(self):
+        if sys.platform == "linux":  # whether or not this computer was set up for Kurakani
+            patcher = mock.patch.object(permissions, "allowed", lambda name: True)
+            patcher.start()
+            self.addCleanup(patcher.stop)
         super().setUp()
         for name in ("RETRY_FIRST", "RETRY_LONGEST"):
             self.patch(main, name, 0.05)

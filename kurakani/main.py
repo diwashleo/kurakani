@@ -43,6 +43,7 @@ from .desktop import (
     on_open_settings_request,
     on_quit_request,
     open_settings_of_running_copy,
+    quit_running_copy,
     show_in_finder,
     show_message,
     update_login_start,
@@ -1335,6 +1336,8 @@ def _parse_arguments() -> argparse.Namespace:
         "--delete-user-data", action="store_true",
         help="delete the settings, the saved key, the logs and the models",
     )
+    if sys.platform == "linux":
+        group.add_argument("--quit", action="store_true", help="quit the running Kurakani")
     parser.add_argument(
         "--data-dir", metavar="FOLDER",
         help="keep settings, models and logs in this folder, to try the app as a new user",
@@ -1402,9 +1405,13 @@ def main() -> int:
             "onto the Applications folder."
         )
         return 1
+    lock_file = LOG_PATH.with_name("running.lock")
+    if sys.platform == "linux" and arguments.quit:
+        running = not claim_single_copy(lock_file) and quit_running_copy(lock_file)
+        print("Kurakani quits." if running else "Kurakani is not running.")
+        return 0 if running else 1
     if not arguments.no_tray:
         update_login_start()
-    lock_file = LOG_PATH.with_name("running.lock")
     on_open_settings_request(None)  # until there are windows to open
     if not claim_single_copy(lock_file):
         if open_settings_of_running_copy(lock_file):

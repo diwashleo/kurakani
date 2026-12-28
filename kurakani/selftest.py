@@ -21,14 +21,17 @@ from types import SimpleNamespace
 
 TIME_LIMIT = 180  # seconds
 IS_MAC = sys.platform == "darwin"
+IS_LINUX = sys.platform == "linux"
 
 
 def check_version():
     from . import __version__
 
-    app = "Kurakani.app" if IS_MAC else "Kurakani.exe"
+    app = "Kurakani.app" if IS_MAC else "Linux package" if IS_LINUX else "Kurakani.exe"
     frozen = app if getattr(sys, "frozen", False) else "source"
     system = f", macOS {platform.mac_ver()[0]} {platform.machine()}" if IS_MAC else ""
+    if IS_LINUX:
+        system = f", {platform.freedesktop_os_release()['PRETTY_NAME']} {platform.machine()}"
     return f"{__version__}, {frozen}, Python {platform.python_version()}{system}"
 
 
@@ -118,6 +121,8 @@ def check_downloads():
 
 
 def check_live_preview_library():
+    if IS_LINUX:
+        return "skipped, there is no live preview on Linux yet"
     import vosk
 
     vosk.SetLogLevel(-1)
@@ -131,6 +136,12 @@ def check_hotkey():
     if IS_MAC and not permissions.allowed("input_monitoring"):
         HotkeyListener("alt_r", lambda: None, lambda held: None, lambda: None)
         return "code loaded, but not started: there is no Input Monitoring permission"
+    if IS_LINUX:
+        from . import hotkey_linux  # noqa: F401
+        from .keyboards_linux import keyboards
+
+        if not permissions.allowed("input_monitoring") or not list(keyboards()):
+            return "code loaded, but not started: there is no keyboard it may read"
     listener = HotkeyListener("f20" if IS_MAC else "f24", lambda: None, lambda held: None, lambda: None)
     listener.start()
     alive = listener.is_alive()
@@ -140,9 +151,12 @@ def check_hotkey():
 
 
 def check_permissions():
+    from . import permissions
+
+    if IS_LINUX:
+        return ", ".join(f"{name}: {permissions.allowed(name)}" for name in permissions.NAMES)
     if not IS_MAC:
         return "none needed"
-    from . import permissions
 
     here = {name: permissions.allowed(name) for name in permissions.NAMES}
     assert permissions._ask_new_process() == here, here
@@ -162,6 +176,14 @@ def check_clipboard():
             assert paste_macos.paste(board) == text
         board.releaseGlobally()
         return "English and Nepali text copied"
+    if IS_LINUX:
+        import shutil
+
+        from . import inject, paste_linux  # noqa: F401
+
+        missing = [tool for tool in ("wl-copy", "wl-paste", "xsel") if not shutil.which(tool)]
+        assert not missing, missing
+        return "Wayland and X11 tools found"
     import pyperclip
 
     from .inject import Injector
@@ -172,7 +194,7 @@ def check_clipboard():
 
 
 def check_tray():
-    if IS_MAC:
+    if sys.platform != "win32":
         return "tested together with the windows"
     from .tray import Look, Status, Tray
 
@@ -202,8 +224,8 @@ def check_key_storage():
 
 
 def check_windows():
-    if IS_MAC:
-        return _check_mac_windows()
+    if sys.platform != "win32":
+        return _check_real_windows()
     from . import __version__, settings, ui
     from .hud import HudLink, create_hud
     from .settings_window import SettingsWindow
@@ -238,12 +260,11 @@ def check_windows():
     return "HUD, settings and welcome window created"
 
 
-def _check_mac_windows():
+def _check_real_windows():
     """Runs the real event loop for a moment, with everything that is on the screen."""
     from .hud import HudLink, HudState, create_hud
     from .settings_process import SETTINGS, WELCOME, ProcessOpener
     from .tray import Look, Status
-    from .tray_macos import MacTray
 
     link = HudLink()
     hud = create_hud(link)
@@ -259,8 +280,15 @@ def _check_mac_windows():
     def nothing():
         pass
 
-    tray = MacTray(app.status, link.post_action, nothing, opener.open,
-                   opener.open_welcome, nothing, nothing)
+    if IS_MAC:
+        from .tray_macos import MacTray
+
+        tray = MacTray(app.status, link.post_action, nothing, opener.open,
+                       opener.open_welcome, nothing, nothing)
+    else:
+        from .tray_linux import LinuxTray
+
+        tray = LinuxTray(app.status, link.post_action, nothing, opener.open, nothing)
     tray.start()
     link.post(HudState.LISTENING)
     opener.open_welcome()
@@ -268,14 +296,16 @@ def _check_mac_windows():
     end = time.monotonic() + 60
     try:
         hud.run(lambda: len(opener.shown) == 2 or time.monotonic() > end)
-        drawn = not hud._broken and hud._visible
+        drawn = hud._visible and not getattr(hud, "_broken", False)
+        tray_works = IS_MAC or not tray._ended
     finally:
         opener.close()
         tray.stop()
         hud.close()
     assert sorted(opener.shown) == [SETTINGS, WELCOME], opener.shown
     assert drawn, "the HUD was not drawn"
-    return "HUD, menu bar icon, settings and welcome window shown"
+    assert tray_works, "there is no connection for the tray icon"
+    return "HUD, tray icon, settings and welcome window shown"
 
 
 def check_data_files():
