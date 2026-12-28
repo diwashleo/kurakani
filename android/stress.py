@@ -295,34 +295,34 @@ def dictations():
     return f"{DICTATIONS} in a row, with the real microphone {heard.count('blocked false')} times. MB: {line(samples)}"
 
 
-def refuse(yes):
-    """Takes the microphone away without ending the app, or gives it back."""
-    if int(shell("getprop ro.build.version.sdk")) >= 35:
-        shell(f"pm {'set' if yes else 'clear'}-permission-flags {APP} android.permission.RECORD_AUDIO revoked-compat")
-    else:
-        shell(f"appops set --uid {APP} RECORD_AUDIO {'ignore' if yes else 'foreground'}")
+def tap_three_times():
+    was = pid()
+    host("--es focus message")
+    for _ in range(3):
+        x, y, _ = still()
+        shell(f"input tap {x} {y}")
+        time.sleep(4)
+        alive(was)
+    assert connected(), "The service was disconnected"
 
 
 def refused():
-    """Android refuses the microphone service, as it may since Android 14."""
+    """The microphone is blocked while Kurakani runs. Then the user takes the permission away."""
     start()
-    refuse(True)
+    flags = f"-permission-flags {APP} android.permission.RECORD_AUDIO revoked-compat"
+    shell("pm set" + flags)
     try:
         time.sleep(2)
         wait("the service", 20, lambda: pid() and connected())
-        was = pid()
-        host("--es focus message")
-        for _ in range(3):
-            x, y, _ = still()
-            shell(f"input tap {x} {y}")
-            time.sleep(4)
-            alive(was)
-        assert connected(), "The service was disconnected"
-        allowed = shell(f"logcat -d -b events | grep 'am_foreground_service_start.*{APP}'", check=False).strip()
-        assert not allowed, "THE TEST IS WRONG: Android did not refuse"
+        tap_three_times()
+        assert "blocked true" in shell("logcat -d -s Pretend:I"), "THE TEST IS WRONG: Android did not block it"
     finally:
-        refuse(False)
-    return "Android refused it 3 times, and the app went on"
+        shell("pm clear" + flags)
+    was = pid()
+    shell(f"pm revoke {APP} android.permission.RECORD_AUDIO")  # Android ends the app for this
+    wait("the service to come back", 40, lambda: pid() not in ("", was) and connected())
+    tap_three_times()
+    return "The app went on, with a blocked microphone and without the permission"
 
 
 def blocked(of):
@@ -414,7 +414,7 @@ def crashed():
 PARTS = {
     "keyboard": ("Keyboard opened and closed 300 times", keyboard),
     "dictations": ("100 dictations in a row", dictations),
-    "refused": ("Android refuses the microphone service", refused),
+    "refused": ("The microphone is blocked", refused),
     "frozen": ("Another app freezes", frozen),
     "updated": ("New version installed over the old one", updated),
     "crashed": ("Kurakani crashes 3 times", crashed),
