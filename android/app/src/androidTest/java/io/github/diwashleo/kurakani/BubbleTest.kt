@@ -12,8 +12,8 @@ import android.view.MotionEvent
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import androidx.test.platform.app.InstrumentationRegistry
 import androidx.test.uiautomator.By
-import androidx.test.uiautomator.StaleObjectException
 import androidx.test.uiautomator.Configurator
+import androidx.test.uiautomator.StaleObjectException
 import androidx.test.uiautomator.UiDevice
 import androidx.test.uiautomator.UiObject2
 import androidx.test.uiautomator.Until
@@ -29,6 +29,7 @@ import io.github.diwashleo.kurakani.data.SettingsStore
 import io.github.diwashleo.kurakani.speech.ElevenLabs
 import io.github.diwashleo.kurakani.speech.Groq
 import io.github.diwashleo.kurakani.ui.MainActivity
+import io.github.diwashleo.kurakani.watch.Report
 import okhttp3.mockwebserver.Dispatcher
 import okhttp3.mockwebserver.MockResponse
 import okhttp3.mockwebserver.MockWebServer
@@ -243,6 +244,14 @@ class BubbleTest {
     @Test fun atTheCursor() {
         dictate("middle")
         waitFor("the text in the middle") { textOf("middle") == "Hello namaste meeting world" }
+    }
+
+    @Test fun reportHasNoWords() {
+        dictate("middle")
+        waitFor("the text in the middle") { textOf("middle") == "Hello namaste meeting world" }
+        waitFor("the note about it") { "The text was typed" in Report.write(app) }
+        val report = Report.write(app)
+        for (secret in listOf("namaste", heard, "Hello", "sk_made_up", other)) assertFalse(secret, secret in report)
     }
 
     @Test fun nothingIsReplaced() {

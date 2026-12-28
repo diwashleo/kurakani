@@ -79,5 +79,19 @@ adb shell am start -W -n "$app/.ui.MainActivity"
 sleep 4
 adb shell screencap -p /data/local/tmp/kurakani-z-turned-off.png
 look | grep -q "Turn it on again"
+echo "The diagnostic report"
+tap "Settings"
+sleep 2
+for _ in 1 2 3; do adb shell input swipe 540 1600 540 500 200; sleep 1; done
+tap "Send diagnostic report"
+sleep 5
+adb shell screencap -p /data/local/tmp/kurakani-z-report.png
+adb shell dumpsys activity activities | grep -iE "ResumedActivity.*(chooser|resolver)" # where to send it
+adb root || true
+sleep 3
+adb wait-for-device
+adb shell cat "/data/data/$app/cache/report/kurakani-report.txt" | tee results/report.txt
+grep -q "Service connected" results/report.txt
+grep -q "BEFORE THIS" results/report.txt || [ "$(adb shell getprop ro.build.version.sdk | tr -d '\r')" -lt 30 ] # Android 10 does not say why
 if adb logcat -d | grep -A 20 "FATAL EXCEPTION" | grep -A 18 "Process: $app"; then exit 1; fi
 echo "The signed app works."
