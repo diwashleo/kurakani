@@ -1,4 +1,5 @@
 """The permissions that macOS asks for. Windows needs none, so there all are given.
+Linux has one of them: only some users may read the keyboards.
 
 macOS tells a running app about some changes only after a restart. A new process
 of the same app sees them at once, so that is how such a change is noticed.
@@ -14,6 +15,7 @@ from collections.abc import Callable
 log = logging.getLogger(__name__)
 
 IS_MAC = sys.platform == "darwin"
+IS_LINUX = sys.platform == "linux"
 NAMES = ("microphone", "input_monitoring", "accessibility")
 # The title is what macOS calls it. The anchor names the page in System Settings.
 TITLES = {
@@ -36,6 +38,11 @@ _PROBLEMS = {
     "input_monitoring": "Kurakani may not notice the hotkey",
     "accessibility": "Kurakani may not paste text",
 }
+_LINUX_PROBLEM = (
+    "Kurakani may not notice the hotkey. To allow it, run this in a terminal, then "
+    "restart the computer: sudo usermod -aG input $USER. Every program you start can "
+    "then see what you type."
+)
 CHECK_SECONDS = 1.5
 CHECK_TIMEOUT = 20
 
@@ -45,7 +52,11 @@ _seen_by_new_process: dict[str, bool] = {}
 
 
 def allowed(name: str) -> bool:
-    """Whether macOS allows it to this process."""
+    """Whether the system allows it to this process."""
+    if IS_LINUX and name == "input_monitoring":
+        from .keyboards_linux import may_read_keyboards
+
+        return may_read_keyboards()
     if not IS_MAC:
         return True
     if name == "microphone":
@@ -68,6 +79,8 @@ def problem(name: str) -> str | None:
     """What to tell the user if it is missing."""
     if allowed(name):
         return None
+    if IS_LINUX:
+        return _LINUX_PROBLEM
     if _seen_by_new_process.get(name):
         return f"{_PROBLEMS[name]} until you restart it."
     return (

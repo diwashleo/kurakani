@@ -41,7 +41,7 @@ if sys.platform == "darwin":
     _KEY_NAMES |= {"ctrl": "Control", "alt": "Option", "cmd": "Command"}
     HOTKEYS = "Control, Option, Command, Shift or F1-F20"
 else:
-    _KEY_NAMES |= {"cmd": "Windows"}
+    _KEY_NAMES |= {"cmd": "Super" if sys.platform == "linux" else "Windows"}
     HOTKEYS = "Ctrl, Alt, Shift or F1-F24"
 
 

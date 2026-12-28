@@ -50,6 +50,7 @@ class Permissions(unittest.TestCase):
             (permissions, "allowed", lambda name: self.allowed[name]),
             (permissions, "_ask_new_process", lambda: self.new_process),
             (permissions, "_seen_by_new_process", {}),
+            (permissions, "IS_LINUX", False),
         ):
             patch = mock.patch.object(target, name, new)
             patch.start()

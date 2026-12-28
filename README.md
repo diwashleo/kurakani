@@ -594,7 +594,9 @@ kurakani/
   hotkey_rules.py        What the hotkey does, on both systems
   hotkey_windows.py      The hotkey on Windows
   hotkey_macos.py        The hotkey on macOS
+  hotkey_linux.py        The hotkey on Linux
   keys_macos.py          Key codes of a Mac keyboard
+  keyboards_linux.py     Finds the keyboards on Linux, and their key codes
   permissions.py         The permissions macOS asks for
   hud.py                 HUD animation, shared by both systems
   hud_geometry.py        HUD sizes, colours and bar heights
@@ -621,6 +623,7 @@ tests/
   test_cleanup.py        Text cleanup and config file
   test_dictionary.py     Personal dictionary
   test_installed.py      First run, test folder and start on login of the installed app
+  test_linux.py          The parts for Linux (they run on Linux only)
   test_macos.py          The parts for macOS (most run on a Mac only)
   test_scribe.py         Nepali with ElevenLabs
   test_parity.py         What the Android app must write too
