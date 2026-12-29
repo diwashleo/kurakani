@@ -1,30 +1,34 @@
 # Release notes
 
-## 1.5.0
+## 1.6.0
 
 ### What Kurakani does
 
-Kurakani turns your voice into clean text at your cursor, in any app. On Windows and Mac you hold a key while you speak. On Android you tap a small bubble above your keyboard.
+Kurakani turns your voice into clean text at your cursor, in any app. Hold a key, speak, and release. It runs on Windows, on Macs with Apple Silicon and now on Linux. It understands English, and Nepali if you add a free ElevenLabs key.
 
-### New in 1.5.0
+### New in 1.6.0
 
-- **Kurakani for Android.** It understands Nepali and English like the desktop app, and writes with the same rules.
-- **Windows and Mac write nicer Romanized text.** Inside a sentence, English words start with a small letter: "kasto cha weather". Names and brands keep their capital letter.
-- **"ko", "ma", "le", "lai", "bata", "sanga" and "samma" are separate words** after English words and names: "Kathmandu ko", "laptop ko", "office ma". Nepali words stay together: "gharma".
+- **Kurakani for Linux.** Dictate in English and Nepali on Ubuntu, Debian and systems based on them, such as Pop!_OS and Linux Mint, with Wayland or X11. It has the same settings, tray icon and sound-wave overlay. Nothing is recorded or pasted while the screen is locked, on desktops that report it.
+
+Thank you to [@amit5885](https://github.com/amit5885), who built the Linux support!
+
+Linux support is new. It was used for real dictation on Pop!_OS 24.04 with COSMIC. On Ubuntu 22.04 and 24.04 and on Debian 12 and 13, only installing, starting and removing it was tested, automatically. There is no live preview on Linux yet. If something does not work, please [tell us](https://github.com/diwashleo/kurakani/issues).
+
+There are no new features for Windows and Mac in this release. There is no new version for Android: the newest app is in [release 1.5.0](https://github.com/diwashleo/kurakani/releases/tag/v1.5.0).
 
 ### Downloads
 
 | System | File | Size |
 | --- | --- | --- |
-| Windows 11, 64-bit (Intel or AMD) | `KurakaniSetup-1.5.0.exe` | 61 MB |
-| Mac with Apple Silicon (M1 or newer), macOS 13 or later | `Kurakani-1.5.0-mac.dmg` | 59 MB |
-| Phone with Android 10 or later | `Kurakani-1.5.0-android.apk` | 3 MB |
+| Windows 11, 64-bit (Intel or AMD) | `KurakaniSetup-1.6.0.exe` | 61 MB |
+| Mac with Apple Silicon (M1 or newer), macOS 13 or later | `Kurakani-1.6.0-mac.dmg` | 59 MB |
+| Ubuntu 22.04, Debian 12 or later, and systems based on them, 64-bit (Intel or AMD) | `kurakani_1.6.0_amd64.deb` | 75 MB |
 
-Kurakani understands English, and Nepali if you add a free ElevenLabs key. You need a microphone, but not Python. On Android you always need a free key, from ElevenLabs or Groq.
+You need a microphone, but not Python.
 
 ### Install on Windows
 
-1. Download `KurakaniSetup-1.5.0.exe` below.
+1. Download `KurakaniSetup-1.6.0.exe` below.
 2. Run it. It installs for your user only and does not need administrator rights.
 3. Keep **Launch Kurakani** ticked and click **Finish**.
 
@@ -34,7 +38,7 @@ Then click in any text box, hold **Right Ctrl**, speak, and release.
 
 ### Install on Mac (Apple Silicon)
 
-1. Download `Kurakani-1.5.0-mac.dmg` below and open it.
+1. Download `Kurakani-1.6.0-mac.dmg` below and open it.
 2. Drag **Kurakani** onto the **Applications** folder.
 3. Open Kurakani from your Applications folder.
 
@@ -52,29 +56,42 @@ A welcome window then asks for three permissions. Turn each one on in System Set
 
 If the window says so, click **Restart Kurakani**. Then click in any text box, hold **Right Option**, speak, and release. Kurakani has an icon in the menu bar, but none in the Dock.
 
-### Install on Android
+### Install on Linux
 
-1. On your phone, open this page and tap `Kurakani-1.5.0-android.apk` below.
-2. Open the downloaded file. If Android asks, allow your browser to install unknown apps, go back, and tap **Install**. If you have a test version, tap **Update**: your keys and settings stay.
-3. Open Kurakani and follow the four steps of **Setup**. It asks for a free ElevenLabs key (Nepali and English). If you only speak English, a free Groq key is enough.
+1. Download `kurakani_1.6.0_amd64.deb` below, then install it in a terminal:
 
-Google Play Protect may warn that it does not know the app, because Kurakani is not on Google Play. If you downloaded it from this page and trust this project, tap **More details**, then **Install anyway**. If you are not sure, do not install it.
+   ```sh
+   sudo apt install ~/Downloads/kurakani_*_amd64.deb
+   ```
 
-Is a switch grey, or does Android say **"Restricted setting"**? Android does that to apps that are not from Google Play. You only need to allow it once:
+2. Open **Kurakani** from your apps. The welcome window shows two commands, with a button to copy them:
 
-1. Open **Settings > Apps > Kurakani**.
-2. Tap **⋮** at the top right, then **Allow restricted settings**. On some phones it is at the bottom of the page.
-3. Go back to Kurakani and try again.
+   ```sh
+   sudo usermod -aG input $USER
+   echo 'KERNEL=="uinput", GROUP="input", MODE="0660", OPTIONS+="static_node=uinput"' | sudo tee /etc/udev/rules.d/70-kurakani.rules
+   ```
 
-If **Allow restricted settings** is not there, try to turn on Kurakani under **Accessibility** once, close the message, and look again.
+   - The first one adds you to the group `input`. Kurakani can then notice the hotkey in every app.
+   - The second one lets that group make a virtual keyboard. Kurakani uses it to paste.
 
-Then tap a text field in any app, tap the bubble, speak, and tap it again. The bubble stays away from password fields and from the banking and payment apps that it knows. It needs internet.
+   **This is not only for Kurakani: every program you start can then see what you type, and press keys.** Only run the commands if you accept that.
+
+3. Restart the computer, then open Kurakani again.
+
+Then click in any text box, hold **Right Ctrl**, speak, and release. If Right Ctrl is your Compose key, choose another key in the settings. On a desktop without tray icons, such as GNOME on Debian, open Kurakani once more for the settings.
+
+To remove Kurakani, run `sudo apt remove kurakani`. To undo the two commands as well:
+
+```sh
+sudo rm /etc/udev/rules.d/70-kurakani.rules
+sudo gpasswd -d $USER input
+```
 
 ### First start
 
-On Windows and Mac, Kurakani downloads its speech model, about 1.6 GB. A small window shows the progress and tells you when it is ready. After that, English works offline.
+Kurakani downloads its speech model, about 1.6 GB. A small window shows the progress and tells you when it is ready. After that, English works offline.
 
-### Features on Windows and Mac
+### Features
 
 - **Accurate speech recognition** with Whisper large-v3-turbo on your computer. It knows Nepali places, names and brands such as Kathmandu, Thamel, Khalti and eSewa, with nothing to set up.
 - **Automatic cleanup:** removes um and uh, fixes punctuation, and keeps only what you meant when you correct yourself. It uses Groq if you add a free Groq key, and built-in rules if not. In Nepali, built-in rules remove sounds such as "अ" and "um", and clear corrections: "भोलि sorry पर्सि आउँछु" becomes "पर्सि आउँछु". You can turn it off with **Clean up my text** in the settings.
@@ -87,26 +104,17 @@ On Windows and Mac, Kurakani downloads its speech model, about 1.6 GB. A small w
   This happens on your computer. If you spell a word another way, such as "chha" for "cha", add it to your personal dictionary.
 - **Checks what comes back:** only Nepali and English letters are typed. If a speech model gets stuck and writes the same word over and over, only one is kept.
 - **Personal dictionary** for names and terms that come out wrong.
-- **HUD and live preview:** a small overlay whose bars move with your voice, and optionally the words while you speak.
+- **HUD and live preview:** a small overlay whose bars move with your voice, and optionally the words while you speak (not on Linux yet).
 - **Tray or menu bar icon and settings:** shows what Kurakani is doing, with a mute button and a settings window. Changes work without a restart.
 - **Update check:** at startup and once a day, Kurakani asks GitHub whether there is a new version, and tells you if there is. Nothing is downloaded or installed by itself. You can turn it off in the settings.
 
 ### Privacy
 
-On Windows and Mac:
-
 - **Without a key**, your voice and text stay on your computer. Audio is never saved to disk.
 - **With a Groq key**, your audio and the text are sent to Groq. Kurakani says so in the settings and when it starts.
 - **With an ElevenLabs key**, your audio is sent to ElevenLabs, in English too. If ElevenLabs fails and you also have a Groq key, the audio goes to Groq instead. Text with Nepali in it is never sent to Groq.
 - With the speech engine **On this PC only** (**On this Mac only** on a Mac), no audio is sent anywhere, and Nepali is off.
-- Keys are kept in Windows Credential Manager or the macOS Keychain.
+- Keys are kept in Windows Credential Manager, the macOS Keychain or the keyring of your Linux desktop.
 - Kurakani also goes online to download the speech model and to check for a new version. That check sends nothing about you.
-
-On Android:
-
-- Your audio goes straight from your phone to ElevenLabs or Groq, with your own key. Audio is never saved, and Kurakani has no server. English text goes to Groq for the cleanup if you add a Groq key. Nepali text is never sent there.
-- Accessibility is used to see that a text field is open and to type your words. Nothing that Kurakani sees this way leaves your phone.
-- Your keys are encrypted with the Android Keystore.
-- Only when you tap **Check for updates**, Kurakani asks GitHub for the list of versions.
 
 The SHA-256 of all three downloads is in the notes of the release on GitHub.
