@@ -82,6 +82,36 @@ The welcome window asks for these. Turn each one on in System Settings when it a
 If the window says so, click **Restart Kurakani**. You can open the window again from the
 menu bar icon: **Permissions and help**.
 
+### Linux
+
+For Ubuntu 22.04, Debian 12 and later, and systems based on them, such as Pop!_OS and Linux
+Mint, with Wayland or X11, on a 64-bit Intel or AMD computer. It is new, and was only tried on
+Pop!_OS 24.04 with COSMIC. There is no live preview yet.
+
+1. Download `kurakani_<version>_amd64.deb`, then install it in a terminal:
+
+   ```sh
+   sudo apt install ~/Downloads/kurakani_*_amd64.deb
+   ```
+
+2. Open **Kurakani** from your apps. The welcome window shows two commands that allow it to
+   notice the hotkey and to paste. **Every program you start can then see what you type, and
+   press keys.** Only run them if you accept that, then restart the computer.
+3. Open Kurakani again. The settings open. Turn on **Start on login** there if you like: it then
+   starts without a window.
+
+Hold **Right Ctrl** to speak. If that is your Compose key, choose another one in the settings:
+Compose would swallow the paste. Click the tray icon to mute Kurakani, open the settings or
+quit. On a desktop without tray icons, such as Debian's GNOME, open Kurakani once more for the
+settings, and right-click it in your apps to quit.
+
+To remove it, run `sudo apt remove kurakani`. To undo the two commands as well:
+
+```sh
+sudo rm /etc/udev/rules.d/70-kurakani.rules
+sudo gpasswd -d $USER input
+```
+
 ### Android
 
 For phones with Android 10 or later. You need a free key: from ElevenLabs for Nepali and
@@ -529,6 +559,19 @@ GitHub Actions builds `Kurakani-<version>-mac.dmg` from `main` on Apple Silicon 
 `.github/workflows/mac.yml`). It runs the tests, builds and checks the app, and tries a
 dictation from the disk image. On a Mac you can run `bash build_mac.sh` yourself.
 
+### Build the Linux package
+
+On any Linux with Docker:
+
+```sh
+bash build_linux.sh
+```
+
+It builds in a container with Ubuntu 22.04, because the app only runs on systems at least as new
+as the one it was built on. It runs the tests, builds and checks the app, and writes the package
+to `dist`. `bash installer/linux/try_deb.sh` then installs and tries it on new Debian and Ubuntu
+systems, also in containers. GitHub Actions does both (see `.github/workflows/linux.yml`).
+
 ### Build the Android app
 
 GitHub Actions builds and signs `Kurakani-<version>-android.apk` (see
@@ -549,6 +592,47 @@ The default hotkey is **Right Option**. In System Settings > Privacy & Security,
 Terminal under **Accessibility**, **Input Monitoring** and **Microphone**, then restart
 Terminal. A Groq key is stored in the macOS Keychain.
 
+### Run from source on Linux
+
+For which systems, see **Install > Linux**.
+
+1. Install what Kurakani needs. With X11, install `xsel` instead of `wl-clipboard`:
+
+   ```sh
+   sudo apt install python3-venv python3-dev python3-tk gcc libportaudio2 wl-clipboard
+   ```
+
+2. Allow Kurakani to notice the hotkey and to paste, then restart the computer. The welcome
+   window shows these commands too. **Every program
+   you start can then see what you type, and press keys.** Only do this if you accept that:
+
+   ```sh
+   sudo usermod -aG input $USER
+   echo 'KERNEL=="uinput", GROUP="input", MODE="0660", OPTIONS+="static_node=uinput"' | sudo tee /etc/udev/rules.d/70-kurakani.rules
+   ```
+
+3. In the project folder, with Python 3.11 or later:
+
+   ```sh
+   python3 -m venv .venv
+   .venv/bin/python -m pip install -r requirements.txt
+   .venv/bin/python -m kurakani.main
+   ```
+
+Hold **Right Ctrl**, speak, and release. The text is pasted with Shift+Insert.
+
+Click the tray icon to mute Kurakani, open the settings or quit. Debian's GNOME shows no tray
+icons without the AppIndicator extension. There, run the last command once more while Kurakani
+runs to open the settings, and press Ctrl+C in the terminal to quit. In the settings you can choose
+another hotkey and add your keys for ElevenLabs (Nepali) and Groq. If Right Ctrl is your Compose
+key, choose another one: Compose would swallow the paste.
+
+To use Kurakani without a terminal, turn on **Start on login** in the settings. If you move the
+project folder, turn it off and on again. Without a tray icon, `pkill -f start_kurakani.pyw`
+quits a copy that was started this way.
+
+Without a Groq key, the first start downloads the speech model (about 1.6 GB).
+
 ## Project structure
 
 ```text
@@ -556,10 +640,12 @@ start_kurakani.pyw       Starts Kurakani without a console window
 requirements.txt         The Python packages it needs
 requirements-build.txt   Exact versions of everything in the Windows app
 requirements-build-mac.txt  Exact versions of everything in the Mac app
+requirements-build-linux.txt  Exact versions of everything in the Linux package
 build.ps1                Builds the Windows installer
 build_mac.sh             Builds the Mac disk image
-installer/               What the builds use: PyInstaller, Inno Setup and Mac files, licences
-.github/workflows/       Builds and checks the Mac and Android apps on GitHub
+build_linux.sh           Builds the Linux package
+installer/               What the builds use: PyInstaller, Inno Setup, Mac and Linux files, licences
+.github/workflows/       Builds and checks the Mac, Linux and Android apps on GitHub
 android/                 The Android app, in Kotlin
   app/src/test/pictures/ A picture of every screen, which the tests compare
 shared/                  Used by the desktop and the Android app
@@ -590,24 +676,30 @@ kurakani/
   inject.py              Pastes the text and restores the clipboard
   paste_windows.py       Clipboard and paste shortcut on Windows
   paste_macos.py         Clipboard and paste shortcut on macOS
+  paste_linux.py         Clipboard and paste shortcut on Linux
   hotkey.py              Watches the hotkey
   hotkey_rules.py        What the hotkey does, on both systems
   hotkey_windows.py      The hotkey on Windows
   hotkey_macos.py        The hotkey on macOS
+  hotkey_linux.py        The hotkey on Linux
+  session_linux.py       Notices a locked screen on Linux
   keys_macos.py          Key codes of a Mac keyboard
+  keyboards_linux.py     Finds the keyboards on Linux, and their key codes
   permissions.py         The permissions macOS asks for
   hud.py                 HUD animation, shared by both systems
   hud_geometry.py        HUD sizes, colours and bar heights
   hud_windows.py         HUD window on Windows
   hud_macos.py           HUD window on macOS
+  hud_linux.py           Draws the HUD on Linux, with X11 or XWayland
   tray.py                Tray icon and its menu on Windows
   tray_macos.py          Menu bar icon and its menu on macOS
+  tray_linux.py          Tray icon, its menu and notifications on Linux
   settings.py            Checks and saves settings
   settings_window.py     The settings window
   settings_keys.py       Its part for adding and removing an API key
   welcome_window.py      The window for new users, with the download progress
   ui.py                  Looks shared by these windows
-  settings_process.py    Runs the settings window separately on macOS
+  settings_process.py    Runs the settings window separately on macOS and Linux
   config.py              Reads and writes config.json
   stats.py               Counts pasted words
   desktop.py             Notifications, start on login, single copy
@@ -621,6 +713,9 @@ tests/
   test_cleanup.py        Text cleanup and config file
   test_dictionary.py     Personal dictionary
   test_installed.py      First run, test folder and start on login of the installed app
+  test_linux.py          The parts for Linux (they run on Linux only)
+  test_hud_linux.py      The HUD of Linux
+  test_tray_linux.py     The tray icon and notifications of Linux
   test_macos.py          The parts for macOS (most run on a Mac only)
   test_scribe.py         Nepali with ElevenLabs
   test_parity.py         What the Android app must write too

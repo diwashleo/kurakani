@@ -1,11 +1,13 @@
 """Collects the licences of everything in the built app into one file.
 
 Run with the Python of the build, because it reads the licences that the installed
-packages bring along. Texts that they leave out are in installer/licenses.
+packages bring along. Texts that they leave out are in installer/licenses. On Linux, the
+folder of the built app is the second argument: it contains libraries of the system too.
 """
 
 import importlib.metadata
 import re
+import subprocess
 import sys
 from pathlib import Path
 
@@ -34,6 +36,11 @@ if MAC:
     for part in ("GCC runtime libraries", "oneDNN", "LLVM / Intel OpenMP runtime"):
         del PARTS[part]
     PARTS["Ruy and cpu_features"] = ("in CTranslate2", ["Vosk"])  # the same licence text
+LINUX = sys.platform == "linux"
+if LINUX:
+    for part in ("PortAudio", "Kaldi and OpenFst", "GCC runtime libraries", "OpenSSL", "Tcl and Tk"):
+        del PARTS[part]  # not there, or among the system libraries
+    PARTS["LLVM / Intel OpenMP runtime"] = ("libiomp5, in CTranslate2", ["LLVM OpenMP"])
 NOTES = """\
 Kurakani for Windows contains the software listed below. Its authors do not endorse
 Kurakani.
@@ -64,6 +71,23 @@ your own version.
 Speech models are not included. Kurakani downloads them from Hugging Face
 (Whisper, MIT) and alphacephei.com (Vosk, Apache 2.0).
 """
+LINUX_NOTES = """\
+Kurakani for Linux contains the software listed below. Its authors do not endorse
+Kurakani.
+
+soxr is licensed under the GNU Lesser General Public License. It is used unchanged. Its
+source code is at https://pypi.org/project/soxr, in the version below. You may replace it:
+build Kurakani yourself from its source code at https://github.com/diwashleo/kurakani with
+your own version.
+
+CTranslate2 contains the Intel oneAPI Math Kernel Library, under the Intel Simplified
+Software License: https://www.intel.com/content/www/us/en/developer/articles/license/end-user-license-agreement.html
+
+The entries "from Ubuntu" are unchanged libraries of Ubuntu 22.04. Their source code is at
+https://launchpad.net/ubuntu, in the versions below.
+
+Speech models are not included. Kurakani downloads them from Hugging Face (Whisper, MIT).
+"""
 LINE = "=" * 88
 
 
@@ -79,9 +103,40 @@ def licence_files(dist: importlib.metadata.Distribution) -> list[Path]:
     )
 
 
+def system_libraries(app: Path) -> list[tuple[str, str, list[str]]]:
+    """Linux: what PyInstaller took from the system it runs on."""
+    folders = [Path("/usr/lib/x86_64-linux-gnu"), Path("/lib/x86_64-linux-gnu")]
+    packages = set()
+    for file in app.rglob("*.so*"):
+        for folder in folders:
+            original = folder / file.name
+            if original.exists():
+                # Either name of it, as /lib is a link to /usr/lib.
+                for name in (original, original.resolve(), Path(str(original.resolve())[4:])):
+                    found = subprocess.run(
+                        ["dpkg", "--search", str(name)], capture_output=True, text=True, check=False
+                    ).stdout
+                    if found:
+                        packages.add(found.split(":")[0])
+                        break
+                else:
+                    raise LookupError(f"No package has {original}")
+                break
+    version = ["dpkg-query", "--show", "--showformat=${Version}"]
+    return [
+        (
+            f"{package} {subprocess.check_output([*version, package], text=True)}",
+            "from Ubuntu", [read(Path(f"/usr/share/doc/{package}/copyright"))],
+        )
+        for package in sorted(packages)
+    ]
+
+
 def main() -> int:
     sections, problems = [], []
     python = Path(sys.base_prefix) / "LICENSE.txt"
+    if LINUX:
+        python = Path("/opt/python/LICENSE.txt")  # see installer/linux/Dockerfile
     if MAC:
         python = Path(sys.base_prefix) / "lib/python{}.{}/LICENSE.txt".format(*sys.version_info)
     sections.append((f"Python {sys.version.split()[0]}", "", [read(python)]))
@@ -109,10 +164,14 @@ def main() -> int:
     for name, (about, files) in PARTS.items():
         sections.append((name, about, [read(TEXTS / f"{file}.txt") for file in files]))
 
+    if LINUX:
+        sections += system_libraries(Path(sys.argv[2]))
+
     if problems:
         print("No licence text for:", ", ".join(problems))
         return 1
-    out = [MAC_NOTES if MAC else NOTES, "CONTENTS", "", *(title for title, _, _ in sections)]
+    notes = MAC_NOTES if MAC else LINUX_NOTES if LINUX else NOTES
+    out = [notes, "CONTENTS", "", *(title for title, _, _ in sections)]
     for title, about, texts in sections:
         out += ["", LINE, f"{title}" + (f"  ({about})" if about else ""), LINE, ""]
         out.append(f"\n\n{'-' * 40}\n\n".join(texts))

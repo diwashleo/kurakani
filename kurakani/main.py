@@ -40,7 +40,10 @@ from .desktop import (
     ask,
     claim_single_copy,
     is_misplaced,
+    on_open_settings_request,
     on_quit_request,
+    open_settings_of_running_copy,
+    quit_running_copy,
     show_in_finder,
     show_message,
     update_login_start,
@@ -49,7 +52,7 @@ from .dictionary import Dictionary, add_word, list_words, remove_word
 from .english_letters import has_devanagari
 from .groq_speech import GroqSpeech
 from .hotkey import HotkeyListener
-from .hud import HudLink, HudState, create_hud
+from .hud import HudLink, HudState, NoHudError, create_hud
 from .inject import Injector, PasteError
 from .logs import CONSOLE_ONLY, ensure_streams, hide_in_file, start_logging
 from .repeats import cut_runaway
@@ -66,6 +69,7 @@ log = logging.getLogger("kurakani")
 RETRY_FIRST, RETRY_LONGEST = 5, 60
 MICROPHONE_PAGE = (
     "System Settings > Privacy & Security > Microphone" if sys.platform == "darwin"
+    else "the sound settings" if sys.platform == "linux"
     else "Settings > Privacy & security > Microphone"
 )
 EXIT_SECONDS = 10  # after Quit, how long the process may take to end
@@ -928,7 +932,7 @@ class App:
     def _on_cancel(self) -> None:
         with self._lock:
             if self._state is State.RECORDING:
-                self._cancel_recording("cancelled by another key")
+                self._cancel_recording("cancelled by another key or a locked screen")
 
     def _cancel_recording(self, note: str) -> None:
         """The caller holds the lock."""
@@ -1124,7 +1128,9 @@ def _state_path():
     return CONFIG_PATH.with_name("state.json")
 
 
-def _run_with_ui(config: Config, with_tray: bool, has_console: bool) -> None:
+def _run_with_ui(
+    config: Config, with_tray: bool, has_console: bool, show_settings: bool = False
+) -> None:
     """Run the UI on this thread, the main one, and dictation on another."""
     link = HudLink()
     notifier = Notifier()
@@ -1134,10 +1140,20 @@ def _run_with_ui(config: Config, with_tray: bool, has_console: bool) -> None:
     try:
         # With a tray this is also the event loop, even if the HUD is never shown.
         hud = create_hud(link)
+    except NoHudError as exc:
+        log.info("%s. Dictation works without it", exc)
     except Exception:
         log.exception("The HUD could not start. Dictation works without it")
     settings = None
-    if with_tray:
+    if sys.platform == "linux":
+        settings = _create_settings(app, link, hud)
+        on_open_settings_request(lambda: link.post_action(settings.open))
+        log.info("To open the settings, start Kurakani once more while it runs")
+        settings.start(app._needs_local_model(), show_settings)
+        if with_tray:
+            tray = _start_tray(app, link, notifier, settings, has_console)
+            app.on_slow = lambda: tray and tray.notify(SLOW)
+    elif with_tray:
         settings = _create_settings(app, link, hud)
         tray = _start_tray(app, link, notifier, settings, has_console)
 
@@ -1201,6 +1217,8 @@ def _run_with_ui(config: Config, with_tray: bool, has_console: bool) -> None:
             break
         link.run_actions()
         worker.join(timeout=0.1)
+    if hud is None and settings is not None:
+        settings.close()  # otherwise should_stop() did
     checker.stop()
     if tray is not None:
         tray.stop()
@@ -1254,6 +1272,12 @@ def _start_tray(
             tray = MacTray(
                 app.status, link.post_action, app.toggle_mute, settings.open,
                 settings.open_welcome, lambda: show_in_finder(LOG_PATH), quit_app,
+            )
+        elif sys.platform == "linux":
+            from .tray_linux import LinuxTray
+
+            tray = LinuxTray(
+                app.status, link.post_action, app.toggle_mute, settings.open, quit_app
             )
         else:
             from .tray import Tray
@@ -1314,6 +1338,12 @@ def _parse_arguments() -> argparse.Namespace:
         "--delete-user-data", action="store_true",
         help="delete the settings, the saved key, the logs and the models",
     )
+    if sys.platform == "linux":
+        group.add_argument("--quit", action="store_true", help="quit the running Kurakani")
+        parser.add_argument(
+            "--settings", action="store_true",
+            help="open the settings too, as the app menu does",
+        )
     parser.add_argument(
         "--data-dir", metavar="FOLDER",
         help="keep settings, models and logs in this folder, to try the app as a new user",
@@ -1381,9 +1411,18 @@ def main() -> int:
             "onto the Applications folder."
         )
         return 1
+    lock_file = LOG_PATH.with_name("running.lock")
+    if sys.platform == "linux" and arguments.quit:
+        running = not claim_single_copy(lock_file) and quit_running_copy(lock_file)
+        print("Kurakani quits." if running else "Kurakani is not running.")
+        return 0 if running else 1
     if not arguments.no_tray:
         update_login_start()
-    if not claim_single_copy(LOG_PATH.with_name("running.lock")):
+    on_open_settings_request(None)  # until there are windows to open
+    if not claim_single_copy(lock_file):
+        if open_settings_of_running_copy(lock_file):
+            print("Kurakani is already running. Its settings are opening.")
+            return 0
         place = "menu bar" if sys.platform == "darwin" else "system tray"
         message = f"Kurakani is already running. Look for its icon in the {place}."
         print(message) if has_console else show_message(message)
@@ -1395,9 +1434,11 @@ def main() -> int:
         log.info("Log: %s", LOG_PATH)
         config = load_config()
         log.info("Config: %s", CONFIG_PATH)
-        # On macOS the hotkey needs the event loop of the UI in any case.
-        if config.hud_enabled or not arguments.no_tray or sys.platform == "darwin":
-            _run_with_ui(config, not arguments.no_tray, has_console)
+        # On macOS the hotkey needs the event loop of the UI in any case. On Linux it
+        # opens the settings.
+        if config.hud_enabled or not arguments.no_tray or sys.platform != "win32":
+            show_settings = sys.platform == "linux" and arguments.settings
+            _run_with_ui(config, not arguments.no_tray, has_console, show_settings)
         else:
             App(config).run()
     except KeyboardInterrupt:

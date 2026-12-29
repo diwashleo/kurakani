@@ -25,7 +25,7 @@ SECONDS = 10  # for the whole request
 DAY = 24 * 60 * 60
 FIRST_WAIT = 10  # after startup, so the icon is there for the notification
 # The kind of file a release needs to be of use on this system.
-INSTALLER = ".dmg" if sys.platform == "darwin" else ".exe"
+INSTALLER = {"darwin": ".dmg", "linux": ".deb"}.get(sys.platform, ".exe")
 
 _VERSION = re.compile(r"v?(\d+)\.(\d+)\.(\d+)(?:-beta\.(\d+))?")
 

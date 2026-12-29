@@ -10,7 +10,8 @@ from PIL import ImageTk
 
 from .tray import Look, draw_icon
 
-FONT = "Segoe UI" if sys.platform == "win32" else ".AppleSystemUIFont"
+# None: what the desktop uses.
+FONT = {"win32": "Segoe UI", "darwin": ".AppleSystemUIFont"}.get(sys.platform)
 BACKGROUND, SIDEBAR, LINE = "#ffffff", "#f3f3f5", "#e2e2e6"
 TEXT, DIM, WARNING = "#1b1b1f", "#6b6b73", "#b3261e"
 
@@ -41,6 +42,9 @@ def place(window: tk.Toplevel, title: str, width: int, height: int) -> float:
         left, top, right, bottom = area.left, area.top, area.right, area.bottom
     else:
         scale, left, top = 1.0, 0, 0
+        if sys.platform == "linux":
+            scale = min(max(window.winfo_fpixels("1i") / 96, 1.0), 3.0)
+            window.attributes("-type", "dialog")  # or tiling desktops would stretch it
         right, bottom = window.winfo_screenwidth(), window.winfo_screenheight()
     width = min(round(width * scale), right - left)
     height = min(round(height * scale), bottom - top - round(40 * scale))
@@ -66,9 +70,10 @@ def set_up_styles(window: tk.Toplevel, scale: float) -> Fonts:
     root = window.master
     fonts = _fonts.get((root, scale))
     if fonts is None:
+        family = FONT or tkinter.font.nametofont("TkDefaultFont", root).actual("family")
         # A negative size means pixels.
         fonts = _fonts[root, scale] = Fonts(*(
-            tkinter.font.Font(root, family=FONT, size=-px(size), weight=weight)
+            tkinter.font.Font(root, family=family, size=-px(size), weight=weight)
             for size, weight in (
                 (13, "normal"), (12, "normal"), (13, "bold"), (21, "bold")
             )
@@ -76,6 +81,14 @@ def set_up_styles(window: tk.Toplevel, scale: float) -> Fonts:
     window.option_add("*TCombobox*Listbox.font", fonts.body)
 
     style = ttk.Style(window)
+    if sys.platform == "linux":
+        style.theme_use("clam")  # the others look decades old
+        style.map("TCheckbutton", background=[("disabled", BACKGROUND)])
+        style.map(
+            "TCombobox", fieldbackground=[("readonly", BACKGROUND)],
+            selectbackground=[("readonly", BACKGROUND)],
+            selectforeground=[("readonly", TEXT)],
+        )
     style.configure(".", font=fonts.body, background=BACKGROUND, foreground=TEXT)
     style.configure("Dim.TLabel", font=fonts.small, foreground=DIM)
     style.configure("Warning.TLabel", font=fonts.small, foreground=WARNING)

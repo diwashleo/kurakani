@@ -1,13 +1,16 @@
-"""macOS: the settings and the welcome window in a process of their own.
+"""macOS and Linux: the settings and the welcome window in a process of their own.
 
-The menu bar icon and a Tk window both want the main thread there, so they
-cannot share a process. The two talk in lines of JSON, over stdin and stdout.
+On macOS, the menu bar icon and a Tk window both want the main thread, so they cannot
+share a process. On Linux, dictation works even if Tk is missing or fails. The two
+processes talk in lines of JSON, over stdin and stdout.
 """
 
+import importlib.util
 import json
 import logging
 import os
 import queue
+import signal
 import subprocess
 import sys
 import threading
@@ -40,11 +43,17 @@ class ProcessOpener:
             lambda: link.post_action(self.open_welcome), self._is_open,
         )
 
-    def start(self) -> None:
-        """Show the welcome window if something is needed, and watch from then on."""
+    def start(self, needs_model: bool = True, show_settings: bool = False) -> None:
+        """Show the welcome window if something is needed, and watch from then on.
+
+        With show_settings, show the settings if nothing is needed.
+        """
         log.info("Permissions: %s", permissions.describe(self._watcher.states()))
-        if not self._watcher.all_given() or not is_downloaded(self._app.model):
+        no_model = needs_model and not is_downloaded(self._app.model)
+        if not self._watcher.all_given() or no_model:
             self.open_welcome()
+        elif show_settings:
+            self.open()
         self._watcher.start()
 
     def open(self, section: str | None = None) -> None:
@@ -348,13 +357,18 @@ class _Windows:
 
 
 def main() -> None:
-    import tkinter as tk
-
     # Only messages may go there, so anything else that is printed must not.
     output = sys.stdout
     sys.stdout = sys.stderr = open(os.devnull, "w", encoding="utf-8")
     app = _RemoteApp(output)
     logging.getLogger().addHandler(_LogSender(app))
+    if sys.platform == "linux":
+        # Ctrl+C in the terminal reaches this process too. The app then closes it.
+        signal.signal(signal.SIGINT, signal.SIG_IGN)
+        if importlib.util.find_spec("_tkinter") is None:
+            log.error("Tk is missing. Install it with: sudo apt install python3-tk")
+            return
+    import tkinter as tk
 
     if sys.platform == "darwin":
         _stay_out_of_the_dock()

@@ -1,9 +1,12 @@
 """Small things that need the operating system: messages, editor, single copy."""
 
+import configparser
 import contextlib
 import ctypes
 import logging
 import os
+import re
+import signal
 import subprocess
 import sys
 import threading
@@ -33,6 +36,10 @@ _APPROVED_KEY = (
 )
 BUNDLE_ID = "io.github.diwashleo.kurakani"  # installer/kurakani_mac.spec uses it too
 _MAC_AGENT = Path.home() / f"Library/LaunchAgents/{BUNDLE_ID}.plist"
+_AUTOSTART = (  # the same place for every Linux desktop
+    Path(os.environ.get("XDG_CONFIG_HOME") or Path.home() / ".config")
+    / "autostart/kurakani.desktop"
+)
 
 _held = None  # keeps the claim for as long as the process lives
 
@@ -57,7 +64,9 @@ class Notifier:
             if problem in self._known:
                 return
             self._known.add(problem)
-        if self._show is not None:
+        if self._show is None:
+            log.warning("%s", message)
+        else:
             self._show(message)
 
     def solved(self, problem: str) -> None:
@@ -88,18 +97,60 @@ def claim_single_copy(lock_file: Path) -> bool:
     import fcntl
 
     lock_file.parent.mkdir(parents=True, exist_ok=True)
-    file = open(lock_file, "w")
+    file = open(lock_file, "a+")  # not "w", which would erase the number in it
     try:
         fcntl.flock(file, fcntl.LOCK_EX | fcntl.LOCK_NB)
     except OSError:
         file.close()
         return False
+    file.truncate(0)
+    file.write(str(os.getpid()))  # for open_settings_of_running_copy()
+    file.flush()
     _held = file
     return True
 
 
+def open_settings_of_running_copy(lock_file: Path) -> bool:
+    """Linux only, where not every desktop can show a tray icon to open them with.
+
+    Returns whether the other copy was told. See on_open_settings_request().
+    """
+    return sys.platform == "linux" and _signal_running_copy(lock_file, signal.SIGUSR1)
+
+
+def quit_running_copy(lock_file: Path) -> bool:
+    """Linux only, for the app menu: a desktop without tray icons offers no other way.
+
+    Only call it after claim_single_copy() has failed. Returns whether it was told.
+    """
+    return _signal_running_copy(lock_file, signal.SIGTERM)
+
+
+def _signal_running_copy(lock_file: Path, number: int) -> bool:
+    try:
+        os.kill(int(lock_file.read_text()), number)
+    except (OSError, ValueError):
+        return False
+    return True
+
+
+def on_open_settings_request(action: Callable[[], None] | None) -> None:
+    """Run the action when Kurakani is started once more. None ignores that.
+
+    Must be called on the main thread, and before claim_single_copy(): without it, the
+    request would end the process.
+    """
+    if sys.platform == "linux":
+        signal.signal(signal.SIGUSR1, (lambda *_: action()) if action else signal.SIG_IGN)
+
+
 def on_quit_request(action: Callable[[], None]) -> None:
-    """Run the action when the installer asks for it. On a thread of its own."""
+    """Run the action when the installer asks for it. On a thread of its own.
+
+    On Linux it is quit_running_copy() that asks, or the system before it shuts down.
+    """
+    if sys.platform == "linux":
+        signal.signal(signal.SIGTERM, lambda *_: action())  # on the main thread
     if sys.platform != "win32":
         return
     kernel32 = ctypes.WinDLL("kernel32", use_last_error=True)
@@ -133,6 +184,10 @@ def show_message(text: str) -> None:
         # As an argument, so that nothing in the text is read as a script.
         script = f'on run argv\ndisplay alert "{APP_TITLE}" message (item 1 of argv)\nend run'
         subprocess.run(["osascript", "-e", script, text], check=False)
+    else:
+        from .tray_linux import show_notification
+
+        show_notification(text)
 
 
 def ask(text: str, button: str) -> bool:
@@ -166,6 +221,8 @@ def ask(text: str, button: str) -> bool:
 def open_in_editor(path: Path) -> None:
     if sys.platform == "win32":
         subprocess.Popen(["notepad.exe", str(path)])
+    elif sys.platform == "linux":
+        subprocess.Popen(["xdg-open", str(path)])
     else:
         subprocess.Popen(["open", "-t", str(path)])
 
@@ -174,7 +231,7 @@ def open_in_editor(path: Path) -> None:
 
 
 def helper_command(module: str) -> list[str]:
-    """Runs main() of one of our modules in a process of its own. macOS only."""
+    """Runs main() of one of our modules in a process of its own. Not on Windows."""
     if getattr(sys, "frozen", False):
         return [sys.executable, "--run", module]  # see installer/kurakani_exe.py
     project = str(Path(__file__).resolve().parent.parent)
@@ -231,7 +288,12 @@ def _login_command() -> list[str]:
         python = PROJECT / ".venv" / "Scripts" / "pythonw.exe"
     else:
         python = PROJECT / ".venv" / "bin" / "python"
-    return [str(python), str(LAUNCHER)]
+    command = [str(python), str(LAUNCHER)]
+    if sys.platform == "linux":
+        # So that the launcher does not start a second process and end itself. Before
+        # version 250, systemd then ends the second one too.
+        command.append("--started-in-venv")
+    return command
 
 
 def _read_login_value(key_name: str):
@@ -246,6 +308,8 @@ def _read_login_value(key_name: str):
 def starts_on_login() -> bool:
     if DATA_DIR is not None:
         return False
+    if sys.platform == "linux":
+        return _reads_as_on(_AUTOSTART)
     if sys.platform != "win32":
         return _read_mac_agent() == _login_command()
     if _read_login_value(_RUN_KEY) != subprocess.list2cmdline(_login_command()):
@@ -259,6 +323,9 @@ def set_start_on_login(on: bool) -> None:
     """Raises OSError if it fails."""
     if DATA_DIR is not None:
         raise OSError("It is not available with --data-dir.")
+    if sys.platform == "linux":
+        _set_autostart(on)
+        return
     if sys.platform != "win32":
         _set_mac_agent(on)
         return
@@ -284,6 +351,9 @@ def update_login_start() -> None:
     if sys.platform == "darwin":
         _update_mac_agent()
         return
+    if sys.platform == "linux":
+        _update_autostart()
+        return
     if not _is_installed():
         return
     command = _read_login_value(_RUN_KEY)
@@ -307,6 +377,62 @@ def _is_installed() -> bool:
     """Whether this is the app that the Windows installer has put in place."""
     return getattr(sys, "frozen", False) and any(
         Path(sys.executable).parent.glob("unins*.exe")
+    )
+
+
+def _set_autostart(on: bool) -> None:
+    if not on:
+        _AUTOSTART.unlink(missing_ok=True)
+        return
+    if re.search(r"[%\\]", _login_command()[0]):
+        # GLib and systemd then look for the program in the wrong place.
+        raise OSError("It does not work while the name of a folder contains % or \\.")
+    _AUTOSTART.parent.mkdir(parents=True, exist_ok=True)
+    _AUTOSTART.write_text(
+        "[Desktop Entry]\n"
+        "Type=Application\n"
+        f"Name={APP_TITLE}\n"
+        "Comment=Hold a key and speak to type\n"
+        f"Exec={_desktop_exec(_login_command())}\n"
+        "Terminal=false\n",
+        encoding="utf-8",
+    )
+
+
+def _update_autostart() -> None:
+    if not getattr(sys, "frozen", False) or _reads_as_on(_AUTOSTART):
+        return
+    if not _reads_as_on(_AUTOSTART, any_command=True):
+        return
+    try:
+        _set_autostart(True)
+        log.info("Start on login now uses the installed app")
+    except OSError as exc:
+        log.warning("Could not update start on login: %s", exc)
+
+
+def _desktop_exec(command: list[str]) -> str:
+    """A command as the Exec line of a .desktop file, which has rules of its own."""
+
+    def quote(argument: str) -> str:
+        return '"' + re.sub(r'(["`$\\])', r"\\\1", argument).replace("%", "%%") + '"'
+
+    # The file format then takes away one more level of backslashes.
+    return " ".join(map(quote, command)).replace("\\", "\\\\")
+
+
+def _reads_as_on(file: Path, any_command: bool = False) -> bool:
+    """Tools for startup apps may switch an entry off instead of deleting it."""
+    parser = configparser.RawConfigParser(strict=False)
+    try:
+        parser.read_string(file.read_text(encoding="utf-8"))
+        entry = parser["Desktop Entry"]
+    except (OSError, ValueError, KeyError, configparser.Error):
+        return False
+    return (
+        (any_command or entry.get("Exec") == _desktop_exec(_login_command()))
+        and entry.get("Hidden", "false").lower() != "true"
+        and entry.get("X-GNOME-Autostart-enabled", "true").lower() != "false"
     )
 
 

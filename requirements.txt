@@ -1,4 +1,6 @@
+evdev==2.0.0; sys_platform == "linux"
 faster-whisper==1.2.1
+jeepney==0.9.0; sys_platform == "linux"
 keyring==25.7.0
 numpy==2.4.6
 pillow==13.0.0

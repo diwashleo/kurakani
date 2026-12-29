@@ -15,6 +15,10 @@ from . import hud_geometry as geo
 log = logging.getLogger(__name__)
 
 
+class NoHudError(Exception):
+    """There is no HUD for this operating system."""
+
+
 class HudState(enum.Enum):
     LISTENING = "listening"
     PROCESSING = "processing"
@@ -185,4 +189,8 @@ def create_hud(link: HudLink):
         from .hud_macos import MacHud
 
         return MacHud(link)
-    raise RuntimeError(f"There is no HUD for {sys.platform}")
+    if sys.platform == "linux":
+        from .hud_linux import LinuxHud
+
+        return LinuxHud(link)
+    raise NoHudError(f"There is no HUD for {sys.platform} yet")

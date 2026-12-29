@@ -1,4 +1,4 @@
-"""Draws the app icon, from the same design as the tray icon: .ico or .icns."""
+"""Draws the app icon, from the same design as the tray icon: .ico, .icns or .png."""
 
 import sys
 from pathlib import Path
@@ -23,6 +23,10 @@ if target.suffix == ".icns":
         image.paste(tile, ((size - tile.width) // 2,) * 2)
         images.append(image)
     images[-1].save(target, append_images=images[:-1])
+    sys.exit()
+
+if target.suffix == ".png":
+    draw_icon(Look.IDLE, 256).save(target)
     sys.exit()
 
 # Every size is drawn by itself, because shrinking a large one would blur it.

@@ -10,8 +10,13 @@ from collections.abc import Callable
 from typing import NamedTuple
 
 import numpy as np
-import sounddevice as sd
 import soxr
+
+try:
+    import sounddevice as sd
+except OSError:
+    # Only Linux takes PortAudio from the system. open() says that it is missing.
+    sd = None
 
 from . import permissions
 
@@ -19,6 +24,7 @@ log = logging.getLogger(__name__)
 
 TARGET_RATE = 16_000  # what Whisper expects
 RING_SECONDS = 1.5
+MOST_CHANNELS = 2
 STALE_SECONDS = 1.0  # no buffer for this long means the microphone is gone
 
 
@@ -115,6 +121,11 @@ class Recorder:
         problem = permissions.problem("microphone")
         if problem is not None:
             raise AudioError(problem)
+        if sd is None:
+            raise AudioError(
+                "PortAudio is missing, which records the microphone. Install it with: "
+                "sudo apt install libportaudio2"
+            )
         try:
             device = None
             if self.microphone:
@@ -137,10 +148,15 @@ class Recorder:
     def _open_stream(self, device: dict) -> None:
         self._rate = int(device["default_samplerate"])
         self._set_ring_limit()
+        channels = device["max_input_channels"]
+        if sys.platform == "linux":
+            # The default device claims up to 128, nearly all of them silent. Their
+            # average would be far too quiet.
+            channels = min(channels, MOST_CHANNELS)
         stream = sd.InputStream(
             device=device["index"],
             samplerate=self._rate,
-            channels=device["max_input_channels"],
+            channels=channels,
             dtype="float32",
             callback=self._callback,
         )
