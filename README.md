@@ -3,8 +3,8 @@
 Hold a key, speak, release, and clean text appears at your cursor. On a phone, tap a small
 bubble above your keyboard instead.
 
-Kurakani runs on **Windows**, on **Macs with Apple Silicon** and on **Android**. It understands
-**English**, and also **Nepali** if you add a free ElevenLabs key.
+Kurakani runs on **Windows**, on **Macs with Apple Silicon**, on **Linux** and on **Android**. It
+understands **English**, and also **Nepali** if you add a free ElevenLabs key.
 
 On a computer, it works in any app where you can paste text. The speech recognition runs on
 your own computer, or on Groq if you add a free Groq key. On Android, it always needs a free key
@@ -13,7 +13,9 @@ and internet.
 ## Download and install
 
 Open the [latest release](https://github.com/diwashleo/kurakani/releases/latest). It has one
-download for each system. You need a microphone, but not Python.
+download each for Windows, Mac and Linux. The app for Android is in
+[release 1.5.0](https://github.com/diwashleo/kurakani/releases/tag/v1.5.0). You need a
+microphone, but not Python.
 
 ### Windows
 
@@ -117,8 +119,8 @@ sudo gpasswd -d $USER input
 For phones with Android 10 or later. You need a free key: from ElevenLabs for Nepali and
 English, or from Groq for English only.
 
-1. On your phone, open the [latest release](https://github.com/diwashleo/kurakani/releases/latest)
-   and tap `Kurakani-<version>-android.apk`.
+1. On your phone, open [release 1.5.0](https://github.com/diwashleo/kurakani/releases/tag/v1.5.0),
+   the newest one for Android, and tap `Kurakani-1.5.0-android.apk`.
 2. Open the downloaded file. If Android asks, allow your browser to install unknown apps, go
    back, and tap **Install**.
 3. Open Kurakani and follow **Setup**. It has four steps: your key, the microphone, **Display
@@ -150,6 +152,8 @@ bar menu, which opens the download page. Nothing is downloaded or installed by i
 - **Windows:** run the installer of the new version.
 - **Mac:** quit Kurakani, open the new disk image and drag Kurakani onto Applications again.
   Choose **Replace**.
+- **Linux:** download the new package and install it over the old one, with the same command as
+  before. Then quit Kurakani and open it again.
 - **Android:** tap **Check for updates** in the settings, and install the new version over the
   old one. Kurakani does not look by itself.
 
@@ -169,13 +173,16 @@ Your settings and keys are kept.
 
 - **Windows:** tested on Windows 11.
 - **Mac:** tested on Macs with Apple Silicon.
+- **Linux:** new in 1.6.0. Used on Pop!_OS 24.04 with COSMIC. The package is installed and
+  started automatically on Ubuntu 22.04 and 24.04 and on Debian 12 and 13, but without a real
+  desktop or microphone.
 - **Android:** new in 1.5.0. Tested on emulators with Android 10, 13 and 16. Phones differ, so
   please [report](https://github.com/diwashleo/kurakani/issues) what does not work on yours.
 - **Languages:** English. Nepali needs a free ElevenLabs key and internet.
 
 ## Features
 
-These are for Windows and Mac. For phones, see [Android](#use-on-android).
+These are for Windows, Mac and Linux. For phones, see [Android](#use-on-android).
 
 - **Accurate transcription** with Whisper large-v3-turbo on your computer. After the model is
   downloaded, it works offline.
@@ -186,17 +193,17 @@ These are for Windows and Mac. For phones, see [Android](#use-on-android).
 - **Knows Nepali names:** places, common names and brands such as Kathmandu, Thamel, Khalti
   and eSewa come out right without any setup.
 - **Sound-wave HUD:** a small overlay whose bars move with your voice. It never takes focus.
-- **Live preview** (optional): shows words while you speak.
+- **Live preview** (optional): shows words while you speak. Not on Linux yet.
 - **AI cleanup with fallback:** removes "um" and repeated words, and fixes punctuation. It
   uses Groq (online) if you saved a key, and simple built-in rules if not.
 - **Personal dictionary** for names and terms that come out wrong.
 - **Tray icon** that shows what Kurakani is doing, with a mute button.
 - **Settings window:** changes work without a restart.
 
-## Use on Windows and Mac
+## Use on Windows, Mac and Linux
 
 1. Click where you want the text.
-2. Hold **Right Ctrl** on Windows, or **Right Option** on a Mac, and speak.
+2. Hold **Right Ctrl** on Windows and Linux, or **Right Option** on a Mac, and speak.
 3. Release the key. The text is pasted a moment later.
 
 - A tap shorter than 0.3 seconds is ignored.
@@ -263,7 +270,7 @@ disappears?** on the page Setup for what to do on your phone.
 
 ## Speech engine
 
-This is about Windows and Mac. In the settings, under **Transcription**:
+This is about Windows, Mac and Linux. In the settings, under **Transcription**:
 
 | Speech engine | What it does |
 | --- | --- |
@@ -334,7 +341,8 @@ speech model Scribe handles every dictation, in Nepali, English or a mix.
 - With the speech engine **On this PC only**, nothing is sent and Nepali is off.
 - The free plan of ElevenLabs is for non-commercial use only.
 
-The key is stored in Windows Credential Manager or the macOS Keychain, never in a file.
+The key is stored in Windows Credential Manager, the macOS Keychain or the keyring of your Linux
+desktop, never in a plain file.
 
 ## Text cleanup
 
@@ -364,7 +372,8 @@ The **Groq** page shows which models are used. If Groq retires one, Kurakani swi
 the best model Groq still has and remembers it. If there is none, it uses your computer
 for speech and the built-in rules for cleanup, and tells you once to update Kurakani.
 
-The key is stored in Windows Credential Manager or the macOS Keychain, never in a file. **Remove key** deletes it.
+The key is stored in Windows Credential Manager, the macOS Keychain or the keyring of your Linux
+desktop, never in a plain file. **Remove key** deletes it.
 Groq limits how much you can use it for free. When you reach the limit, Kurakani uses your
 computer for a while.
 
@@ -391,7 +400,7 @@ Only whole words are replaced, and capital letters do not matter: "flow" does no
 
 **Audio is never written to disk.** It is kept in memory only. Kurakani has no server of its own.
 
-On Windows and Mac:
+On Windows, Mac and Linux:
 
 - **Audio goes to Groq only if** you saved a Groq key and the speech engine is Automatic or
   Groq only. Kurakani says so in the settings and when it starts. Without a key, or with
@@ -429,6 +438,9 @@ On Android:
 | Speed check and update notice | `%LOCALAPPDATA%\kurakani\state.json` | `~/Library/Application Support/kurakani/state.json` |
 | Log | `%LOCALAPPDATA%\kurakani\Logs\kurakani.log` | `~/Library/Logs/kurakani/kurakani.log` |
 | Downloaded models | `%LOCALAPPDATA%\kurakani\Cache\models` | `~/Library/Caches/kurakani/models` |
+
+On Linux, the settings, the word count and the speed check are in `~/.config/kurakani`, the log is
+`~/.local/state/kurakani/log/kurakani.log`, and the models are in `~/.cache/kurakani/models`.
 
 A few settings are only in `config.json`, such as the delays below and the Groq models
 (`groq_speech_model` for speech, `groq_model` for cleanup). Restart Kurakani after you edit
