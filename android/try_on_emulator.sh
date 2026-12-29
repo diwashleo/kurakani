@@ -16,6 +16,13 @@ trap finish EXIT
 adb logcat -G 8M || true
 adb install -r -g "$(find apk -name 'app-debug.apk')"
 adb install -r -g "$(find apk -name 'app-debug-androidTest.apk')"
+# A new emulator is still starting its own apps, for up to a few minutes. Meanwhile nothing opens in time.
+for _ in $(seq 48); do
+  load=$(adb shell cat /proc/loadavg | cut -d. -f1)
+  if [ "$load" -lt 3 ]; then break; fi
+  sleep 5
+done
+echo "The emulator is ready (load $load)"
 adb shell am instrument -w "$app.test/androidx.test.runner.AndroidJUnitRunner" | tee results/tests.txt
 # am always says that all went well, so look at what it wrote.
 grep -q '^OK (' results/tests.txt

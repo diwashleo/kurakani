@@ -233,7 +233,8 @@ class Version(unittest.TestCase):
 
         self.assertRegex(__version__, r"^\d+\.\d+\.\d+(-beta\.\d+)?$")
         for name in ("build.ps1", "build_mac.sh", "installer/kurakani.iss",
-                     "installer/kurakani.spec", "installer/kurakani_mac.spec"):
+                     "installer/kurakani.spec", "installer/kurakani_mac.spec", "build_linux.sh",
+                     "installer/kurakani_linux.spec", "installer/linux/control"):
             text = (PROJECT / name).read_text("utf-8")
             self.assertIsNone(re.search(rf"(?<![\d.]){re.escape(__version__)}", text), name)
 

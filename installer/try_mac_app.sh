@@ -29,11 +29,14 @@ check_log() {
 }
 
 # A window that the self-test left behind would be mistaken for one of the app.
-if pgrep -fl "Kurakani.app/Contents/MacOS/Kurakani"; then
-    echo "Ending what the self-test left behind"
-    pkill -9 -f "Kurakani.app/Contents/MacOS/Kurakani" || true
-    sleep 2
-fi
+end_leftovers() {
+    if pgrep -fl "Kurakani.app/Contents/MacOS/Kurakani"; then
+        echo "Ending what the self-test left behind"
+        pkill -9 -f "Kurakani.app/Contents/MacOS/Kurakani" || true
+        sleep 2
+    fi
+}
+end_leftovers
 
 volume=$(hdiutil attach -nobrowse -readonly dist/*.dmg | sed -n 's|.*\(/Volumes/.*\)|\1|p')
 ls -l "$volume"
@@ -92,6 +95,7 @@ echo "--- The self-test again, now with the speech model"
 /Applications/Kurakani.app/Contents/MacOS/Kurakani --self-test "$out/self-test.txt" \
     --data-dir "$data" || { cat "$out/self-test.txt"; exit 1; }
 cat "$out/self-test.txt"
+end_leftovers
 
 echo "--- Use it. Started from here it has all permissions, unlike above"
 # The microphone of this computer is always silent. This driver plays back what it gets.
